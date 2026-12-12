@@ -1,0 +1,181 @@
+// Filtern, Sortieren und Summieren der Auftragstabelle. Bewusst ohne React,
+// damit die Logik für sich getestet werden kann.
+
+import { istBezahlt } from '../shared/calc.ts';
+import { leseZahl } from './format.ts';
+import type { Spalte, Zeile } from './spalten.ts';
+
+export type BezFilter = 'alle' | 'offen' | 'bezahlt';
+
+export interface Filter {
+  /** Volltextsuche über alle Textspalten. */
+  suche: string;
+  von: string;
+  bis: string;
+  bez: BezFilter;
+  /** Exakter Wert der Spalte "Bestellung" (ohne Beachtung der Großschreibung). */
+  bestellung: string;
+  /** Eingaben der Filterzeile, je Spalten-ID. */
+  spalten: Record<string, string>;
+}
+
+export const LEERER_FILTER: Filter = { suche: '', von: '', bis: '', bez: 'alle', bestellung: '', spalten: {} };
+
+export interface Sortierung {
+  /** Spalten-ID oder "position" für die Reihenfolge der Erfassung. */
+  spalte: string;
+  absteigend: boolean;
+}
+
+/** Neueste Aufträge zuerst. */
+export const STANDARD_SORTIERUNG: Sortierung = { spalte: 'position', absteigend: true };
+
+export function istFilterAktiv(f: Filter): boolean {
+  return (
+    f.suche.trim() !== '' ||
+    f.von !== '' ||
+    f.bis !== '' ||
+    f.bez !== 'alle' ||
+    f.bestellung !== '' ||
+    Object.values(f.spalten).some((s) => s.trim() !== '')
+  );
+}
+
+const klein = (s: string) => s.toLocaleLowerCase('de-AT');
+
+/**
+ * Prüft eine Zelle gegen die Eingabe der Filterzeile.
+ *   "leer"            → nur leere Zellen
+ *   ">100", "<=50"    → Zahlenvergleich (nur Zahlenspalten), auch "=120"
+ *   "100-200"         → Zahlenbereich
+ *   sonst             → Text ist enthalten (bei Zahlen im angezeigten Wert)
+ */
+export function passtZurSpalte(spalte: Spalte, zeile: Zeile, eingabe: string): boolean {
+  const e = eingabe.trim();
+  if (e === '') return true;
+  const roh = spalte.wert(zeile);
+  if (klein(e) === 'leer') return roh == null || roh === '';
+
+  if (spalte.art === 'zahl') {
+    const vergleich = /^(<=|>=|<|>|=)\s*(.+)$/.exec(e);
+    if (vergleich) {
+      const grenze = leseZahl(vergleich[2]);
+      if (grenze == null || typeof roh !== 'number') return false;
+      switch (vergleich[1]) {
+        case '<':
+          return roh < grenze;
+        case '<=':
+          return roh <= grenze;
+        case '>':
+          return roh > grenze;
+        case '>=':
+          return roh >= grenze;
+        default:
+          return Math.abs(roh - grenze) < 0.005;
+      }
+    }
+    const bereich = /^(-?[\d.,]+)\s*-\s*(-?[\d.,]+)$/.exec(e);
+    if (bereich) {
+      const [von, bis] = [leseZahl(bereich[1]), leseZahl(bereich[2])];
+      if (von != null && bis != null) return typeof roh === 'number' && roh >= von && roh <= bis;
+    }
+  }
+  return klein(spalte.text(zeile)).includes(klein(e));
+}
+
+function suchtext(z: Zeile): string {
+  const a = z.a;
+  return klein([z.kunde, a.artikel, a.bez, a.tel, a.bestellung, a.tel2, a.lager, a.notiz].join('\n'));
+}
+
+export function filtere(zeilen: Zeile[], spalten: Spalte[], f: Filter): Zeile[] {
+  // Mehrere Suchwörter müssen alle vorkommen ("nexen 205" findet "NEXEN ... 205/55").
+  const woerter = klein(f.suche).split(/\s+/).filter(Boolean);
+  const bestellung = klein(f.bestellung.trim());
+  const spaltenFilter = spalten
+    .map((s) => [s, f.spalten[s.id] ?? ''] as const)
+    .filter(([, eingabe]) => eingabe.trim() !== '');
+
+  return zeilen.filter((z) => {
+    if (f.von && (!z.a.datum || z.a.datum < f.von)) return false;
+    if (f.bis && (!z.a.datum || z.a.datum > f.bis)) return false;
+    if (f.bez !== 'alle' && istBezahlt(z.a.bez) !== (f.bez === 'bezahlt')) return false;
+    if (bestellung && klein(z.a.bestellung.trim()) !== bestellung) return false;
+    for (const [spalte, eingabe] of spaltenFilter) if (!passtZurSpalte(spalte, z, eingabe)) return false;
+    if (woerter.length) {
+      const text = suchtext(z);
+      for (const wort of woerter) if (!text.includes(wort)) return false;
+    }
+    return true;
+  });
+}
+
+const SPRACHVERGLEICH = new Intl.Collator('de-AT', { numeric: true, sensitivity: 'base' });
+
+export function sortiere(zeilen: Zeile[], spalten: Spalte[], s: Sortierung): Zeile[] {
+  const richtung = s.absteigend ? -1 : 1;
+  const spalte = spalten.find((sp) => sp.id === s.spalte);
+  const kopie = [...zeilen];
+  if (!spalte) return kopie.sort((x, y) => (x.a.position - y.a.position) * richtung);
+
+  return kopie.sort((x, y) => {
+    const a = spalte.wert(x);
+    const b = spalte.wert(y);
+    // Leere Zellen stehen unabhängig von der Richtung immer am Ende.
+    const aLeer = a == null || a === '';
+    const bLeer = b == null || b === '';
+    if (aLeer || bLeer) return aLeer === bLeer ? x.a.position - y.a.position : aLeer ? 1 : -1;
+    const vergleich =
+      typeof a === 'number' && typeof b === 'number' ? a - b : SPRACHVERGLEICH.compare(String(a), String(b));
+    // Bei Gleichstand bleibt die Reihenfolge der Erfassung erhalten.
+    return vergleich !== 0 ? vergleich * richtung : x.a.position - y.a.position;
+  });
+}
+
+export interface Summen {
+  anzahl: number;
+  stk: number;
+  vkGesamt: number;
+  ekGesamt: number;
+  vkGesamtNetto: number;
+  db: number;
+  /** Summe "VK gesamt inkl." der noch nicht bezahlten Aufträge. */
+  offen: number;
+  offenAnzahl: number;
+}
+
+export function summiere(zeilen: Zeile[]): Summen {
+  const s: Summen = { anzahl: zeilen.length, stk: 0, vkGesamt: 0, ekGesamt: 0, vkGesamtNetto: 0, db: 0, offen: 0, offenAnzahl: 0 };
+  for (const z of zeilen) {
+    s.stk += z.a.stk ?? 0;
+    s.vkGesamt += z.b.vkGesamt ?? 0;
+    s.ekGesamt += z.b.ekGesamt ?? 0;
+    s.vkGesamtNetto += z.b.vkGesamtNetto ?? 0;
+    s.db += z.b.db ?? 0;
+    if (!istBezahlt(z.a.bez)) {
+      s.offen += z.b.vkGesamt ?? 0;
+      s.offenAnzahl += 1;
+    }
+  }
+  return s;
+}
+
+/** Vorkommende Werte der Spalte "Bestellung" in ihrer häufigsten Schreibweise, häufigste zuerst. */
+export function bestellWerte(zeilen: Zeile[]): { wert: string; anzahl: number }[] {
+  // Je Wert die Schreibweisen zählen, damit "Lager" und "lager" ein Eintrag werden.
+  const gezaehlt = new Map<string, Map<string, number>>();
+  for (const z of zeilen) {
+    const wert = z.a.bestellung.trim();
+    if (!wert) continue;
+    let schreibweisen = gezaehlt.get(klein(wert));
+    if (!schreibweisen) gezaehlt.set(klein(wert), (schreibweisen = new Map()));
+    schreibweisen.set(wert, (schreibweisen.get(wert) ?? 0) + 1);
+  }
+  return [...gezaehlt.values()]
+    .map((schreibweisen) => {
+      const haeufigste = [...schreibweisen].sort((a, b) => b[1] - a[1])[0][0];
+      const anzahl = [...schreibweisen.values()].reduce((summe, n) => summe + n, 0);
+      return { wert: haeufigste, anzahl };
+    })
+    .sort((a, b) => b.anzahl - a.anzahl || SPRACHVERGLEICH.compare(a.wert, b.wert));
+}
