@@ -4,6 +4,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { richteAbgleichEin } from './abgleichDb.ts';
 
 /** Name der Datenbank im Datenordner */
 export const DB_DATEI = 'auftraege.db';
@@ -11,7 +12,7 @@ export const DB_DATEI = 'auftraege.db';
 export const SICHERUNGS_ORDNER = 'Sicherungen';
 
 /** Wie viele Kopien je Art aufgehoben werden */
-const BEHALTEN = { tag: 30, gespeichert: 20 } as const;
+const BEHALTEN = { tag: 30, gespeichert: 20, abgleich: 48 } as const;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS kunden (
@@ -98,6 +99,7 @@ export function oeffneDb(pfad: string): DatabaseSync {
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
   ergaenzeSpalten(db);
+  richteAbgleichEin(db);
   return db;
 }
 
@@ -138,19 +140,30 @@ export function zeitstempel(zeit = new Date()): string {
  * Legt eine Sicherungskopie im Unterordner "Sicherungen" an.
  * - "tag": höchstens eine je Tag (beim Start), die letzten 30 bleiben
  * - "gespeichert": bei jedem Speichern, die letzten 20 bleiben
+ * - "abgleich": vor dem Übernehmen von Änderungen anderer Geräte, höchstens
+ *   eine je Stunde, die letzten 48 bleiben
  * - sonst ein Anlass wie "vor-import": wird nie automatisch gelöscht
  * Eine leere Datenbank wird nicht gesichert.
  */
-export function sichereDb(db: DatabaseSync, datenordner: string, art: 'tag' | 'gespeichert' | string): string | null {
+export function sichereDb(
+  db: DatabaseSync,
+  datenordner: string,
+  art: 'tag' | 'gespeichert' | 'abgleich' | string,
+): string | null {
   if (zaehleAuftraege(db) === 0) return null;
   const ordner = join(datenordner, SICHERUNGS_ORDNER);
-  const stempel = art === 'tag' ? zeitstempel().slice(0, 10) : `${art}-${zeitstempel()}`;
+  const stempel =
+    art === 'tag' ? zeitstempel().slice(0, 10) : art === 'abgleich' ? `abgleich-${zeitstempel().slice(0, 13)}` : `${art}-${zeitstempel()}`;
   const ziel = join(ordner, `auftraege-${stempel}.db`);
   if (existsSync(ziel)) return null;
   kopiereDb(db, ziel);
 
   const muster =
-    art === 'tag' ? /^auftraege-\d{4}-\d{2}-\d{2}\.db$/ : art === 'gespeichert' ? /^auftraege-gespeichert-.+\.db$/ : null;
+    art === 'tag'
+      ? /^auftraege-\d{4}-\d{2}-\d{2}\.db$/
+      : art === 'gespeichert' || art === 'abgleich'
+        ? new RegExp(`^auftraege-${art}-.+\\.db$`)
+        : null;
   if (muster) {
     const alle = readdirSync(ordner)
       .filter((f) => muster.test(f))

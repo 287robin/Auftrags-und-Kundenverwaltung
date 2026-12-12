@@ -1,6 +1,7 @@
 // Lesen und Schreiben von Kunden, Aufträgen und Einstellungen inklusive Eingabeprüfung.
 
 import type { DatabaseSync } from 'node:sqlite';
+import { gleich } from '../shared/abgleich.ts';
 import { STANDARD_BEZAHLSTUFEN, kuerzelSchluessel, pruefeBezahlstufen } from '../shared/bezahlung.ts';
 import type { Bezahlstufe } from '../shared/bezahlung.ts';
 import { namensSchluessel } from '../shared/calc.ts';
@@ -133,6 +134,78 @@ function pruefeAuftrag(db: DatabaseSync, e: Partial<AuftragEingabe>, bisherEigen
     eigene:
       e.eigene === undefined ? bisherEigene : geprueft(() => pruefeEigeneWerte(ladeEigeneSpalten(db), e.eigene)),
   };
+}
+
+const FELDNAMEN: Record<string, string> = {
+  name: 'Name',
+  telefon: 'Telefon',
+  kundeId: 'Kunde',
+  datum: 'Datum',
+  stk: 'Stk.',
+  artikel: 'Artikel',
+  artikelLink: 'Artikel-Link',
+  ekNetto: 'Netto EK',
+  vkNetto: 'VK netto',
+  vkBrutto: 'VK inkl.',
+  vkGesamtManuell: 'VK gesamt',
+  bez: 'bez.',
+  tel: 'Tel.',
+  bestellung: 'Bestellung',
+  tel2: 'Tel. 2',
+  lager: 'Lager',
+  notiz: 'Notiz',
+};
+
+/**
+ * Übernimmt von einer Eingabe nur die Felder, die im Eingabefenster geändert
+ * wurden (neu ≠ vorher); alle anderen behalten ihren aktuellen Wert. So macht
+ * ein Fenster, das noch einen älteren Stand zeigt, keine Änderung rückgängig,
+ * die inzwischen anderswo gespeichert wurde (etwa über den Online-Abgleich).
+ * Wurde ein geändertes Feld inzwischen auch anderswo anders geändert, wird gar
+ * nichts gespeichert: Sonst ginge eine der beiden Änderungen still verloren.
+ */
+function nurGeaendertes<T extends object>(neu: T, vorher: T, jetzt: T, eigeneTitel: (id: string) => string): T {
+  const n = neu as Record<string, unknown>;
+  const v = vorher as Record<string, unknown>;
+  const j = jetzt as Record<string, unknown>;
+  const ergebnis: Record<string, unknown> = { ...j };
+  const doppelt: string[] = [];
+  for (const feld of Object.keys(n)) {
+    if (feld === 'eigene') {
+      const ne = n.eigene as EigeneWerte;
+      const ve = v.eigene as EigeneWerte;
+      const je = j.eigene as EigeneWerte;
+      const eigene: EigeneWerte = { ...je };
+      for (const id of new Set([...Object.keys(ne), ...Object.keys(ve)])) {
+        if (gleich(ne[id], ve[id])) continue;
+        if (!gleich(je[id], ve[id]) && !gleich(je[id], ne[id])) doppelt.push(eigeneTitel(id));
+        if (ne[id] === undefined) delete eigene[id];
+        else eigene[id] = ne[id];
+      }
+      ergebnis.eigene = eigene;
+      continue;
+    }
+    if (gleich(n[feld], v[feld])) continue;
+    if (!gleich(j[feld], v[feld]) && !gleich(j[feld], n[feld])) doppelt.push(FELDNAMEN[feld] ?? feld);
+    ergebnis[feld] = n[feld];
+  }
+  if (doppelt.length > 0) {
+    throw new EingabeFehler(
+      `${doppelt.join(', ')} wurde inzwischen anderswo geändert (z. B. auf einem anderen Gerät). ` +
+        'Damit keine der beiden Änderungen verloren geht, wurde nichts gespeichert. Die Anzeige ist neu geladen; bitte noch einmal eintragen.',
+      409,
+    );
+  }
+  return ergebnis as T;
+}
+
+/** Der Stand, von dem ein Eingabefenster ausging; unbrauchbar heißt: inzwischen geändert */
+function pruefeVorher<T>(pruefung: () => T): T {
+  try {
+    return pruefung();
+  } catch {
+    throw new EingabeFehler('Der Eintrag wurde inzwischen anderswo geändert. Die Anzeige ist neu geladen; bitte noch einmal eintragen.', 409);
+  }
 }
 
 // ---------- Abfragen ----------
@@ -358,9 +431,14 @@ export function legeKundeAn(db: DatabaseSync, eingabe: Partial<KundeEingabe>): K
   return ladeKunde(db, Number(lastInsertRowid));
 }
 
-export function aendereKunde(db: DatabaseSync, id: number, eingabe: Partial<KundeEingabe>): Kunde {
-  ladeKunde(db, id);
-  const k = pruefeKunde(eingabe);
+/** vorher: der Stand, den das Eingabefenster zeigte (siehe nurGeaendertes) */
+export function aendereKunde(db: DatabaseSync, id: number, eingabe: Partial<KundeEingabe>, vorher?: unknown): Kunde {
+  const bisher = ladeKunde(db, id);
+  let k = pruefeKunde(eingabe);
+  if (vorher !== undefined) {
+    const v = pruefeVorher(() => pruefeKunde(vorher as Partial<KundeEingabe>));
+    k = nurGeaendertes(k, v, { name: bisher.name, telefon: bisher.telefon, notiz: bisher.notiz }, (feld) => feld);
+  }
   const schluessel = pruefeNameFrei(db, k.name, id);
   db.prepare('UPDATE kunden SET name = ?, name_schluessel = ?, telefon = ?, notiz = ? WHERE id = ?').run(
     k.name,
@@ -444,9 +522,16 @@ export function legeAuftragAn(db: DatabaseSync, eingabe: Partial<AuftragEingabe>
   return ladeAuftrag(db, Number(lastInsertRowid));
 }
 
-export function aendereAuftrag(db: DatabaseSync, id: number, eingabe: Partial<AuftragEingabe>): Auftrag {
+/** vorher: der Stand, den das Eingabefenster zeigte (siehe nurGeaendertes) */
+export function aendereAuftrag(db: DatabaseSync, id: number, eingabe: Partial<AuftragEingabe>, vorher?: unknown): Auftrag {
   const bisher = ladeAuftrag(db, id);
-  const a = pruefeAuftrag(db, eingabe, bisher.eigene);
+  let a = pruefeAuftrag(db, eingabe, bisher.eigene);
+  if (vorher !== undefined) {
+    const v = pruefeVorher(() => pruefeAuftrag(db, vorher as Partial<AuftragEingabe>, bisher.eigene));
+    const { id: _id, position: _position, ...jetzt } = bisher;
+    const titel = new Map(ladeEigeneSpalten(db).map((s) => [s.id, s.titel]));
+    a = nurGeaendertes(a, v, jetzt, (spalte) => titel.get(spalte) ?? 'Eigene Spalte');
+  }
   const zuweisungen = AUFTRAG_SPALTEN.map((s) => `${s} = ?`).join(', ');
   db.prepare(
     `UPDATE auftraege SET ${zuweisungen}, geaendert_am = datetime('now', 'localtime') WHERE id = ?`,

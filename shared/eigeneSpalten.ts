@@ -28,11 +28,17 @@ const ISO_DATUM = /^\d{4}-\d{2}-\d{2}$/;
 
 export const istEigeneSpaltenId = (id: string): boolean => ID.test(id);
 
-/** Neue, noch nicht vergebene id aus der Uhrzeit, damit gelöschte ids nicht wiederkommen. */
+/**
+ * Neue, noch nicht vergebene id aus Uhrzeit und Zufall: Gelöschte ids kommen
+ * nicht wieder, und zwei Geräte, die gleichzeitig eine Spalte anlegen,
+ * vergeben nicht dieselbe.
+ */
 export function neueEigeneSpaltenId(vorhanden: readonly EigeneSpalte[], jetzt = Date.now()): string {
-  let n = jetzt;
-  while (vorhanden.some((s) => s.id === `eigen-${n.toString(36)}`)) n += 1;
-  return `eigen-${n.toString(36)}`;
+  for (;;) {
+    const zufall = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => (b % 36).toString(36)).join('');
+    const id = `eigen-${jetzt.toString(36)}${zufall}`;
+    if (!vorhanden.some((s) => s.id === id)) return id;
+  }
 }
 
 export function pruefeEigenenTitel(titel: unknown): string {
