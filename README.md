@@ -32,15 +32,25 @@ Dateneingabe zu ergänzen.
 - Volltextsuche, Zeitraum, Bezahlstatus und Bestellquelle als Filter
 - Filterzeile je Spalte: Text, Zahlenvergleiche (`>100`, `<=50`), Bereiche
   (`100-200`) und `leer`
-- Sortieren per Klick auf die Überschrift, Standard: neueste zuerst
+- Sortieren per Klick auf die Überschrift. Standard wie in Excel: nach
+  Datum, die neuesten Aufträge unten; die Tabelle beginnt am Ende
 - Kennzahlen der aktuellen Auswahl über der Tabelle: Aufträge, Umsatz,
   Einkauf, Deckungsbeitrag mit Marge und offene Beträge
-- Auftragsdialog in klar getrennten Gruppen (Kunde, Auftrag, Preise,
-  Bezahlung, Bestellung & Lager, Notiz) mit Live-Berechnung wie in Excel
+- Auftragsdialog in klar getrennten Gruppen (Kunde, Auftrag, Notiz,
+  Bezahlung, Bestellung & Lager). Die Preise stehen wie die Excel-Spalten
+  E, G, H, J, K, M, N, O in einer Zeile – gleiche Reihenfolge, Namen und
+  Breitenverhältnis – und rechnen live mit denselben Formeln
+- Artikel werden beim Tippen aus den bisherigen Aufträgen vorgeschlagen,
+  mit Häufigkeit und letztem Verkauf; Auswahl auch per Pfeiltasten
+- Bezahlung in vier Stufen: `0b` offen · `0bg` offen – bekommen ·
+  `0bgb` offen – bekommen und bezahlt · `x` bezahlt. In der Tabelle ist
+  „offen – bekommen“ grün markiert, alle anderen weiß. Alles außer `x`
+  zählt wie bisher als offen.
 
 **Kunden**
 
-- Kunden anlegen, bearbeiten und nach Name oder Telefon suchen
+- Neue Kunden entstehen direkt beim Anlegen eines Auftrags; bearbeiten und
+  nach Name oder Telefon suchen in der Kundenansicht
 - Kennzahlen je Kunde (Umsatz, Deckungsbeitrag, offen, letzter Auftrag)
 - Neue Bestellung direkt beim Kunden anlegen; im Auftragsdialog werden
   bestehende Kunden beim Tippen vorgeschlagen
@@ -62,12 +72,12 @@ Dateneingabe zu ergänzen.
 | ------------------------------------------------- | ------------------------------------------------------------------ |
 | Formel `inkl.EK` = Netto EK × 1,2                 | `berechne()` in [`shared/calc.ts`](shared/calc.ts)                 |
 | Formeln Gesamtpreise (Stk. × Preis)               | `berechne()`                                                       |
-| Formel `DB` = \|EK gesamt − VK gesamt\|           | `berechne()`                                                       |
+| Formel `DB` = \|M − N\| (ohne Rundung)            | `berechne()`                                                       |
 | Makro: Netto-VK ändern setzt Brutto-VK (× 1,2)    | `verknuepfePreise()` – in Zelle und Dialog                         |
-| Makro: Brutto-VK ändern setzt Netto-VK (÷ 1,2)    | `verknuepfePreise()`                                               |
+| Makro: Brutto-VK ändern setzt Netto-VK (÷ 1,2)    | `verknuepfePreise()`, gerundet wie VBA `Round` (,5 zur geraden Zahl) |
 | Makro: leeres Datum wird mit heute gefüllt        | Vorbelegung bei neuem Auftrag und beim Bearbeiten leerer Zellen    |
 | Von Hand überschriebener Gesamtpreis              | eigenes Feld, in der Tabelle mit Punkt markiert                    |
-| Bedingte Formatierung für offene Aufträge         | Markierung in der Spalte `bez.` und Filter „Offen“                 |
+| Grüne Markierung in der Spalte `bez.`             | „offen – bekommen“ grün, übrige Stufen weiß; Filter „Offen“        |
 | Autofilter                                        | Filterleiste und Filterzeile je Spalte                             |
 
 Der Import rechnet jede Zeile mit diesen Regeln nach und vergleicht das

@@ -156,7 +156,7 @@ export function KundenAnsicht({
                   {summen.anzahl} {summen.anzahl === 1 ? 'Auftrag' : 'Aufträge'}
                   {letzterAuftrag && ` · zuletzt ${datumDe(letzterAuftrag)}`}
                 </span>
-                {summen.offenAnzahl > 0 && <span className="bez offen">offen</span>}
+                {summen.offenAnzahl > 0 && <span className="offenmarke">offen</span>}
               </button>
             </li>
           ))}
@@ -228,7 +228,12 @@ export function KundenAnsicht({
                   icon={<IconUhr />}
                   titel="Offen"
                   wert={geld(aktuell.summen.offen)}
-                  unter={`${ganzzahl(aktuell.summen.offenAnzahl)} nicht bezahlt`}
+                  unter={
+                    // Die Karte ist hier schmaler, daher die kurze Form, wenn Ware schon bekommen wurde.
+                    aktuell.summen.bekommenAnzahl > 0
+                      ? `${ganzzahl(aktuell.summen.offenAnzahl)} offen · ${ganzzahl(aktuell.summen.bekommenAnzahl)} bekommen`
+                      : `${ganzzahl(aktuell.summen.offenAnzahl)} nicht bezahlt`
+                  }
                   chip={aktuell.summen.offenAnzahl > 0 ? { text: 'offen', ton: 'warn' } : undefined}
                 />
               )}
@@ -243,7 +248,9 @@ export function KundenAnsicht({
             </div>
           )}
 
+          {/* Neu aufbauen je Kunde, damit die Tabelle bei jedem Kunden unten beim neuesten Auftrag beginnt. */}
           <Tabelle
+            key={gewaehlt}
             zeilen={eigeneZeilen}
             spalten={KUNDEN_SPALTEN}
             onOeffnen={onOeffnen}

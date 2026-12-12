@@ -1,6 +1,7 @@
 // Spalten der Auftragstabelle. Reihenfolge und Überschriften entsprechen der
 // ursprünglichen Excel-Tabelle, damit sich niemand umgewöhnen muss.
 
+import { bezahlstufe } from '../shared/calc.ts';
 import type { Berechnet } from '../shared/calc.ts';
 import type { Auftrag } from '../shared/types.ts';
 import { anzahl, datumDe, dezimal, geld } from './format.ts';
@@ -134,7 +135,14 @@ export const SPALTEN: Spalte[] = [
     feld: 'vkGesamtManuell',
     hervorgehoben: true,
   },
-  textSpalte('bez', 'bez.', 66, 'bezahlt: x = ja, 0b = offen'),
+  {
+    ...textSpalte('bez', 'bez.', 112, 'Bezahlung: 0b offen · 0bg offen – bekommen · 0bgb offen – bekommen und bezahlt · x bezahlt'),
+    // Kürzel und Bezeichnung, damit die Filterzeile sowohl "0b" als auch "bekommen" findet.
+    text: (z) => {
+      const stufe = bezahlstufe(z.a.bez);
+      return stufe ? `${stufe.kuerzel} ${stufe.titel}` : z.a.bez;
+    },
+  },
   {
     id: 'ekGesamt',
     titel: 'inkl EK gesammt',

@@ -100,9 +100,9 @@ export function AuftraegeAnsicht({ zeilen, ausgeblendet, onOeffnen, onKunde, onA
               icon={<IconUhr />}
               titel="Offen"
               wert={geld(summen.offen)}
-              unter={
-                summen.offenAnzahl === 1 ? '1 Auftrag nicht bezahlt' : `${ganzzahl(summen.offenAnzahl)} Aufträge nicht bezahlt`
-              }
+              unter={`${ganzzahl(summen.offenAnzahl)} nicht bezahlt${
+                summen.bekommenAnzahl > 0 ? ` · ${ganzzahl(summen.bekommenAnzahl)} bekommen` : ''
+              }`}
               chip={summen.offenAnzahl > 0 ? { text: 'offen', ton: 'warn' } : { text: 'alles bezahlt', ton: 'gut' }}
             />
           )}

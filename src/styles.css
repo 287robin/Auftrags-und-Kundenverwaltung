@@ -60,6 +60,8 @@
   --gut-weich: rgb(23 160 90 / 0.13);
   --rot: #c3311e;
   --rot-weich: rgb(210 60 40 / 0.09);
+  /* Grün wie die Markierung in der Excel-Tabelle */
+  --bez-gruen: #92d050;
   --abdunkeln: rgb(60 30 5 / 0.22);
 }
 
@@ -117,6 +119,7 @@
   --gut-weich: rgb(95 211 148 / 0.12);
   --rot: #ff7566;
   --rot-weich: rgb(255 117 102 / 0.1);
+  --bez-gruen: #92d050;
   --abdunkeln: rgb(0 0 0 / 0.6);
 }
 
@@ -734,6 +737,8 @@ select option {
   top: 0;
   z-index: 5;
   min-width: 100%;
+  /* Deckend, damit darunter liegende Zeilen nicht durch die Trennlinien scheinen. */
+  background: var(--kopf);
 }
 
 .kopfzeile,
@@ -970,25 +975,37 @@ select option {
   vertical-align: middle;
 }
 
+/* Spalte bez.: "offen – bekommen" grün, alle anderen Stufen weiß */
 .bez {
   display: inline-block;
   min-width: 26px;
   padding: 1px 8px;
   border-radius: 999px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.16);
+  color: #232323;
   font-size: 12px;
   font-weight: 650;
   line-height: 1.5;
   text-align: center;
 }
 
-.bez.bezahlt {
-  background: var(--gut-weich);
-  color: var(--gut);
+.bez.bekommen {
+  background: var(--bez-gruen);
+  box-shadow: none;
+  color: #1b3a08;
 }
 
-.bez.offen {
+/* Hinweis in der Kundenliste, dass noch etwas offen ist */
+.offenmarke {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
   background: var(--akzent-verlauf);
   color: var(--auf-akzent);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.5;
 }
 
 .tabelle-leer {
@@ -1022,7 +1039,7 @@ select option {
 }
 
 .dialog.auftragsdialog {
-  width: min(1000px, calc(100vw - 32px));
+  width: min(1080px, calc(100vw - 32px));
 }
 
 .dialog.einstellungsdialog {
@@ -1164,17 +1181,14 @@ select option {
   color: var(--akzent-text);
 }
 
-.feldhinweis.rechts {
-  margin-top: -6px;
-}
-
-.kundenfeld {
+.vorschlagsanker {
   position: relative;
+  display: grid;
 }
 
 .vorschlaege {
   position: absolute;
-  top: 64px;
+  top: calc(100% + 4px);
   right: 0;
   left: 0;
   z-index: 10;
@@ -1191,6 +1205,7 @@ select option {
 
 .vorschlaege button {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
   width: 100%;
@@ -1208,54 +1223,192 @@ select option {
   color: var(--akzent-text);
 }
 
+.vorschlaege li.aktiv button {
+  outline: 2px solid var(--akzent);
+  outline-offset: -2px;
+}
+
+.vorschlaege button span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .vorschlaege small {
+  flex: none;
   color: var(--text-3);
 }
 
-.vorschau {
+/*
+ * Preise wie die Excel-Spalten E, G, H, J, K, M, N, O nebeneinander, die
+ * Breiten im selben Verhältnis wie in der Tabelle.
+ */
+.excelzeile {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
+  grid-template-columns:
+    minmax(0, 11fr) minmax(0, 13fr) minmax(0, 18fr) minmax(0, 20fr)
+    minmax(0, 22fr) minmax(0, 16fr) minmax(0, 14fr) minmax(0, 14fr);
+  gap: 6px;
 }
 
-.vorschau div {
-  padding: 9px 12px;
-  border: 1px solid var(--eingabe-rand);
-  border-radius: 14px;
-  background: var(--eingabe);
+.excelzelle {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+  min-width: 0;
 }
 
-.vorschau dt {
-  font-size: 11.5px;
-  color: var(--text-3);
+.zellkopf {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-2);
 }
 
-.vorschau dd {
-  margin: 1px 0 0;
-  font-size: 15px;
-  font-weight: 650;
+/* Spaltenbuchstabe wie in Excel */
+.zellkopf b {
+  display: inline-block;
+  min-width: 15px;
+  margin-right: 2px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--akzent-hauch);
+  color: var(--akzent-text);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.excelzelle input,
+.excelzelle output {
+  width: 100%;
+  padding: 0 9px;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-.vorschau .hervor {
-  border-color: transparent;
-  background: var(--akzent-verlauf);
-  color: var(--auf-akzent);
-}
-
-.vorschau .hervor dt {
-  color: rgb(42 20 3 / 0.72);
-}
-
-.bezwahl {
+.excelzelle output {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  height: 36px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--akzent-hauch);
+  font-weight: 650;
+  white-space: nowrap;
 }
 
-.bezwahl input {
-  width: 64px;
-  text-align: center;
+.excelzelle.hervor input {
+  border-color: color-mix(in srgb, var(--akzent) 60%, transparent);
+  background: var(--akzent-weich);
+  font-weight: 650;
+}
+
+/* Grau und dünner: K nach Formel; eine eigene Zahl steht fett darüber. */
+.excelzelle.hervor input::placeholder {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+/* DB in Grün wie die Überschrift in Excel */
+.excelzelle.db output {
+  color: var(--gut);
+}
+
+.textknopf {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--akzent-text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 860px) {
+  .excelzeile {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    row-gap: 10px;
+  }
+}
+
+/* Bezahlstufen als 2 × 2 Auswahl; "offen – bekommen" mit grünem Rand wie in der Tabelle. */
+.bezstufen {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.bezstufe {
+  --stufe: var(--akzent);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 46px;
+  padding: 7px 10px 7px 12px;
+  border: 1px solid var(--eingabe-rand);
+  border-radius: 12px;
+  background: var(--eingabe);
+  cursor: pointer;
+}
+
+.bezstufe.bekommen {
+  --stufe: var(--bez-gruen);
+  padding-left: 9px;
+  border-left: 4px solid var(--bez-gruen);
+}
+
+.bezstufe:hover {
+  border-color: color-mix(in srgb, var(--stufe) 55%, transparent);
+}
+
+.bezstufe.bekommen:hover {
+  border-left-color: var(--bez-gruen);
+}
+
+.bezstufe:has(input:checked) {
+  border-color: var(--stufe);
+  background: color-mix(in srgb, var(--stufe) 12%, var(--eingabe));
+}
+
+.bezstufe:has(input:focus-visible) {
+  outline: 2px solid var(--akzent);
+  outline-offset: 2px;
+}
+
+.bezstufe input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--stufe);
+  cursor: pointer;
+}
+
+.bezstufe input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.bezstufe-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.bezstufe-text strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bezstufe-text small {
+  font-size: 11.5px;
+  color: var(--text-3);
 }
 
 .fehlermeldung {
@@ -1601,7 +1754,7 @@ select option {
   opacity: 0.7;
 }
 
-.kundenliste .bez {
+.kundenliste .offenmarke {
   grid-row: 1 / span 2;
   grid-column: 3;
 }

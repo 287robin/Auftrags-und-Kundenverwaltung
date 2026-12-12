@@ -4,10 +4,10 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { heute, istBezahlt, verknuepfePreise } from '../../shared/calc.ts';
+import { bezahlstufe, heute, verknuepfePreise } from '../../shared/calc.ts';
 import type { Auftrag, AuftragEingabe } from '../../shared/types.ts';
 import type { Sortierung } from '../filter.ts';
-import { STANDARD_SORTIERUNG } from '../filter.ts';
+import { STANDARD_SORTIERUNG, istStandardSortierung } from '../filter.ts';
 import { fuerEingabe, leseZahl } from '../format.ts';
 import type { Spalte, Zeile } from '../spalten.ts';
 import { IconLink, IconStift } from './Icons.tsx';
@@ -114,7 +114,15 @@ function Eingabezelle({
 function Zellinhalt({ spalte, zeile }: { spalte: Spalte; zeile: Zeile }) {
   const text = spalte.text(zeile);
   if (spalte.id === 'bez' && text) {
-    return <span className={istBezahlt(text) ? 'bez bezahlt' : 'bez offen'}>{text}</span>;
+    const stufe = bezahlstufe(zeile.a.bez);
+    // Unbekannte Einträge zeigen den Text selbst und zählen wie in Excel als offen.
+    return stufe ? (
+      <span className={`bez ${stufe.status}`} title={`${stufe.kuerzel} · ${stufe.titel}`}>
+        {stufe.kurz}
+      </span>
+    ) : (
+      <span className="bez">{zeile.a.bez}</span>
+    );
   }
   if (spalte.id === 'artikel' && zeile.a.artikelLink) {
     return (
@@ -171,10 +179,16 @@ export function Tabelle({
     return () => beobachter.disconnect();
   }, []);
 
-  // Nach dem Umsortieren wieder oben beginnen.
-  useEffect(() => {
-    rahmen.current?.scrollTo({ top: 0 });
-  }, [sortierung?.spalte, sortierung?.absteigend]);
+  // In der Standard-Reihenfolge stehen die neuesten Aufträge unten; die Tabelle
+  // beginnt dann wie die Excel-Tabelle am Ende. Nach anderem Sortieren oben.
+  // Ändert sich die Zahl der Zeilen (Filter, neuer Auftrag), geht es wieder ans Ende.
+  const unten = !sortierung || istStandardSortierung(sortierung);
+  useLayoutEffect(() => {
+    const el = rahmen.current;
+    if (!el) return;
+    el.scrollTop = unten ? el.scrollHeight : 0;
+    setScrollTop(el.scrollTop);
+  }, [sortierung?.spalte, sortierung?.absteigend, unten ? zeilen.length : 0]);
 
   const breite = AKTION_BREITE + spalten.reduce((summe, s) => summe + s.breite, 0);
   const erste = Math.max(0, Math.floor(scrollTop / ZEILENHOEHE) - PUFFER);

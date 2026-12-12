@@ -1,13 +1,17 @@
-// Auftrag anlegen oder bearbeiten. Rechnet wie die Excel-Tabelle live mit und
-// zieht Netto- und Bruttopreis gegenseitig nach.
+// Auftrag anlegen oder bearbeiten. Die Preisfelder stehen wie die Spalten E bis O
+// der Excel-Tabelle nebeneinander, rechnen mit denselben Formeln und ziehen
+// Netto- und Bruttopreis gegenseitig nach wie das Makro.
 
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { berechne, heute, namensSchluessel, verknuepfePreise } from '../../shared/calc.ts';
+import { BEZAHLSTUFEN, berechne, bezahlstatus, heute, namensSchluessel, verknuepfePreise } from '../../shared/calc.ts';
 import type { Auftrag, AuftragEingabe, Kunde, KundeEingabe } from '../../shared/types.ts';
-import { fuerEingabe, geld, leseZahl } from '../format.ts';
+import { passendeArtikel } from '../filter.ts';
+import type { Artikelwert } from '../filter.ts';
+import { datumDe, dezimal, fuerEingabe, geld, leseZahl } from '../format.ts';
 import { Dialog } from './Dialog.tsx';
-import { IconEuro, IconKunden, IconPaket, IconStapel, IconStift, IconTrend, IconUhr } from './Icons.tsx';
+import { IconEuro, IconKunden, IconPaket, IconStapel, IconStift, IconUhr } from './Icons.tsx';
+import { Vorschlagsfeld } from './Vorschlagsfeld.tsx';
 
 interface Props {
   /** Vorhandener Auftrag zum Bearbeiten; ohne Angabe wird ein neuer angelegt. */
@@ -15,6 +19,8 @@ interface Props {
   /** Vorausgewählter Kunde für eine neue Bestellung. */
   kundeId?: number;
   kunden: Kunde[];
+  /** Bereits verwendete Artikel für die Vorschläge beim Tippen */
+  artikelListe: Artikelwert[];
   bestellVorschlaege: string[];
   onSpeichern: (id: number | null, eingabe: AuftragEingabe, neuerKunde?: KundeEingabe) => Promise<void>;
   onLoeschen: (a: Auftrag) => Promise<void>;
@@ -24,12 +30,13 @@ interface Props {
 const ZAHLENFELDER = ['stk', 'ekNetto', 'vkNetto', 'vkBrutto', 'vkGesamtManuell'] as const;
 type Zahlenfeld = (typeof ZAHLENFELDER)[number];
 
+/** Feldnamen wie die Spaltenüberschriften der Excel-Tabelle */
 const FELDNAMEN: Record<Zahlenfeld, string> = {
   stk: 'Stk.',
   ekNetto: 'Netto EK',
-  vkNetto: 'VK Stk. netto',
-  vkBrutto: 'VK Stk. inkl.',
-  vkGesamtManuell: 'VK gesamt',
+  vkNetto: 'VK stk.netto Kunde',
+  vkBrutto: 'VK Stk.Kunde inkl',
+  vkGesamtManuell: 'VK gesammt Kunde inkl.',
 };
 
 interface Formular {
@@ -47,6 +54,18 @@ interface Formular {
   tel2: string;
   lager: string;
   notiz: string;
+}
+
+/** Ergebnisfeld einer Excel-Formel (nur Anzeige). */
+function Formelzelle(props: { spalte: string; titel: string; formel: string; wert: number | null; klasse?: string }) {
+  return (
+    <div className={`excelzelle formel${props.klasse ? ` ${props.klasse}` : ''}`} title={`Formel: ${props.formel}`}>
+      <span className="zellkopf">
+        <b>{props.spalte}</b> {props.titel}
+      </span>
+      <output>{geld(props.wert) || '–'}</output>
+    </div>
+  );
 }
 
 function anfangswerte(a?: Auftrag): Formular {
@@ -69,11 +88,19 @@ function anfangswerte(a?: Auftrag): Formular {
   };
 }
 
-export function AuftragDialog({ auftrag, kundeId, kunden, bestellVorschlaege, onSpeichern, onLoeschen, onSchliessen }: Props) {
+export function AuftragDialog({
+  auftrag,
+  kundeId,
+  kunden,
+  artikelListe,
+  bestellVorschlaege,
+  onSpeichern,
+  onLoeschen,
+  onSchliessen,
+}: Props) {
   const startKunde = kunden.find((k) => k.id === (auftrag?.kundeId ?? kundeId));
   const [kundeText, setKundeText] = useState(startKunde?.name ?? '');
   const [kundeTelefon, setKundeTelefon] = useState('');
-  const [vorschlaegeOffen, setVorschlaegeOffen] = useState(false);
   const [f, setF] = useState<Formular>(() => anfangswerte(auftrag));
   const [fehler, setFehler] = useState('');
   const [speichert, setSpeichert] = useState(false);
@@ -93,13 +120,31 @@ export function AuftragDialog({ auftrag, kundeId, kunden, bestellVorschlaege, on
       .filter((k) => k.name.toLocaleLowerCase('de-AT').includes(suche) || k.telefon.replace(/\s/g, '').includes(suche))
       .slice(0, 8);
   }, [kunden, kundeText]);
+  // Ist der Kunde schon eindeutig gewählt, braucht es keine Liste mehr.
+  const kundenVorschlaege =
+    vorschlaege.length === 1 && gewaehlterKunde
+      ? []
+      : vorschlaege.map((k) => ({ schluessel: k.id, text: k.name, info: k.telefon }));
 
-  /** Makro-Verhalten: Die Eingabe in einem Preisfeld setzt das andere neu. */
+  const artikelVorschlaege = useMemo(
+    () =>
+      passendeArtikel(artikelListe, f.artikel).map((a) => ({
+        schluessel: a.wert,
+        text: a.wert,
+        info: `${a.anzahl}×${a.zuletzt ? ` · zuletzt ${datumDe(a.zuletzt)}` : ''}`,
+      })),
+    [artikelListe, f.artikel],
+  );
+  const stufe = bezahlstatus(f.bez);
+
+  /**
+   * Makro-Verhalten: Die Eingabe in H setzt J neu und umgekehrt. Ist die Eingabe
+   * leer oder keine Zahl, wird das andere Feld geleert – wie im Makro.
+   */
   function setzePreis(feld: 'vkNetto' | 'vkBrutto', text: string) {
-    const zahl = leseZahl(text);
-    if (zahl === undefined) return setze({ [feld]: text });
-    const beide = verknuepfePreise(feld, zahl);
     const anderes = feld === 'vkNetto' ? 'vkBrutto' : 'vkNetto';
+    const zahl = leseZahl(text);
+    const beide = verknuepfePreise(feld, zahl ?? null);
     setze({ [feld]: text, [anderes]: fuerEingabe(beide[anderes]) });
   }
 
@@ -107,13 +152,17 @@ export function AuftragDialog({ auftrag, kundeId, kunden, bestellVorschlaege, on
     Zahlenfeld,
     number | null | undefined
   >;
-  const vorschau = berechne({
+  const preise = {
     stk: zahlen.stk ?? null,
     ekNetto: zahlen.ekNetto ?? null,
     vkNetto: zahlen.vkNetto ?? null,
     vkBrutto: zahlen.vkBrutto ?? null,
     vkGesamtManuell: zahlen.vkGesamtManuell ?? null,
-  });
+  };
+  const vorschau = berechne(preise);
+  // K nach Formel (Stk. × J); steht grau im Feld, solange nichts von Hand eingetragen ist.
+  const kNachFormel = berechne({ ...preise, vkGesamtManuell: null }).vkGesamt;
+  const kVonHand = f.vkGesamtManuell.trim() !== '';
 
   async function absenden(e: FormEvent) {
     e.preventDefault();
@@ -182,45 +231,17 @@ export function AuftragDialog({ auftrag, kundeId, kunden, bestellVorschlaege, on
                 <IconKunden /> Kunde
               </h3>
               <div className="raster">
-                <div className="feld spanne-4 kundenfeld">
+                <div className="feld spanne-4">
                   <label htmlFor="auftrag-kunde">Name</label>
-                  <input
+                  <Vorschlagsfeld
                     id="auftrag-kunde"
                     value={kundeText}
-                    onChange={(e) => {
-                      setKundeText(e.target.value);
-                      setVorschlaegeOffen(true);
-                    }}
-                    onFocus={() => setVorschlaegeOffen(true)}
-                    onBlur={() => setVorschlaegeOffen(false)}
+                    onChange={setKundeText}
+                    vorschlaege={kundenVorschlaege}
+                    passend={gewaehlterKunde?.id}
                     data-startfokus={!startKunde}
-                    autoComplete="off"
-                    role="combobox"
-                    aria-expanded={vorschlaegeOffen && vorschlaege.length > 0}
-                    aria-controls="kunden-vorschlaege"
                     placeholder="Name eintippen …"
                   />
-                  {vorschlaegeOffen && vorschlaege.length > 0 && !(vorschlaege.length === 1 && gewaehlterKunde) && (
-                    <ul className="vorschlaege" id="kunden-vorschlaege" role="listbox">
-                      {vorschlaege.map((k) => (
-                        <li key={k.id} role="option" aria-selected={k.id === gewaehlterKunde?.id}>
-                          {/* onMouseDown statt onClick, damit die Auswahl vor dem Blur des Eingabefelds greift. */}
-                          <button
-                            type="button"
-                            tabIndex={-1}
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              setKundeText(k.name);
-                              setVorschlaegeOffen(false);
-                            }}
-                          >
-                            <span>{k.name}</span>
-                            <small>{k.telefon}</small>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
                   <p className={`feldhinweis${neuerKunde ? ' neu' : ''}`}>
                     {gewaehlterKunde
                       ? 'Bestehender Kunde'
@@ -248,15 +269,17 @@ export function AuftragDialog({ auftrag, kundeId, kunden, bestellVorschlaege, on
                 <IconPaket /> Auftrag
               </h3>
               <div className="raster">
-                <label className="feld spanne-6">
-                  <span>Artikel</span>
-                  <input
+                <div className="feld spanne-6">
+                  <label htmlFor="auftrag-artikel">Artikel</label>
+                  <Vorschlagsfeld
+                    id="auftrag-artikel"
                     value={f.artikel}
-                    onChange={(e) => setze({ artikel: e.target.value })}
+                    onChange={(artikel) => setze({ artikel })}
+                    vorschlaege={artikelVorschlaege}
                     data-startfokus={!!startKunde && !auftrag}
-                    placeholder="z. B. 205/55 R16 91 H"
+                    placeholder="Tippen, um bisherige Artikel vorzuschlagen …"
                   />
-                </label>
+                </div>
                 <label className="feld spanne-2">
                   <span>Datum</span>
                   <input type="date" value={f.datum} onChange={(e) => setze({ datum: e.target.value })} />
@@ -277,36 +300,16 @@ export function AuftragDialog({ auftrag, kundeId, kunden, bestellVorschlaege, on
               </div>
             </section>
 
-            <section className="formgruppe" aria-labelledby="gruppe-preise">
-              <h3 className="gruppentitel" id="gruppe-preise">
-                <IconEuro /> Preise je Stück
+            <section className="formgruppe" aria-labelledby="gruppe-notiz">
+              <h3 className="gruppentitel" id="gruppe-notiz">
+                <IconStift /> Notiz
               </h3>
-              <div className="raster">
-                <label className="feld spanne-2">
-                  <span>Netto EK</span>
-                  <input value={f.ekNetto} onChange={(e) => setze({ ekNetto: e.target.value })} inputMode="decimal" />
-                </label>
-                <label className="feld spanne-2">
-                  <span>VK Stk. netto</span>
-                  <input value={f.vkNetto} onChange={(e) => setzePreis('vkNetto', e.target.value)} inputMode="decimal" />
-                </label>
-                <label className="feld spanne-2">
-                  <span>VK Stk. inkl.</span>
-                  <input value={f.vkBrutto} onChange={(e) => setzePreis('vkBrutto', e.target.value)} inputMode="decimal" />
-                </label>
-                <p className="feldhinweis spanne-6 rechts">
-                  Netto und inkl. rechnen sich gegenseitig um (20 % USt) – ein Preis genügt.
-                </p>
-                <label className="feld spanne-3">
-                  <span>VK gesamt von Hand (optional)</span>
-                  <input
-                    value={f.vkGesamtManuell}
-                    onChange={(e) => setze({ vkGesamtManuell: e.target.value })}
-                    inputMode="decimal"
-                    placeholder="leer = Stk. × VK inkl."
-                  />
-                </label>
-              </div>
+              <textarea
+                value={f.notiz}
+                onChange={(e) => setze({ notiz: e.target.value })}
+                rows={3}
+                aria-labelledby="gruppe-notiz"
+              />
             </section>
           </div>
 
@@ -315,17 +318,22 @@ export function AuftragDialog({ auftrag, kundeId, kunden, bestellVorschlaege, on
               <h3 className="gruppentitel" id="gruppe-bezahlung">
                 <IconUhr /> Bezahlung <small>bez.</small>
               </h3>
-              <div className="bezwahl">
-                <div className="umschalter" role="group" aria-labelledby="gruppe-bezahlung">
-                  <button type="button" className={f.bez.trim().toLowerCase() === '0b' ? 'aktiv' : ''} onClick={() => setze({ bez: '0b' })}>
-                    0b · offen
-                  </button>
-                  <button type="button" className={f.bez.trim().toLowerCase() === 'x' ? 'aktiv' : ''} onClick={() => setze({ bez: 'x' })}>
-                    x · bezahlt
-                  </button>
-                </div>
-                <input value={f.bez} onChange={(e) => setze({ bez: e.target.value })} aria-label="bez. als Text" maxLength={50} />
+              <div className="bezstufen" role="radiogroup" aria-labelledby="gruppe-bezahlung">
+                {BEZAHLSTUFEN.map((b) => (
+                  <label key={b.kuerzel} className={`bezstufe ${b.status}`}>
+                    <input type="radio" name="bez" checked={stufe === b.status} onChange={() => setze({ bez: b.kuerzel })} />
+                    <span className="bezstufe-text">
+                      <strong>{b.titel}</strong>
+                      <small>{b.kuerzel}</small>
+                    </span>
+                  </label>
+                ))}
               </div>
+              {!stufe && f.bez.trim() !== '' && (
+                <p className="feldhinweis">
+                  Bisheriger Eintrag „{f.bez}“ bleibt, bis eine Stufe gewählt wird; er zählt als offen.
+                </p>
+              )}
             </section>
 
             <section className="formgruppe" aria-labelledby="gruppe-bestellung">
@@ -361,47 +369,70 @@ export function AuftragDialog({ auftrag, kundeId, kunden, bestellVorschlaege, on
                 </label>
               </div>
             </section>
-
-            <section className="formgruppe" aria-labelledby="gruppe-notiz">
-              <h3 className="gruppentitel" id="gruppe-notiz">
-                <IconStift /> Notiz
-              </h3>
-              <textarea
-                value={f.notiz}
-                onChange={(e) => setze({ notiz: e.target.value })}
-                rows={3}
-                aria-labelledby="gruppe-notiz"
-              />
-            </section>
           </div>
         </div>
 
-        <section className="formgruppe" aria-labelledby="gruppe-berechnung">
-          <h3 className="gruppentitel" id="gruppe-berechnung">
-            <IconTrend /> Berechnung <small>wie in der Excel-Tabelle</small>
+        {/* Spalten E bis O in der Reihenfolge der Excel-Tabelle; L (bez.) steht oben bei der Bezahlung. */}
+        <section className="formgruppe" aria-labelledby="gruppe-preise">
+          <h3 className="gruppentitel" id="gruppe-preise">
+            <IconEuro /> Preise und Berechnung <small>Spalten E bis O wie in der Excel-Tabelle</small>
           </h3>
-          <dl className="vorschau">
-            <div>
-              <dt>inkl. EK</dt>
-              <dd>{geld(vorschau.inklEk) || '–'}</dd>
-            </div>
-            <div>
-              <dt>EK gesamt</dt>
-              <dd>{geld(vorschau.ekGesamt) || '–'}</dd>
-            </div>
-            <div>
-              <dt>VK gesamt netto</dt>
-              <dd>{geld(vorschau.vkGesamtNetto) || '–'}</dd>
-            </div>
-            <div>
-              <dt>DB</dt>
-              <dd>{geld(vorschau.db) || '–'}</dd>
-            </div>
-            <div className="hervor">
-              <dt>VK gesamt inkl.</dt>
-              <dd>{geld(vorschau.vkGesamt) || '–'}</dd>
-            </div>
-          </dl>
+          <div className="excelzeile">
+            <label className="excelzelle">
+              <span className="zellkopf">
+                <b>E</b> Netto EK
+              </span>
+              <input value={f.ekNetto} onChange={(e) => setze({ ekNetto: e.target.value })} inputMode="decimal" />
+            </label>
+            <Formelzelle spalte="G" titel="inkl.EK" formel="Netto EK × 1,2" wert={vorschau.inklEk} />
+            <label className="excelzelle">
+              <span className="zellkopf">
+                <b>H</b> VK stk.netto Kunde
+              </span>
+              <input value={f.vkNetto} onChange={(e) => setzePreis('vkNetto', e.target.value)} inputMode="decimal" />
+            </label>
+            <label className="excelzelle">
+              <span className="zellkopf">
+                <b>J</b> VK Stk.Kunde inkl
+              </span>
+              <input value={f.vkBrutto} onChange={(e) => setzePreis('vkBrutto', e.target.value)} inputMode="decimal" />
+            </label>
+            <label className="excelzelle hervor">
+              <span className="zellkopf">
+                <b>K</b> VK gesammt Kunde inkl.
+              </span>
+              <input
+                value={f.vkGesamtManuell}
+                onChange={(e) => setze({ vkGesamtManuell: e.target.value })}
+                inputMode="decimal"
+                placeholder={dezimal(kNachFormel)}
+                title="Formel: Stk. × VK Stk.Kunde inkl – eine eigene Zahl überschreibt sie"
+              />
+            </label>
+            <Formelzelle spalte="M" titel="inkl EK gesammt" formel="Stk. × Netto EK" wert={vorschau.ekGesamt} />
+            <Formelzelle spalte="N" titel="inkl.VK gesammt" formel="Stk. × VK stk.netto Kunde" wert={vorschau.vkGesamtNetto} />
+            <Formelzelle
+              spalte="O"
+              titel="DB"
+              formel="Unterschied zwischen inkl EK gesammt und inkl.VK gesammt"
+              wert={vorschau.db}
+              klasse="db"
+            />
+          </div>
+          <p className="feldhinweis">
+            Graue Felder rechnen wie die Excel-Formeln. H und J ziehen sich gegenseitig nach wie das Makro (20 % USt, auf
+            Cent gerundet).{' '}
+            {kVonHand ? (
+              <>
+                K ist von Hand eingetragen.{' '}
+                <button type="button" className="textknopf" onClick={() => setze({ vkGesamtManuell: '' })}>
+                  Wieder Stk. × J rechnen
+                </button>
+              </>
+            ) : (
+              'K = Stk. × J; eine eigene Zahl dort überschreibt die Formel.'
+            )}
+          </p>
         </section>
 
         {fehler && (

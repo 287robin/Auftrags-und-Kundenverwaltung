@@ -2,10 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   berechne,
+  bezahlstatus,
   bruttoAusNetto,
   istBezahlt,
   namensSchluessel,
   nettoAusBrutto,
+  runde2,
   verknuepfePreise,
 } from '../shared/calc.ts';
 
@@ -66,4 +68,37 @@ test('bez.: nur x gilt als bezahlt', () => {
   assert.equal(istBezahlt('X'), true);
   assert.equal(istBezahlt('0b'), false);
   assert.equal(istBezahlt(''), false);
+});
+
+test('bez.: Stufen werden am Kürzel erkannt, unbekannte Einträge bleiben offen', () => {
+  assert.equal(bezahlstatus('0b'), 'offen');
+  assert.equal(bezahlstatus(' 0BG '), 'bekommen');
+  assert.equal(bezahlstatus('0b g b'), 'bekommenBezahlt');
+  assert.equal(bezahlstatus('X'), 'bezahlt');
+  assert.equal(bezahlstatus('später'), null);
+  // Nur "x" zählt als bezahlt – auch "bekommen und bezahlt" ist für den Kunden noch offen.
+  assert.equal(istBezahlt('0bgb'), false);
+});
+
+test('Makro rundet wie VBA Round: genau ,5 geht zur geraden Zahl', () => {
+  assert.equal(runde2(0.125), 0.12);
+  assert.equal(runde2(0.135), 0.14);
+  assert.equal(runde2(2.5), 2.5);
+  assert.equal(runde2(-0.125), -0.12);
+  assert.equal(runde2(0.1251), 0.13);
+  // J → H: 0,03 / 1,2 = 0,025 wird 0,02 (kaufmännisch wären es 0,03)
+  assert.equal(nettoAusBrutto(0.03), 0.02);
+  assert.equal(nettoAusBrutto(150.03), 125.02);
+});
+
+test('Neuer Auftrag rechnet die Spalten G, K, M, N, O wie die Excel-Formeln', () => {
+  // E = 74,41 · J = 150,03 eingegeben → H vom Makro, Stk. (C) = 4
+  const h = nettoAusBrutto(150.03);
+  const b = berechne({ stk: 4, ekNetto: 74.41, vkNetto: h, vkBrutto: 150.03, vkGesamtManuell: null });
+  assert.equal(h, 125.02);
+  assert.equal(b.inklEk, 74.41 * 1.2, 'G = E * F, ungerundet');
+  assert.equal(b.vkGesamt, 4 * 150.03, 'K = C * J');
+  assert.equal(b.ekGesamt, 4 * 74.41, 'M = C * E');
+  assert.equal(b.vkGesamtNetto, 4 * 125.02, 'N = C * H');
+  assert.equal(b.db, Math.abs(4 * 74.41 - 4 * 125.02), 'O = ABS(M - N)');
 });

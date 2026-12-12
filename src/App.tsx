@@ -7,7 +7,7 @@ import { berechne } from '../shared/calc.ts';
 import type { Auftrag, AuftragEingabe, Daten, Kunde, KundeEingabe } from '../shared/types.ts';
 import { api } from './api.ts';
 import logoBild from './assets/logo-demo.svg';
-import { bestellWerte } from './filter.ts';
+import { artikelWerte, bestellWerte } from './filter.ts';
 import { begruessung, datumLang, ganzzahl } from './format.ts';
 import { ladeAusgeblendet, mitSichtbarkeit, speichereAusgeblendet } from './kennzahlen.ts';
 import type { Ausgeblendet, Bereich } from './kennzahlen.ts';
@@ -25,7 +25,7 @@ type Ansicht = { name: 'auftraege' } | { name: 'kunden'; kundeId: number | null 
 
 type OffenerDialog =
   | { art: 'auftrag'; auftrag?: Auftrag; kundeId?: number }
-  | { art: 'kunde'; kunde?: Kunde }
+  | { art: 'kunde'; kunde: Kunde }
   | { art: 'einstellungen' }
   | null;
 
@@ -90,6 +90,7 @@ export function App() {
     return daten.auftraege.map((a) => ({ a, kunde: namen.get(a.kundeId) ?? '(unbekannt)', b: berechne(a) }));
   }, [daten]);
   const bestellVorschlaege = useMemo(() => bestellWerte(zeilen).slice(0, 40).map((b) => b.wert), [zeilen]);
+  const artikelListe = useMemo(() => artikelWerte(zeilen), [zeilen]);
 
   function uebernimmAuftrag(a: Auftrag, neu: boolean) {
     setDaten((d) => d && { ...d, auftraege: neu ? [...d.auftraege, a] : d.auftraege.map((x) => (x.id === a.id ? a : x)) });
@@ -128,11 +129,10 @@ export function App() {
     setMeldung({ text: 'Auftrag gelöscht.', fehler: false });
   }
 
-  async function speichereKunde(eingabe: KundeEingabe, vorhandener?: Kunde) {
-    const kunde = vorhandener ? await api.kundeAendern(vorhandener.id, eingabe) : await api.kundeAnlegen(eingabe);
-    uebernimmKunde(kunde, !vorhandener);
-    setMeldung({ text: vorhandener ? 'Kunde gespeichert.' : 'Kunde angelegt.', fehler: false });
-    if (!vorhandener) zeige({ name: 'kunden', kundeId: kunde.id });
+  // Neue Kunden entstehen beim Anlegen eines Auftrags; hier wird nur geändert.
+  async function speichereKunde(eingabe: KundeEingabe, vorhandener: Kunde) {
+    uebernimmKunde(await api.kundeAendern(vorhandener.id, eingabe), false);
+    setMeldung({ text: 'Kunde gespeichert.', fehler: false });
   }
 
   const menue = [
@@ -195,9 +195,6 @@ export function App() {
             </h1>
           </div>
           <div className="knopfgruppe">
-            <button type="button" className="knopf" onClick={() => setDialog({ art: 'kunde' })} disabled={!daten}>
-              <IconPlus /> Neuer Kunde
-            </button>
             <button type="button" className="knopf primaer" onClick={() => setDialog({ art: 'auftrag' })} disabled={!daten}>
               <IconPlus /> Neuer Auftrag
             </button>
@@ -245,6 +242,7 @@ export function App() {
           auftrag={dialog.auftrag}
           kundeId={dialog.kundeId}
           kunden={daten.kunden}
+          artikelListe={artikelListe}
           bestellVorschlaege={bestellVorschlaege}
           onSpeichern={speichereAuftrag}
           onLoeschen={loescheAuftrag}

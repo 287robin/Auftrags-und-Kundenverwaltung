@@ -2,7 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { berechne } from '../shared/calc.ts';
 import type { Auftrag } from '../shared/types.ts';
-import { LEERER_FILTER, bestellWerte, filtere, passtZurSpalte, sortiere, summiere } from '../src/filter.ts';
+import {
+  LEERER_FILTER,
+  STANDARD_SORTIERUNG,
+  artikelWerte,
+  bestellWerte,
+  filtere,
+  istStandardSortierung,
+  passendeArtikel,
+  passtZurSpalte,
+  sortiere,
+  summiere,
+} from '../src/filter.ts';
 import { leseZahl } from '../src/format.ts';
 import { SPALTEN } from '../src/spalten.ts';
 import type { Zeile } from '../src/spalten.ts';
@@ -96,9 +107,12 @@ test('Mehrere Filter werden kombiniert', () => {
   assert.deepEqual(namen(treffer), ['Huber Bau#3']);
 });
 
-test('Standard-Sortierung zeigt die neuesten Aufträge zuerst', () => {
-  const sortiert = sortiere(ZEILEN, SPALTEN, { spalte: 'position', absteigend: true });
-  assert.deepEqual(sortiert.map((z) => z.a.id), [4, 3, 2, 1]);
+test('Standard-Sortierung wie in Excel: nach Datum, die neuesten unten', () => {
+  const sortiert = sortiere(ZEILEN, SPALTEN, STANDARD_SORTIERUNG);
+  // 1: 2024, 2: 2025, 3: 2026, 4: ohne Datum (leere Zellen stehen am Ende)
+  assert.deepEqual(sortiert.map((z) => z.a.id), [1, 2, 3, 4]);
+  assert.ok(istStandardSortierung({ spalte: 'datum', absteigend: false }));
+  assert.ok(!istStandardSortierung({ spalte: 'datum', absteigend: true }));
 });
 
 test('Sortierung: leere Zellen am Ende, Gleichstand in Erfassungsreihenfolge', () => {
@@ -118,4 +132,51 @@ test('Summen der gefilterten Zeilen', () => {
   assert.equal(s.ekGesamt, 200 + 200 + 200);
   assert.equal(s.offenAnzahl, 2);
   assert.equal(s.offen, 480);
+});
+
+test('Artikelvorschläge: Schreibweisen zusammengefasst, alle Wörter müssen passen', () => {
+  const liste = artikelWerte([
+    zeile('A', { artikel: 'Nordwind Snow 205/55 R16', datum: '2026-01-05' }),
+    zeile('B', { artikel: 'nordwind  snow 205/55 R16', datum: '2026-03-01' }),
+    zeile('C', { artikel: 'Nordwind Snow 205/55 R16', datum: '2025-12-24' }),
+    zeile('D', { artikel: 'Alpina Grip 205/55 R16', datum: '2026-02-10' }),
+    zeile('E', { artikel: 'Stahlfelge 6x15', datum: null }),
+    zeile('F', { artikel: '   ' }),
+  ]);
+  assert.equal(liste.length, 3);
+  const nordwind = liste.find((a) => a.wert === 'Nordwind Snow 205/55 R16');
+  assert.deepEqual(nordwind, { wert: 'Nordwind Snow 205/55 R16', anzahl: 3, zuletzt: '2026-03-01' });
+
+  assert.deepEqual(
+    passendeArtikel(liste, '205 r16').map((a) => a.wert),
+    ['Nordwind Snow 205/55 R16', 'Alpina Grip 205/55 R16'],
+    'häufigster zuerst',
+  );
+  assert.deepEqual(
+    passendeArtikel(liste, 'alp').map((a) => a.wert),
+    ['Alpina Grip 205/55 R16'],
+  );
+  assert.deepEqual(passendeArtikel(liste, 'stahlfelge 6x15'), [], 'exakter Treffer braucht keinen Vorschlag');
+  assert.deepEqual(passendeArtikel(liste, '  '), []);
+});
+
+test('Bezahlstufen: zählen als offen und sind in der Filterzeile auffindbar', () => {
+  const zeilen = [
+    zeile('A', { bez: '0b' }),
+    zeile('B', { bez: '0bg' }),
+    zeile('C', { bez: '0bgb' }),
+    zeile('D', { bez: 'x' }),
+  ];
+  const s = summiere(zeilen);
+  assert.equal(s.offenAnzahl, 3);
+  assert.equal(s.bekommenAnzahl, 2);
+  const bez = spalte('bez');
+  assert.deepEqual(
+    zeilen.filter((z) => passtZurSpalte(bez, z, 'bekommen')).map((z) => z.kunde),
+    ['B', 'C'],
+  );
+  assert.deepEqual(
+    zeilen.filter((z) => passtZurSpalte(bez, z, '0b')).map((z) => z.kunde),
+    ['A', 'B', 'C'],
+  );
 });

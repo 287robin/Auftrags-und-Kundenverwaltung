@@ -1,7 +1,7 @@
 // Filtern, Sortieren und Summieren der Auftragstabelle. Bewusst ohne React,
 // damit die Logik für sich getestet werden kann.
 
-import { istBezahlt } from '../shared/calc.ts';
+import { bezahlstatus, istBezahlt } from '../shared/calc.ts';
 import { leseZahl } from './format.ts';
 import type { Spalte, Zeile } from './spalten.ts';
 
@@ -27,8 +27,12 @@ export interface Sortierung {
   absteigend: boolean;
 }
 
-/** Neueste Aufträge zuerst. */
-export const STANDARD_SORTIERUNG: Sortierung = { spalte: 'position', absteigend: true };
+/** Wie in der Excel-Tabelle: nach Datum, die neuesten Aufträge stehen unten. */
+export const STANDARD_SORTIERUNG: Sortierung = { spalte: 'datum', absteigend: false };
+
+export function istStandardSortierung(s: Sortierung): boolean {
+  return s.spalte === STANDARD_SORTIERUNG.spalte && s.absteigend === STANDARD_SORTIERUNG.absteigend;
+}
 
 export function istFilterAktiv(f: Filter): boolean {
   return (
@@ -142,10 +146,22 @@ export interface Summen {
   /** Summe "VK gesamt inkl." der noch nicht bezahlten Aufträge. */
   offen: number;
   offenAnzahl: number;
+  /** Davon Aufträge, deren Ware schon bekommen wurde (0bg oder 0bgb). */
+  bekommenAnzahl: number;
 }
 
 export function summiere(zeilen: Zeile[]): Summen {
-  const s: Summen = { anzahl: zeilen.length, stk: 0, vkGesamt: 0, ekGesamt: 0, vkGesamtNetto: 0, db: 0, offen: 0, offenAnzahl: 0 };
+  const s: Summen = {
+    anzahl: zeilen.length,
+    stk: 0,
+    vkGesamt: 0,
+    ekGesamt: 0,
+    vkGesamtNetto: 0,
+    db: 0,
+    offen: 0,
+    offenAnzahl: 0,
+    bekommenAnzahl: 0,
+  };
   for (const z of zeilen) {
     s.stk += z.a.stk ?? 0;
     s.vkGesamt += z.b.vkGesamt ?? 0;
@@ -155,9 +171,59 @@ export function summiere(zeilen: Zeile[]): Summen {
     if (!istBezahlt(z.a.bez)) {
       s.offen += z.b.vkGesamt ?? 0;
       s.offenAnzahl += 1;
+      const status = bezahlstatus(z.a.bez);
+      if (status === 'bekommen' || status === 'bekommenBezahlt') s.bekommenAnzahl += 1;
     }
   }
   return s;
+}
+
+export interface Artikelwert {
+  wert: string;
+  anzahl: number;
+  /** Datum des letzten Auftrags mit diesem Artikel (JJJJ-MM-TT) */
+  zuletzt: string | null;
+}
+
+/** Bereits verwendete Artikel in ihrer häufigsten Schreibweise, als Vorschläge beim Tippen. */
+export function artikelWerte(zeilen: Zeile[]): Artikelwert[] {
+  const gezaehlt = new Map<string, { schreibweisen: Map<string, number>; zuletzt: string | null }>();
+  for (const z of zeilen) {
+    const wert = z.a.artikel.trim().replace(/\s+/g, ' ');
+    if (!wert) continue;
+    let eintrag = gezaehlt.get(klein(wert));
+    if (!eintrag) gezaehlt.set(klein(wert), (eintrag = { schreibweisen: new Map(), zuletzt: null }));
+    eintrag.schreibweisen.set(wert, (eintrag.schreibweisen.get(wert) ?? 0) + 1);
+    if (z.a.datum && (!eintrag.zuletzt || z.a.datum > eintrag.zuletzt)) eintrag.zuletzt = z.a.datum;
+  }
+  return [...gezaehlt.values()].map(({ schreibweisen, zuletzt }) => ({
+    wert: [...schreibweisen].sort((a, b) => b[1] - a[1])[0][0],
+    anzahl: [...schreibweisen.values()].reduce((summe, n) => summe + n, 0),
+    zuletzt,
+  }));
+}
+
+/**
+ * Artikel, die zur Eingabe passen: Alle Wörter müssen vorkommen ("alpina 205"
+ * findet "Alpina Grip Snow 3 205/55 R16"). Treffer am Wortanfang zuerst, dann häufige,
+ * dann zuletzt verwendete.
+ */
+export function passendeArtikel(liste: Artikelwert[], eingabe: string, hoechstens = 8): Artikelwert[] {
+  const woerter = klein(eingabe).split(/\s+/).filter(Boolean);
+  if (!woerter.length) return [];
+  const beginntMit = klein(eingabe.trim());
+  return liste
+    .filter((a) => {
+      const text = klein(a.wert);
+      return woerter.every((w) => text.includes(w)) && text !== beginntMit;
+    })
+    .sort(
+      (a, b) =>
+        Number(klein(b.wert).startsWith(beginntMit)) - Number(klein(a.wert).startsWith(beginntMit)) ||
+        b.anzahl - a.anzahl ||
+        (b.zuletzt ?? '').localeCompare(a.zuletzt ?? ''),
+    )
+    .slice(0, hoechstens);
 }
 
 /** Vorkommende Werte der Spalte "Bestellung" in ihrer häufigsten Schreibweise, häufigste zuerst. */

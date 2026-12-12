@@ -1,4 +1,4 @@
-// Kunde anlegen oder ändern.
+// Kunde ändern. Neue Kunden werden im Auftragsdialog angelegt.
 
 import { useState } from 'react';
 import type { FormEvent } from 'react';
@@ -6,15 +6,15 @@ import type { Kunde, KundeEingabe } from '../../shared/types.ts';
 import { Dialog } from './Dialog.tsx';
 
 interface Props {
-  kunde?: Kunde;
+  kunde: Kunde;
   onSpeichern: (eingabe: KundeEingabe) => Promise<void>;
   onSchliessen: () => void;
 }
 
 export function KundeDialog({ kunde, onSpeichern, onSchliessen }: Props) {
-  const [name, setName] = useState(kunde?.name ?? '');
-  const [telefon, setTelefon] = useState(kunde?.telefon ?? '');
-  const [notiz, setNotiz] = useState(kunde?.notiz ?? '');
+  const [name, setName] = useState(kunde.name);
+  const [telefon, setTelefon] = useState(kunde.telefon);
+  const [notiz, setNotiz] = useState(kunde.notiz);
   const [fehler, setFehler] = useState('');
   const [speichert, setSpeichert] = useState(false);
 
@@ -32,7 +32,7 @@ export function KundeDialog({ kunde, onSpeichern, onSchliessen }: Props) {
   }
 
   return (
-    <Dialog titel={kunde ? 'Kunde bearbeiten' : 'Neuer Kunde'} onSchliessen={onSchliessen}>
+    <Dialog titel="Kunde bearbeiten" onSchliessen={onSchliessen}>
       <form onSubmit={(e) => void absenden(e)} className="formular">
         <label className="feld">
           <span>Name</span>
@@ -59,7 +59,7 @@ export function KundeDialog({ kunde, onSpeichern, onSchliessen }: Props) {
               Abbrechen
             </button>
             <button type="submit" className="knopf primaer" disabled={speichert}>
-              {kunde ? 'Speichern' : 'Kunde anlegen'}
+              Speichern
             </button>
           </div>
         </footer>

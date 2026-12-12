@@ -56,6 +56,12 @@ function isoDatum(tageZurueck: number): string {
   return `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
 }
 
+/** Offene Aufträge verteilen sich nach Alter auf die drei offenen Stufen (0b, 0bg, 0bgb). */
+function offeneStufe(tageZurueck: number): string {
+  if (tageZurueck < 12) return '0b';
+  return tageZurueck < 28 ? '0bg' : '0bgb';
+}
+
 /** Nummern aus dem Bereich 0660 000…, der erkennbar keine echten Anschlüsse bezeichnet. */
 function telefon(nr: number): string {
   return `0660 000 ${String(1000 + nr).slice(-4)}`;
@@ -113,7 +119,7 @@ function main(): void {
       ekNetto,
       vkNetto,
       bruttoAusNetto(vkNetto),
-      tageZurueck < 45 && zufall() < 0.5 ? '0b' : 'x',
+      tageZurueck < 45 && zufall() < 0.5 ? offeneStufe(tageZurueck) : 'x',
       bestellung,
       bestellung === 'Lager' ? 'Lager' : '',
       zufall() < 0.06 ? aus(['Montage vereinbart', 'ruft zurück', 'Felgen mitgebracht', 'eilt']) : '',
