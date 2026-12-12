@@ -4,6 +4,7 @@ dist/
 
 # Lokale Daten: Kundendaten gehören nicht ins Repo
 data/
+demo-daten/
 *.db
 *.db-shm
 *.db-wal

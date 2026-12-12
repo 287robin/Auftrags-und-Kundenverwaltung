@@ -1,6 +1,7 @@
 // Lokaler Server: liefert die Oberfläche aus und stellt die Daten unter /api bereit.
 // Er lauscht nur auf 127.0.0.1, die Daten sind also nicht im Netzwerk erreichbar.
 
+import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -20,6 +21,14 @@ const PORT = Number(process.env.PORT ?? 5180);
 const HOST = '127.0.0.1';
 const WEB_ORDNER = join(PROJEKT_ORDNER, 'dist');
 const MAX_ANFRAGE_BYTES = 1_000_000;
+const ADRESSE = `http://localhost:${PORT}`;
+/** Mit --oeffnen (so startet start.bat) wird die Oberfläche gleich im Browser geöffnet. */
+const BROWSER_OEFFNEN = process.argv.includes('--oeffnen');
+
+function oeffneBrowser(): void {
+  if (process.platform !== 'win32') return;
+  spawn('cmd', ['/c', 'start', '', ADRESSE], { detached: true, stdio: 'ignore' }).unref();
+}
 
 const db = oeffneDb();
 const sicherung = sichereDb(db);
@@ -123,9 +132,20 @@ const server = createServer((req, res) => {
   });
 });
 
+server.on('error', (fehler: NodeJS.ErrnoException) => {
+  if (fehler.code !== 'EADDRINUSE') throw fehler;
+  // Zweiter Start per Doppelklick: Das Programm läuft schon, also nur das Fenster öffnen.
+  console.log(`Das Programm läuft bereits auf ${ADRESSE}.`);
+  if (BROWSER_OEFFNEN) oeffneBrowser();
+  db.close();
+  process.exit(0);
+});
+
 server.listen(PORT, HOST, () => {
-  console.log(`Auftragsverwaltung läuft auf http://localhost:${PORT}`);
+  console.log(`Auftragsverwaltung läuft auf ${ADRESSE}`);
   console.log(`Datenbank: ${DB_PFAD}`);
+  console.log('Dieses Fenster offen lassen, solange das Programm benutzt wird.');
+  if (BROWSER_OEFFNEN) oeffneBrowser();
 });
 
 function beende(): void {

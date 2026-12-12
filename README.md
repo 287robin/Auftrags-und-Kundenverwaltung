@@ -1,0 +1,140 @@
+# Auftrags- und Kundenverwaltung
+
+Lokales Programm für einen Reifenhandel, das eine über Jahre gewachsene
+Excel-Tabelle mit Makros ablöst. Aufträge und Kunden werden in einer
+Weboberfläche gepflegt, die Daten bleiben in einer SQLite-Datei auf dem
+eigenen Rechner.
+
+![Auftragstabelle mit Filtern und Summen](docs/auftraege.png)
+
+Die Screenshots zeigen frei erfundene Beispieldaten (`npm run demo`).
+
+## Ausgangslage
+
+Die bisherige Arbeitsmappe enthielt mehrere tausend Auftragszeilen, sechs
+Formelspalten und zwei VBA-Makros. Sie funktionierte, hatte aber typische
+Schwächen: Kunden existierten nur als frei getippter Name je Zeile,
+Telefonnummern verloren als Zahl ihre führende Null, einzelne Formeln
+lieferten `#WERT!`, und Filtern war nur über den Autofilter möglich.
+
+Ziel war, die gewohnte Tabelle **eins zu eins** zu übernehmen – gleiche
+Spalten, gleiche Überschriften, gleiche Rechenergebnisse – und darauf
+aufbauend Kunden als eigene Einträge, bessere Filter und eine sichere
+Dateneingabe zu ergänzen.
+
+## Funktionen
+
+**Aufträge**
+
+- Tabelle mit allen Spalten der Excel-Vorlage, fixierter Kundenspalte und
+  flüssigem Scrollen auch bei mehreren tausend Zeilen
+- Bearbeiten direkt in der Zelle per Doppelklick oder im Dialog
+- Volltextsuche, Zeitraum, Bezahlstatus und Bestellquelle als Filter
+- Filterzeile je Spalte: Text, Zahlenvergleiche (`>100`, `<=50`), Bereiche
+  (`100-200`) und `leer`
+- Sortieren per Klick auf die Überschrift, Standard: neueste zuerst
+- Summen der aktuellen Auswahl inklusive offener Beträge
+
+**Kunden**
+
+- Kunden anlegen, bearbeiten und nach Name oder Telefon suchen
+- Kennzahlen je Kunde (Umsatz, Deckungsbeitrag, offen, letzter Auftrag)
+- Neue Bestellung direkt beim Kunden anlegen; im Auftragsdialog werden
+  bestehende Kunden beim Tippen vorgeschlagen
+
+![Kundenansicht mit Kennzahlen und Aufträgen](docs/kunden.png)
+
+## Von Excel übernommen
+
+| Excel                                             | Im Programm                                                        |
+| ------------------------------------------------- | ------------------------------------------------------------------ |
+| Formel `inkl.EK` = Netto EK × 1,2                 | `berechne()` in [`shared/calc.ts`](shared/calc.ts)                 |
+| Formeln Gesamtpreise (Stk. × Preis)               | `berechne()`                                                       |
+| Formel `DB` = \|EK gesamt − VK gesamt\|           | `berechne()`                                                       |
+| Makro: Netto-VK ändern setzt Brutto-VK (× 1,2)    | `verknuepfePreise()` – in Zelle und Dialog                         |
+| Makro: Brutto-VK ändern setzt Netto-VK (÷ 1,2)    | `verknuepfePreise()`                                               |
+| Makro: leeres Datum wird mit heute gefüllt        | Vorbelegung bei neuem Auftrag und beim Bearbeiten leerer Zellen    |
+| Von Hand überschriebener Gesamtpreis              | eigenes Feld, in der Tabelle mit Punkt markiert                    |
+| Bedingte Formatierung für offene Aufträge         | Markierung in der Spalte `bez.` und Filter „Offen“                 |
+| Autofilter                                        | Filterleiste und Filterzeile je Spalte                             |
+
+Der Import rechnet jede Zeile mit diesen Regeln nach und vergleicht das
+Ergebnis mit den in der Datei gespeicherten Formelergebnissen. Erst wenn
+alles übereinstimmt, gilt die Übernahme als geprüft.
+
+## Technik
+
+| Bereich    | Eingesetzt                                                              |
+| ---------- | ----------------------------------------------------------------------- |
+| Oberfläche | React 19, TypeScript, Vite – ohne UI-Bibliothek, eigenes CSS            |
+| Server     | Node.js (`node:http`), TypeScript wird von Node direkt ausgeführt       |
+| Datenbank  | SQLite über das eingebaute `node:sqlite`                                |
+| Tests      | `node:test`                                                             |
+| Import     | `exceljs`                                                               |
+
+```
+shared/   Rechenregeln und Datentypen – von Server, Import und Oberfläche genutzt
+server/   HTTP-Server, Datenbankschema, Datenzugriff mit Eingabeprüfung
+src/      Oberfläche; filter.ts und format.ts sind reine Logik ohne React
+tools/    Excel-Import und Demo-Daten
+tests/    Tests für Rechenregeln, Filter und Sortierung
+```
+
+Einige bewusste Entscheidungen:
+
+- **Wenige Abhängigkeiten.** Server und Datenbank kommen ohne Zusatzpakete
+  aus; zur Laufzeit werden nur React und – für den Import – exceljs geladen.
+- **Eine Stelle für die Rechenregeln.** Was Excel in Formeln und Makros
+  verteilt hatte, steht getestet in `shared/calc.ts`.
+- **Datenzugriff gekapselt.** Die Oberfläche spricht nur mit der REST-API,
+  SQL steht ausschließlich in `server/repo.ts`. Ein späterer Wechsel auf
+  eine zentrale Datenbank betrifft damit nur diese Datei.
+- **Daten bleiben lokal.** Der Server lauscht nur auf `127.0.0.1`. Der
+  Datenordner ist von Git ausgeschlossen, und beim Start entsteht einmal
+  täglich eine Sicherung der Datenbank.
+
+## Ausprobieren
+
+Voraussetzung: [Node.js](https://nodejs.org) ab Version 24.
+
+```bash
+npm install
+npm run demo
+```
+
+`npm run demo` legt erfundene Beispieldaten im Ordner `demo-daten/` an und
+öffnet das Programm unter <http://localhost:5180>.
+
+## Mit eigenen Daten arbeiten
+
+```bash
+npm run import -- "C:\Pfad\zur\Tabelle.xlsm"
+```
+
+Der Import erwartet den Aufbau der ursprünglichen Tabelle (siehe Kopf von
+[`tools/import-excel.ts`](tools/import-excel.ts)), meldet bereinigte Werte
+und überschreibt vorhandene Daten nur mit `--ersetzen` – nach einer
+automatischen Sicherung.
+
+Danach genügt unter Windows ein Doppelklick auf `start.bat`. Alternativ:
+
+```bash
+npm run build
+npm start
+```
+
+## Entwicklung
+
+```bash
+npm run dev        # Server und Oberfläche mit automatischem Neuladen
+npm test           # Tests
+npm run typecheck  # Typprüfung
+```
+
+## Ausblick
+
+- Weitere Menüpunkte (z. B. Auswertungen, Lagerbestand)
+- Kunden zusammenführen, die in der alten Tabelle unterschiedlich
+  geschrieben wurden
+- Als installierbares Desktop-Programm ausliefern
+- Optional zentrale Datenbank für mehrere Arbeitsplätze

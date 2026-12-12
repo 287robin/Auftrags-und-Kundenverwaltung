@@ -1,0 +1,3 @@
+# Einheitliche Zeilenenden im Repository; Batch-Dateien brauchen CRLF.
+* text=auto eol=lf
+*.bat text eol=crlf

@@ -8,10 +8,14 @@ import { fileURLToPath } from 'node:url';
 
 export const PROJEKT_ORDNER = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** Ordner für Datenbank und Sicherungen; liegt außerhalb der Versionsverwaltung. */
+/**
+ * Ordner für Datenbank und Sicherungen; liegt außerhalb der Versionsverwaltung.
+ * Mit --demo arbeitet das Programm auf erfundenen Beispieldaten in demo-daten/,
+ * die echten Daten in data/ bleiben unberührt.
+ */
 export const DATEN_ORDNER = process.env.AUFTRAGSVERWALTUNG_DATEN
   ? resolve(process.env.AUFTRAGSVERWALTUNG_DATEN)
-  : join(PROJEKT_ORDNER, 'data');
+  : join(PROJEKT_ORDNER, process.argv.includes('--demo') ? 'demo-daten' : 'data');
 
 export const DB_PFAD = join(DATEN_ORDNER, 'auftragsverwaltung.db');
 
