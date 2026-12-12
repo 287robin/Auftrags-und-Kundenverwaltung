@@ -1,0 +1,19 @@
+# Abhängigkeiten und Build
+node_modules/
+dist/
+
+# Lokale Daten: Kundendaten gehören nicht ins Repo
+data/
+*.db
+*.db-shm
+*.db-wal
+*.xlsm
+*.xlsx
+
+# Editor / System
+.vscode/
+.idea/
+.claude/
+Thumbs.db
+.DS_Store
+*.log
