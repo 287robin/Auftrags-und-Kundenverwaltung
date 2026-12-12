@@ -232,8 +232,10 @@ h3 {
   white-space: nowrap;
 }
 
+/* Offen halten nur Maus und Tastatur-Fokus; ein angeklickter Knopf behält den
+   Fokus, die Leiste soll danach aber von selbst wieder zuklappen. */
 .seitenleiste:hover,
-.seitenleiste:focus-within {
+.seitenleiste:has(:focus-visible) {
   width: 250px;
   background: var(--glas-stark);
   box-shadow: var(--schatten);
@@ -270,7 +272,7 @@ h3 {
 }
 
 /* Eingeklappt: kein Logo, keine Beschriftungen */
-.seitenleiste:not(:hover, :focus-within) :is(.markenbild, .menuetitel, li button span, .einstellungsknopf > span:last-child) {
+.seitenleiste:not(:hover, :has(:focus-visible)) :is(.markenbild, .menuetitel, li button span, .einstellungsknopf > span:last-child) {
   opacity: 0;
 }
 
@@ -2451,7 +2453,7 @@ select option {
       box-shadow 0.18s ease 0.12s;
   }
 
-  .seitenleiste:not(:hover, :focus-within) {
+  .seitenleiste:not(:hover, :has(:focus-visible)) {
     transition-delay: 0.05s;
   }
 

@@ -44,6 +44,8 @@ Dateneingabe zu ergänzen.
   (`100-200`) und `leer`
 - Zeilen auswählen über Haken links: Klick, Umschalt+Klick für einen
   Bereich, Ziehen über die Haken, der Haken im Kopf oder Strg+A für alle.
+  Wie in Excel geht es auch durch Ziehen mit gedrückter Maustaste über die
+  Zeilen (mit Strg zusätzlich); ein einfacher Klick trägt dagegen ein.
   Unten erscheinen die Summen der Auswahl unter der jeweiligen Spalte
   (Mittelwert im Tooltip); Strg+C kopiert die Zeilen zum Einfügen in Excel.
   Esc oder ein Klick in eine freie Zeile hebt die Auswahl auf

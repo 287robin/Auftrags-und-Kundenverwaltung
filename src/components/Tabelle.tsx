@@ -2,8 +2,9 @@
 // Es werden nur die sichtbaren Zeilen gerendert, damit auch mehrere tausend
 // Aufträge flüssig scrollen. Unten stehen wie in Excel einige freie Zeilen, in
 // die sich ein neuer Auftrag direkt eintippen lässt. Ein Klick in eine Zelle
-// trägt ein. Ausgewählt wird über die Haken links; die Summen der Auswahl
-// stehen dann unten, und Entf löscht die ausgewählten Aufträge.
+// trägt ein. Ausgewählt wird über die Haken links oder wie in Excel durch
+// Ziehen mit gedrückter Maustaste; die Summen der Auswahl stehen dann unten,
+// und Entf löscht die ausgewählten Aufträge.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, DragEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
@@ -84,6 +85,18 @@ function kopiereText(text: string, danach: HTMLElement): boolean {
   feld.remove();
   danach.focus({ preventScroll: true });
   return geklappt;
+}
+
+/** Ziehen mit gedrückter Maustaste über Haken oder Zellen */
+interface Ziehen {
+  /** Auswahl vor dem Ziehen */
+  basis: Auswahl;
+  anker: number;
+  bis: number;
+  /** Zeilen kommen dazu (true) oder fallen heraus */
+  an: boolean;
+  /** In einer Zelle begonnen und noch in derselben Zeile: noch ein Klick */
+  wartet?: boolean;
 }
 
 /** Noch nicht angelegter Auftrag in einer freien Zeile */
@@ -315,10 +328,14 @@ export function Tabelle({
   /** Zeile, von der ein Bereich mit Umschalt+Klick ausgeht */
   const anker = useRef<number | null>(null);
   /**
-   * Läuft gerade ein Ziehen über die Haken: die Auswahl davor, der Anfang und
-   * ob Haken gesetzt (an) oder entfernt werden, je nach dem ersten Haken.
+   * Läuft gerade ein Ziehen mit gedrückter Maustaste: die Auswahl davor, der
+   * Anfang und ob Zeilen dazukommen (an) oder herausfallen. Beginnt es in einer
+   * Zelle, wartet es, bis die Maus eine andere Zeile erreicht; bis dahin ist es
+   * ein Klick zum Eintragen.
    */
-  const ziehen = useRef<{ basis: Auswahl; anker: number; bis: number; an: boolean } | null>(null);
+  const ziehen = useRef<Ziehen | null>(null);
+  /** Nach einem Ziehen über mehrere Zeilen darf der Klick am Ende nichts zum Eintragen öffnen. */
+  const klickNachZiehen = useRef(false);
   const [kopiert, setKopiert] = useState<number | null>(null);
   const legtAn = useRef(new Set<number>());
   const getippt = useRef<{ id: number; spalteId: string; text: string } | null>(null);
@@ -415,8 +432,7 @@ export function Tabelle({
     return zeilen[begrenzen ? Math.min(Math.max(index, 0), zeilen.length - 1) : index];
   }
 
-  const markiere = (z: { basis: Auswahl; anker: number; bis: number; an: boolean }) =>
-    (z.an ? mitBereich : ohneBereich)(z.basis, zeilen, z.anker, z.bis);
+  const markiere = (z: Ziehen) => (z.an ? mitBereich : ohneBereich)(z.basis, zeilen, z.anker, z.bis);
 
   function zeileDruecken(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0) return;
@@ -428,11 +444,18 @@ export function Tabelle({
       setAuswahl(KEINE_AUSWAHL);
       return;
     }
-    // Ausgewählt wird nur über die Haken links; ein Klick in eine Zelle trägt ein.
-    if (!ziel.closest('.fest-aktion') || ziel.closest('button')) return;
+    klickNachZiehen.current = false;
+    if (ziel.closest('input, a, .zeilenknopf')) return;
     const zeile = zeileBei(e.clientY, false);
     if (!zeile) return;
     const id = zeile.a.id;
+    if (!ziel.closest('.fest-aktion')) {
+      // In einer Zelle: Ein Klick trägt ein. Erst wenn die Maus mit gedrückter
+      // Taste eine andere Zeile erreicht, wird wie in Excel ein Bereich
+      // ausgewählt; mit Strg zusätzlich zur bisherigen Auswahl.
+      ziehen.current = { basis: e.ctrlKey || e.metaKey ? auswahl : KEINE_AUSWAHL, anker: id, bis: id, an: true, wartet: true };
+      return;
+    }
     // Umschalt+Klick hakt alles vom zuletzt angeklickten Haken bis hier an.
     const z =
       e.shiftKey && anker.current != null
@@ -453,6 +476,11 @@ export function Tabelle({
     }
     const zeile = zeileBei(e.clientY, true);
     if (!zeile || zeile.a.id === z.bis) return;
+    if (z.wartet) {
+      z.wartet = false;
+      klickNachZiehen.current = true;
+      anker.current = z.anker;
+    }
     z.bis = zeile.a.id;
     setAuswahl(markiere(z));
   }
@@ -732,7 +760,7 @@ export function Tabelle({
                   type="button"
                   className="kundenlink"
                   title={`${zeile.kunde} – alle Aufträge dieses Kunden anzeigen`}
-                  onClick={() => onKunde?.(zeile.a.kundeId)}
+                  onClick={() => !klickNachZiehen.current && onKunde?.(zeile.a.kundeId)}
                 >
                   {zeile.kunde}
                 </button>
@@ -746,7 +774,7 @@ export function Tabelle({
               className={klassen(s, s.feld ? ' editierbar' : '')}
               style={{ width: s.breite }}
               title={s.feld ? `${s.text(zeile)}${s.text(zeile) ? ' – ' : ''}Klicken zum Ändern` : s.text(zeile)}
-              onClick={s.feld ? () => setBearbeitung({ id, spalteId: s.id }) : undefined}
+              onClick={s.feld ? () => !klickNachZiehen.current && setBearbeitung({ id, spalteId: s.id }) : undefined}
             >
               <Zellinhalt spalte={s} zeile={zeile} />
             </div>
