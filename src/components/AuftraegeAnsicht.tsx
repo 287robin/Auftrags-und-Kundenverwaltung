@@ -16,7 +16,7 @@ import type { BezFilter, Filter, Sortierung } from '../filter.ts';
 import { anzahl, ganzzahl, geld, prozent } from '../format.ts';
 import { KENNZAHLEN } from '../kennzahlen.ts';
 import type { KennzahlId } from '../kennzahlen.ts';
-import { mitName, mitSichtbarkeit, wendeAn } from '../spaltenAnsicht.ts';
+import { mitName, mitReihenfolge, mitSichtbarkeit, mitVerschiebung, wendeAn } from '../spaltenAnsicht.ts';
 import type { SpaltenAnsicht } from '../spaltenAnsicht.ts';
 import { SPALTEN } from '../spalten.ts';
 import type { Vorschlaege, Zeile } from '../spalten.ts';
@@ -32,6 +32,7 @@ interface Props {
   onOeffnen: (a: Auftrag) => void;
   onKunde: (kundeId: number) => void;
   onAendern: (a: Auftrag, aenderung: Partial<AuftragEingabe>) => Promise<void>;
+  onLoeschen: (auftraege: Auftrag[]) => void;
   /** Freie Zeilen unter der Tabelle für neue Aufträge */
   freieZeilen: FreieZeilen;
   /** Vorschläge beim Eintippen in der Tabelle, wie im Auftragsdialog */
@@ -53,6 +54,7 @@ export function AuftraegeAnsicht({
   onOeffnen,
   onKunde,
   onAendern,
+  onLoeschen,
   freieZeilen,
   vorschlaege,
   spaltenAnsicht,
@@ -220,12 +222,18 @@ export function AuftraegeAnsicht({
         onOeffnen={onOeffnen}
         onKunde={onKunde}
         onAendern={onAendern}
+        onLoeschen={onLoeschen}
         freieZeilen={freieZeilen}
         vorschlaege={vorschlaege}
         spaltenAktionen={{
           ausgeblendet: spalten.ausgeblendet,
           onUmbenennen: (id, name) => onSpaltenAnsicht(mitName(spaltenAnsicht, id, name)),
           onSichtbar: schalteSpalten,
+          onVerschieben: (id, vor) => onSpaltenAnsicht(mitVerschiebung(spaltenAnsicht, 'auftraege', SPALTEN, id, vor)),
+          onReihenfolgeZuruecksetzen:
+            spaltenAnsicht.reihenfolge.auftraege.length > 0
+              ? () => onSpaltenAnsicht(mitReihenfolge(spaltenAnsicht, 'auftraege', null))
+              : undefined,
         }}
         leerText={aktiv ? 'Keine Aufträge passen zu diesen Filtern.' : 'Noch keine Aufträge vorhanden.'}
       />

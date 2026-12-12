@@ -2,7 +2,7 @@
 // die Ansichten. Alle Änderungen laufen über den Server und werden danach lokal
 // nachgezogen, damit Tabelle und Summen sofort stimmen.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { findeStufe, kuerzelSchluessel } from '../shared/bezahlung.ts';
 import type { StufeMitVorher } from '../shared/bezahlung.ts';
 import { berechne, heute, namensSchluessel } from '../shared/calc.ts';
@@ -23,7 +23,7 @@ import { AuftraegeAnsicht } from './components/AuftraegeAnsicht.tsx';
 import { AuftragDialog } from './components/AuftragDialog.tsx';
 import { EinstellungenDialog } from './components/EinstellungenDialog.tsx';
 import { UpdateHinweis, useProgramm } from './components/Updates.tsx';
-import { IconKunden, IconListe, IconPlus, IconSpeichern, IconZahnrad, Logo } from './components/Icons.tsx';
+import { IconKunden, IconListe, IconPlus, IconSpeichern, IconZahnrad } from './components/Icons.tsx';
 import { KundeDialog } from './components/KundeDialog.tsx';
 import { KundenAnsicht } from './components/KundenAnsicht.tsx';
 
@@ -34,6 +34,13 @@ type OffenerDialog =
   | { art: 'kunde'; kunde: Kunde }
   | { art: 'einstellungen' }
   | null;
+
+/** Kurze Meldung unten in der Mitte, auf Wunsch mit einem Knopf (Rückgängig) */
+interface Meldung {
+  text: string;
+  fehler: boolean;
+  aktion?: { titel: string; taste?: string; tue: () => void };
+}
 
 /** Die Ansicht steht in der Adresse (#kunden/12), damit Neuladen und Zurück funktionieren. */
 function leseAnsicht(): Ansicht {
@@ -51,7 +58,9 @@ export function App() {
   const [ladefehler, setLadefehler] = useState('');
   const [ansicht, setAnsicht] = useState<Ansicht>(leseAnsicht);
   const [dialog, setDialog] = useState<OffenerDialog>(null);
-  const [meldung, setMeldung] = useState<{ text: string; fehler: boolean } | null>(null);
+  const [meldung, setMeldung] = useState<Meldung | null>(null);
+  /** Das zuletzt aus der Tabelle Gelöschte lässt sich noch zurücknehmen (Strg+Z). */
+  const kannZuruecknehmen = useRef(false);
   const [theme, setTheme] = useState<Theme>(aktuellesTheme);
 
   const [ausgeblendet, setAusgeblendet] = useState<Ausgeblendet>(ladeAusgeblendet);
@@ -129,12 +138,19 @@ export function App() {
     }
   }, []);
 
-  // Strg+S speichert wie in Excel, statt die Seite herunterzuladen.
+  // Strg+S speichert wie in Excel, statt die Seite herunterzuladen. Strg+Z nimmt
+  // das Löschen aus der Tabelle zurück; in Eingabefeldern bleibt es beim Text.
   useEffect(() => {
     const taste = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+      const strg = (e.ctrlKey || e.metaKey) && !e.altKey;
+      if (strg && e.key.toLowerCase() === 's') {
         e.preventDefault();
         void speichern();
+      }
+      const imFeld = (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable="true"]');
+      if (strg && !e.shiftKey && e.key.toLowerCase() === 'z' && !imFeld && kannZuruecknehmen.current) {
+        e.preventDefault();
+        void nimmLoeschenZurueck();
       }
     };
     window.addEventListener('keydown', taste);
@@ -149,7 +165,8 @@ export function App() {
 
   useEffect(() => {
     if (!meldung) return;
-    const uhr = window.setTimeout(() => setMeldung(null), meldung.fehler ? 6000 : 2500);
+    // Mit „Rückgängig“ bleibt die Meldung länger stehen.
+    const uhr = window.setTimeout(() => setMeldung(null), meldung.aktion ? 8000 : meldung.fehler ? 6000 : 2500);
     return () => window.clearTimeout(uhr);
   }, [meldung]);
 
@@ -266,6 +283,43 @@ export function App() {
     setMeldung({ text: 'Auftrag gelöscht.', fehler: false });
   }
 
+  /** Löschen aus der Tabelle (Entf, Rechtsklick): ohne Rückfrage, dafür mit „Rückgängig“. */
+  async function loescheAuftraege(auftraege: Auftrag[]) {
+    const ids = auftraege.map((a) => a.id);
+    try {
+      const { anzahl } = await api.auftraegeLoeschen(ids);
+      const weg = new Set(ids);
+      setDaten((d) => d && { ...d, auftraege: d.auftraege.filter((x) => !weg.has(x.id)) });
+      kannZuruecknehmen.current = true;
+      setMeldung({
+        text: anzahl === 1 ? 'Auftrag gelöscht.' : `${ganzzahl(anzahl)} Aufträge gelöscht.`,
+        fehler: false,
+        aktion: { titel: 'Rückgängig', taste: 'Strg+Z', tue: () => void nimmLoeschenZurueck() },
+      });
+    } catch (grund) {
+      setMeldung({ text: grund instanceof Error ? grund.message : 'Löschen fehlgeschlagen.', fehler: true });
+    }
+  }
+
+  // Nutzt nur Setter, Refs und die API, daher auch aus dem Tastatur-Effekt heraus aktuell.
+  async function nimmLoeschenZurueck() {
+    if (!kannZuruecknehmen.current) return;
+    kannZuruecknehmen.current = false;
+    try {
+      const { auftraege } = await api.auftraegeWiederherstellen();
+      setDaten(await api.daten());
+      setMeldung({
+        text:
+          auftraege.length === 1
+            ? 'Auftrag wiederhergestellt.'
+            : `${ganzzahl(auftraege.length)} Aufträge wiederhergestellt.`,
+        fehler: false,
+      });
+    } catch (grund) {
+      setMeldung({ text: grund instanceof Error ? grund.message : 'Wiederherstellen fehlgeschlagen.', fehler: true });
+    }
+  }
+
   async function speichereBezahlstufen(stufen: StufeMitVorher[]) {
     const { stufen: gespeichert, umbenannt } = await api.bezahlstufenSpeichern(stufen);
     if (umbenannt > 0) {
@@ -314,6 +368,8 @@ export function App() {
 
   return (
     <div className="app">
+      {/* Eingeklappt stehen nur die Symbole da; beim Überfahren mit der Maus klappt
+          die Leiste über den Inhalt auf, erst dann mit Logo und Beschriftung. */}
       <nav className="seitenleiste" aria-label="Hauptmenü">
         <div className="marke">
           {/* Bis die Marke bekannt ist, hält das leere Bild den Platz frei, damit nichts springt. */}
@@ -325,10 +381,6 @@ export function App() {
             height={187}
             style={marke ? undefined : { visibility: 'hidden' }}
           />
-          {/* In der schmalen Seitenleiste wäre das Logo zu klein; dort steht nur das Reifensymbol. */}
-          <span className="markenlogo" aria-hidden="true">
-            <Logo groesse={24} />
-          </span>
         </div>
 
         <p className="menuetitel">Menü</p>
@@ -430,6 +482,7 @@ export function App() {
             onOeffnen={(auftrag) => setDialog({ art: 'auftrag', auftrag })}
             onKunde={(kundeId) => zeige({ name: 'kunden', kundeId })}
             onAendern={aendereZelle}
+            onLoeschen={(auftraege) => void loescheAuftraege(auftraege)}
             freieZeilen={{
               bezahlstufen: daten.bezahlstufen,
               onAnlegen: (werte, kundeName) => legeZeileAn(werte, kundeName),
@@ -449,6 +502,7 @@ export function App() {
             onKundeBearbeiten={(kunde) => setDialog({ art: 'kunde', kunde })}
             onOeffnen={(auftrag) => setDialog({ art: 'auftrag', auftrag })}
             onAendern={aendereZelle}
+            onLoeschen={(auftraege) => void loescheAuftraege(auftraege)}
             bezahlstufen={daten.bezahlstufen}
             onZeileAnlegen={(werte, kundeId) => legeZeileAn(werte, kundeId)}
             vorschlaege={vorschlaege}
@@ -501,6 +555,20 @@ export function App() {
       {meldung && (
         <div className={`meldung${meldung.fehler ? ' fehler' : ''}`} role="status">
           {meldung.text}
+          {meldung.aktion && (
+            <button
+              type="button"
+              className="meldungsknopf"
+              title={meldung.aktion.taste}
+              onClick={() => {
+                meldung.aktion?.tue();
+                setMeldung(null);
+              }}
+            >
+              {meldung.aktion.titel}
+              {meldung.aktion.taste && <kbd>{meldung.aktion.taste}</kbd>}
+            </button>
+          )}
         </div>
       )}
     </div>

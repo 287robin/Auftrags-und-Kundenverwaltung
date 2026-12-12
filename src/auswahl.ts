@@ -1,6 +1,7 @@
-// Zeilen auswählen wie in Excel: Klick, Umschalt+Klick für einen Bereich,
-// Strg+Klick zum Hinzufügen oder Entfernen. Für die Auswahl werden je Spalte
-// Summen gebildet, wie Excel sie unten in der Statusleiste zeigt.
+// Zeilen auswählen über die Haken links: Klick setzt oder entfernt einen Haken,
+// Umschalt+Klick oder Ziehen über die Haken erfasst einen ganzen Bereich. Für
+// die Auswahl werden je Spalte Summen gebildet, wie Excel sie unten in der
+// Statusleiste zeigt.
 
 import { anzahl, geld } from './format.ts';
 import type { Spalte, Zeile } from './spalten.ts';
@@ -27,10 +28,10 @@ export function mitBereich(basis: Auswahl, zeilen: readonly Zeile[], von: number
   return neu;
 }
 
-/** Strg+Klick: eine Zeile hinzufügen oder wieder entfernen */
-export function umgeschaltet(basis: Auswahl, id: number): Auswahl {
+/** basis ohne den Bereich von–bis (Ziehen über gesetzte Haken nimmt sie heraus) */
+export function ohneBereich(basis: Auswahl, zeilen: readonly Zeile[], von: number, bis: number): Auswahl {
   const neu = new Set(basis);
-  if (!neu.delete(id)) neu.add(id);
+  for (const id of bereich(zeilen, von, bis)) neu.delete(id);
   return neu;
 }
 

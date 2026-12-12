@@ -5,7 +5,11 @@ import {
   STANDARD_SPALTENANSICHT,
   leseSpaltenAnsicht,
   mitName,
+  mitReihenfolge,
   mitSichtbarkeit,
+  mitVerschiebung,
+  ordne,
+  verschiebe,
   wendeAn,
 } from '../src/spaltenAnsicht.ts';
 import { KUNDEN_SPALTEN, SPALTEN } from '../src/spalten.ts';
@@ -56,5 +60,62 @@ test('Gespeicherte Spaltenansicht: Beschädigtes und Unbekanntes wird verworfen'
       ausgeblendet: { auftraege: ['tel2', 'kunde', 'foo', 7], kunde: 'falsch' },
     }),
   );
-  assert.deepEqual(a, { namen: { kunde: 'Kunde' }, ausgeblendet: { auftraege: ['tel2'], kunde: [] } });
+  assert.deepEqual(a, {
+    namen: { kunde: 'Kunde' },
+    ausgeblendet: { auftraege: ['tel2'], kunde: [] },
+    reihenfolge: { auftraege: [], kunde: [] },
+  });
+});
+
+test('Spalte verschieben: vor eine andere Spalte oder ans Ende', () => {
+  const ids = ['a', 'b', 'c', 'd'];
+  assert.deepEqual(verschiebe(ids, 'd', 'b'), ['a', 'd', 'b', 'c']);
+  assert.deepEqual(verschiebe(ids, 'a', 'c'), ['b', 'a', 'c', 'd']);
+  assert.deepEqual(verschiebe(ids, 'b', null), ['a', 'c', 'd', 'b']);
+  assert.deepEqual(verschiebe(ids, 'b', 'b'), ids);
+  assert.deepEqual(verschiebe(ids, 'x', 'a'), ids);
+});
+
+test('Reihenfolge: Kundenspalte bleibt vorn, ausgeblendete behalten ihren Platz', () => {
+  // Artikel vor das Datum, Telefon wird ausgeblendet
+  let a = mitVerschiebung(STANDARD_SPALTENANSICHT, 'auftraege', SPALTEN, 'artikel', 'datum');
+  a = mitSichtbarkeit(a, 'auftraege', 'tel', false);
+  const { sichtbar, ausgeblendet } = wendeAn(SPALTEN, a, 'auftraege');
+  assert.deepEqual(
+    sichtbar.slice(0, 3).map((s) => s.id),
+    ['kunde', 'artikel', 'datum'],
+  );
+  assert.deepEqual(
+    ausgeblendet.map((s) => s.id),
+    ['tel'],
+  );
+  // Wieder eingeblendet steht Telefon an seinem alten Platz (Artikel stand schon vorher davor).
+  const wieder = wendeAn(SPALTEN, mitSichtbarkeit(a, 'auftraege', 'tel', true), 'auftraege').sichtbar.map((s) => s.id);
+  assert.equal(
+    wieder.indexOf('tel'),
+    SPALTEN.findIndex((s) => s.id === 'tel'),
+  );
+
+  // Die Kundenspalte lässt sich nicht verschieben, und nichts kommt vor sie.
+  assert.equal(mitVerschiebung(a, 'auftraege', SPALTEN, 'kunde', null), a);
+  const davor = mitVerschiebung(a, 'auftraege', SPALTEN, 'datum', 'kunde');
+  assert.equal(wendeAn(SPALTEN, davor, 'auftraege').sichtbar[0].id, 'kunde');
+
+  // Die Kundentabelle bleibt davon unberührt; zurück an den alten Platz heißt ursprüngliche Reihenfolge.
+  assert.deepEqual(a.reihenfolge.kunde, []);
+  const zurueck = mitVerschiebung(a, 'auftraege', SPALTEN, 'artikel', 'ekNetto');
+  assert.deepEqual(zurueck.reihenfolge.auftraege, []);
+});
+
+test('Reihenfolge: neue Spalten bleiben hinter ihrem Nachbarn, Gespeichertes wird geprüft', () => {
+  const spalten = ['a', 'b', 'neu', 'c'].map((id) => ({ id }));
+  assert.deepEqual(
+    ordne(spalten, ['c', 'b', 'a']).map((s) => s.id),
+    ['c', 'b', 'neu', 'a'],
+  );
+  const gelesen = leseSpaltenAnsicht(
+    JSON.stringify({ reihenfolge: { auftraege: ['artikel', 'kunde', 'artikel', 'gibtsnicht', 7], kunde: 'x' } }),
+  );
+  assert.deepEqual(gelesen.reihenfolge, { auftraege: ['artikel'], kunde: [] });
+  assert.deepEqual(mitReihenfolge(gelesen, 'auftraege', null).reihenfolge.auftraege, []);
 });

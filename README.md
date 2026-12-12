@@ -7,7 +7,7 @@ Reifenhandel. Aufträge und Kunden werden in einem eigenen Programmfenster
 bleiben in einer SQLite-Datei in einem frei wählbaren Ordner auf dem eigenen
 Rechner.
 
-![Auftragsansicht im hellen Farbschema mit Kennzahlen, Filtern und Tabelle; drei Zeilen sind ausgewählt, darunter ihre Summen](docs/auftraege.png)
+![Auftragsansicht im hellen Farbschema mit eingeklappter Seitenleiste, Kennzahlen, Filtern und Tabelle; drei Zeilen sind über die Haken links ausgewählt, darunter ihre Summen](docs/auftraege.png)
 
 Die Screenshots zeigen frei erfundene Beispieldaten (`npm run demo`).
 
@@ -30,7 +30,7 @@ Dateneingabe zu ergänzen.
 
 - Tabelle mit allen Spalten der Excel-Vorlage, fixierter Kundenspalte und
   flüssigem Scrollen auch bei mehreren tausend Zeilen
-- Bearbeiten direkt in der Zelle per Doppelklick oder im Dialog; Tab springt
+- Bearbeiten direkt in der Zelle mit einem Klick oder im Dialog; Tab springt
   wie in Excel in die nächste Zelle der Zeile. Beim Eintippen schlägt jede
   Spalte außer Datum und Preisen die bisher eingetragenen Werte vor, häufigste
   zuerst; bei `bez.` die Bezahlstufen mit ihrer Bezeichnung
@@ -42,17 +42,24 @@ Dateneingabe zu ergänzen.
 - Volltextsuche, Zeitraum, Bezahlstatus und Bestellquelle als Filter
 - Filterzeile je Spalte: Text, Zahlenvergleiche (`>100`, `<=50`), Bereiche
   (`100-200`) und `leer`
-- Zeilen auswählen wie in Excel: Klick, Umschalt+Klick für einen Bereich,
-  Strg+Klick zum Hinzufügen, Ziehen mit gedrückter Maustaste, Strg+A für
-  alle. Unten erscheinen die Summen der Auswahl unter der jeweiligen Spalte
+- Zeilen auswählen über Haken links: Klick, Umschalt+Klick für einen
+  Bereich, Ziehen über die Haken, der Haken im Kopf oder Strg+A für alle.
+  Unten erscheinen die Summen der Auswahl unter der jeweiligen Spalte
   (Mittelwert im Tooltip); Strg+C kopiert die Zeilen zum Einfügen in Excel.
   Esc oder ein Klick in eine freie Zeile hebt die Auswahl auf
+- Löschen ohne Rückfrage: Entf löscht die ausgewählten Aufträge, ebenso der
+  Papierkorb in der Summenzeile oder „Löschen“ im Rechtsklick-Menü einer
+  Zeile. Als Sicherheitsnetz bietet die Meldung danach „Rückgängig“ an
+  (auch Strg+Z); die Aufträge kommen mit Nummer und an ihren Platz zurück
 - Strg + Mausrad vergrößert oder verkleinert die Tabelle wie in Excel, in
   Schritten von 10 % zwischen 50 und 200 %. Die Zeile unter der Maus bleibt
   dabei stehen; die Größe gilt für beide Tabellen und wird gemerkt
 - Rechtsklick auf eine Überschrift öffnet ein Menü: Spalte umbenennen,
-  sortieren, ausblenden und ausgeblendete Spalten wieder einblenden. Namen
-  gelten in beiden Tabellen, Ausblenden je Tabelle; gespeichert im Browser
+  sortieren, entfernen und entfernte Spalten wieder anzeigen (die Werte
+  bleiben dabei gespeichert). Spalten lassen sich per Ziehen an der
+  Überschrift verschieben; die Spalte steht dann zur Probe am neuen Platz,
+  übernommen wird nach einer kurzen Rückfrage. Namen gelten in beiden
+  Tabellen, Entfernen und Reihenfolge je Tabelle; gespeichert im Browser
 - Sortieren per Klick auf die Überschrift. Standard wie in Excel: nach
   Datum, die neuesten Aufträge unten; die Tabelle beginnt am Ende
 - Kennzahlen der aktuellen Auswahl über der Tabelle: Aufträge, Umsatz,
@@ -96,9 +103,10 @@ Dateneingabe zu ergänzen.
   Minuten, nur wenn sich etwas geändert hat
 - Datenordner in den Einstellungen wählbar, über das Auswahlfenster von
   Windows oder als Pfad – auch in OneDrive oder auf einem USB-Stick. In
-  einen leeren Ordner werden die aktuellen Daten kopiert; liegen dort schon
-  Daten, arbeitet das Programm mit diesen weiter. Der alte Ordner bleibt
-  unverändert
+  einen leeren Ordner ziehen die Daten gleich nach der Auswahl um, und
+  `Aufträge.xlsx` wird sofort dort gespeichert. Liegen dort schon Daten,
+  fragt das Programm nach und arbeitet dann mit diesen weiter. Der alte
+  Ordner bleibt unverändert
 - Excel-Tabelle importieren in den Einstellungen: die alte `.xlsm` oder eine
   vom Programm gespeicherte `Aufträge.xlsx`. Die Kürzel der Spalte `bez.`
   werden den Bezahlstufen zugeordnet; vorhandene Daten werden erst nach
@@ -107,6 +115,9 @@ Dateneingabe zu ergänzen.
 **Darstellung**
 
 - Oberfläche in Glasoptik mit orangem Akzent und nur leicht gerundeten Ecken
+- Die Seitenleiste ist eingeklappt und zeigt nur Symbole, damit die Tabelle
+  mehr Platz hat. Mit der Maus darüber klappt sie über den Inhalt auf, mit
+  Logo und Beschriftungen
 - Zwei Farbschemata, umschaltbar über das Zahnrad unten links:
   Orange · Weiß und Orange · Schwarz. Die Wahl wird gespeichert; beim
   ersten Start gilt die Einstellung des Betriebssystems.
@@ -135,7 +146,8 @@ programm/ Programmfenster (Electron): Fenster, Dialoge von Windows, Updates
 src/      Oberfläche; filter.ts und format.ts sind reine Logik ohne React
 tools/    Excel-Import für die Kommandozeile, Demo-Daten, Bau des Installers
 tests/    Tests für Rechenregeln, Bezahlstufen, Filter, Sortierung, Excel,
-          Server-Zugang und Tabellenzoom
+          Server-Zugang, Ordnerwechsel, Löschen mit Rückgängig,
+          Spaltenreihenfolge und Tabellenzoom
 ```
 
 Einige bewusste Entscheidungen:

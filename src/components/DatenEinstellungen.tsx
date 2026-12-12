@@ -27,6 +27,7 @@ export function DatenEinstellungen({ speicher, onSpeicher, auftraege, onDatenNeu
   const [pruefung, setPruefung] = useState<Ordnerpruefung | null>(null);
   const [arbeitet, setArbeitet] = useState<string | null>(null);
   const [fehler, setFehler] = useState('');
+  const [gewechselt, setGewechselt] = useState<string | null>(null);
   const [importDatei, setImportDatei] = useState<File | null>(null);
   const [importErgebnis, setImportErgebnis] = useState<Importergebnis | null>(null);
   const dateiwahl = useRef<HTMLInputElement>(null);
@@ -38,6 +39,7 @@ export function DatenEinstellungen({ speicher, onSpeicher, auftraege, onDatenNeu
 
   async function tue(status: string, schritt: () => Promise<void>) {
     setFehler('');
+    setGewechselt(null);
     setArbeitet(status);
     try {
       await schritt();
@@ -48,37 +50,43 @@ export function DatenEinstellungen({ speicher, onSpeicher, auftraege, onDatenNeu
     }
   }
 
-  const pruefe = (ordner: string) =>
-    tue('Ordner wird geprüft …', async () => {
-      const p = await api.ordnerPruefen(ordner);
-      setEingabe(p.ordner);
-      if (p.aktuell) {
-        setPruefung(null);
-        setFehler('Das ist bereits der aktuelle Datenordner.');
-      } else {
-        setPruefung(p);
-      }
-    });
+  async function ordnerWechseln(ordner: string) {
+    const neu = await api.ordnerWechseln(ordner);
+    setPruefung(null);
+    setEingabe(neu.ordner);
+    setGewechselt(neu.ordner);
+    onSpeicher(neu);
+    onDatenNeu();
+  }
+
+  /**
+   * Gewählten Ordner übernehmen. Ist er leer, ziehen die Daten gleich um. Liegen
+   * dort schon Daten, fragt das Programm vorher nach, weil es dann mit diesen
+   * weiterarbeitet.
+   */
+  async function uebernimm(ordner: string) {
+    const p = await api.ordnerPruefen(ordner);
+    setEingabe(p.ordner);
+    if (p.aktuell) {
+      setPruefung(null);
+      setFehler('Das ist bereits der aktuelle Datenordner.');
+    } else if (p.vorhanden) {
+      setPruefung(p);
+    } else {
+      setArbeitet('Daten werden in den neuen Ordner kopiert …');
+      await ordnerWechseln(p.ordner);
+    }
+  }
+
+  const pruefe = (ordner: string) => tue('Ordner wird geprüft …', () => uebernimm(ordner));
 
   const auswaehlen = () =>
     tue('Das Auswahlfenster von Windows ist offen …', async () => {
       const { ordner } = await api.ordnerAuswaehlen();
-      if (ordner) {
-        setEingabe(ordner);
-        const p = await api.ordnerPruefen(ordner);
-        if (p.aktuell) setFehler('Das ist bereits der aktuelle Datenordner.');
-        else setPruefung(p);
-      }
+      if (ordner) await uebernimm(ordner);
     });
 
-  const wechseln = (p: Ordnerpruefung) =>
-    tue('Ordner wird gewechselt …', async () => {
-      const neu = await api.ordnerWechseln(p.ordner);
-      setPruefung(null);
-      setEingabe(neu.ordner);
-      onSpeicher(neu);
-      onDatenNeu();
-    });
+  const wechseln = (p: Ordnerpruefung) => tue('Ordner wird gewechselt …', () => ordnerWechseln(p.ordner));
 
   const importieren = (datei: File, ersetzen: boolean) =>
     tue(`„${datei.name}“ wird importiert …`, async () => {
@@ -161,9 +169,8 @@ export function DatenEinstellungen({ speicher, onSpeicher, auftraege, onDatenNeu
       {pruefung && (
         <div className="rueckfrage" role="alertdialog" aria-label="Datenordner wechseln">
           <p>
-            {pruefung.vorhanden
-              ? `In „${pruefung.ordner}“ liegen schon Daten (${ganzzahl(pruefung.auftraege ?? 0)} Aufträge). Das Programm arbeitet ab jetzt mit diesen weiter. Die bisherigen Daten bleiben unverändert im alten Ordner.`
-              : `Die aktuellen Daten werden nach „${pruefung.ordner}“ kopiert und ab jetzt dort gespeichert. Der alte Ordner bleibt unverändert.`}
+            In „{pruefung.ordner}“ liegen schon Daten ({ganzzahl(pruefung.auftraege ?? 0)} Aufträge). Das Programm arbeitet
+            ab jetzt mit diesen weiter. Die bisherigen Daten bleiben unverändert im alten Ordner.
           </p>
           <div className="knopfgruppe">
             <button type="button" className="knopf" onClick={() => setPruefung(null)} disabled={beschaeftigt}>
@@ -173,6 +180,15 @@ export function DatenEinstellungen({ speicher, onSpeicher, auftraege, onDatenNeu
               Ordner wechseln
             </button>
           </div>
+        </div>
+      )}
+
+      {gewechselt && (
+        <div className="rueckfrage erfolg" role="status">
+          <p>
+            Datenordner gewechselt. Die Datenbank und „{s.excelDatei}“ liegen jetzt in „{gewechselt}“ und werden ab jetzt
+            dort gespeichert.
+          </p>
         </div>
       )}
 

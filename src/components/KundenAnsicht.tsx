@@ -8,7 +8,7 @@ import type { Summen } from '../filter.ts';
 import { datumDe, ganzzahl, geld, prozent } from '../format.ts';
 import { KENNZAHLEN } from '../kennzahlen.ts';
 import type { KennzahlId } from '../kennzahlen.ts';
-import { mitName, mitSichtbarkeit, wendeAn } from '../spaltenAnsicht.ts';
+import { mitName, mitReihenfolge, mitSichtbarkeit, mitVerschiebung, wendeAn } from '../spaltenAnsicht.ts';
 import type { SpaltenAnsicht } from '../spaltenAnsicht.ts';
 import { KUNDEN_SPALTEN } from '../spalten.ts';
 import type { Vorschlaege, Zeile } from '../spalten.ts';
@@ -38,6 +38,7 @@ interface Props {
   onKundeBearbeiten: (k: Kunde) => void;
   onOeffnen: (a: Auftrag) => void;
   onAendern: (a: Auftrag, aenderung: Partial<AuftragEingabe>) => Promise<void>;
+  onLoeschen: (auftraege: Auftrag[]) => void;
   bezahlstufen: Bezahlstufe[];
   /** Neuer Auftrag aus einer freien Zeile, immer für den gewählten Kunden */
   onZeileAnlegen: (werte: Partial<AuftragEingabe>, kundeId: number) => Promise<Auftrag | null>;
@@ -69,6 +70,7 @@ export function KundenAnsicht({
   onKundeBearbeiten,
   onOeffnen,
   onAendern,
+  onLoeschen,
   bezahlstufen,
   onZeileAnlegen,
   vorschlaege,
@@ -274,9 +276,16 @@ export function KundenAnsicht({
               onUmbenennen: (id, name) => onSpaltenAnsicht(mitName(spaltenAnsicht, id, name)),
               onSichtbar: (ids, zeigen) =>
                 onSpaltenAnsicht(ids.reduce((a, id) => mitSichtbarkeit(a, 'kunde', id, zeigen), spaltenAnsicht)),
+              onVerschieben: (id, vor) =>
+                onSpaltenAnsicht(mitVerschiebung(spaltenAnsicht, 'kunde', KUNDEN_SPALTEN, id, vor)),
+              onReihenfolgeZuruecksetzen:
+                spaltenAnsicht.reihenfolge.kunde.length > 0
+                  ? () => onSpaltenAnsicht(mitReihenfolge(spaltenAnsicht, 'kunde', null))
+                  : undefined,
             }}
             onOeffnen={onOeffnen}
             onAendern={onAendern}
+            onLoeschen={onLoeschen}
             freieZeilen={{
               bezahlstufen,
               onAnlegen: (werte) => onZeileAnlegen(werte, aktuell.kunde.id),

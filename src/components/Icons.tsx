@@ -138,7 +138,6 @@ export const IconStapel = () => (
   </Icon>
 );
 
-/** Reifen als Logo. */
 export const IconHoch = () => (
   <Icon groesse={14}>
     <path d="m6 15 6-6 6 6" />
@@ -183,16 +182,6 @@ export const IconUhrPfeil = () => (
     <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
     <path d="M3 3v5h5M12 7v5l3 2" />
   </Icon>
-);
-
-export const Logo = ({ groesse = 30 }: { groesse?: number }) => (
-  <svg width={groesse} height={groesse} viewBox="0 0 32 32" aria-hidden="true">
-    <circle cx="16" cy="16" r="12.5" fill="none" stroke="currentColor" strokeWidth="5" />
-    <circle cx="16" cy="16" r="3" fill="currentColor" />
-    <g stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-      <path d="M16 9v4M16 19v4M9 16h4M19 16h4" />
-    </g>
-  </svg>
 );
 
 export const IconAktualisieren = () => (

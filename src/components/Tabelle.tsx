@@ -1,13 +1,14 @@
 // Auftragstabelle mit Sortierung, Filterzeile und Bearbeitung direkt in der Zelle.
 // Es werden nur die sichtbaren Zeilen gerendert, damit auch mehrere tausend
 // Aufträge flüssig scrollen. Unten stehen wie in Excel einige freie Zeilen, in
-// die sich ein neuer Auftrag direkt eintippen lässt. Zeilen lassen sich wie in
-// Excel auswählen; die Summen der Auswahl stehen dann unten.
+// die sich ein neuer Auftrag direkt eintippen lässt. Ein Klick in eine Zelle
+// trägt ein. Ausgewählt wird über die Haken links; die Summen der Auswahl
+// stehen dann unten, und Entf löscht die ausgewählten Aufträge.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
+import type { CSSProperties, DragEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { findeStufe } from '../../shared/bezahlung.ts';
-import { KEINE_AUSWAHL, alsTabText, auswahlSummen, mitBereich, summeText, umgeschaltet } from '../auswahl.ts';
+import { KEINE_AUSWAHL, alsTabText, auswahlSummen, mitBereich, ohneBereich, summeText } from '../auswahl.ts';
 import type { Auswahl } from '../auswahl.ts';
 import type { Bezahlstufe } from '../../shared/bezahlung.ts';
 import { berechne, heute, verknuepfePreise } from '../../shared/calc.ts';
@@ -15,17 +16,19 @@ import type { Auftrag, AuftragEingabe } from '../../shared/types.ts';
 import type { Sortierung } from '../filter.ts';
 import { STANDARD_SORTIERUNG, istStandardSortierung } from '../filter.ts';
 import { fuerEingabe, leseZahl } from '../format.ts';
-import { IMMER_SICHTBAR } from '../spaltenAnsicht.ts';
+import { IMMER_SICHTBAR, IMMER_VORN, verschiebe } from '../spaltenAnsicht.ts';
 import { LEERER_AUFTRAG } from '../spalten.ts';
 import type { Spalte, Vorschlaege, Zeile } from '../spalten.ts';
 import { Radzaehler, beobachteZoom, naechsterZoom, setzeZoom, zoomJetzt } from '../tabellenZoom.ts';
 import { BezMarke } from './BezMarke.tsx';
-import { IconLink, IconSchliessen, IconStift } from './Icons.tsx';
+import { IconLink, IconMuell, IconSchliessen, IconStift } from './Icons.tsx';
+import { Eintrag, Kontextmenue } from './Kontextmenue.tsx';
 import { SpaltenMenue } from './SpaltenMenue.tsx';
 import type { SpaltenAktionen } from './SpaltenMenue.tsx';
 
 const ZEILENHOEHE = 34;
-const AKTION_BREITE = 40;
+/** Haken und Stift links; .fest-kunde in styles.css rückt um dieselbe Breite ein. */
+const AKTION_BREITE = 64;
 /** Zusätzlich gerenderte Zeilen ober- und unterhalb des sichtbaren Bereichs. */
 const PUFFER = 10;
 /** So viele freie Zeilen stehen immer unter den Aufträgen. */
@@ -53,6 +56,8 @@ interface Props {
   onOeffnen: (a: Auftrag) => void;
   onKunde?: (kundeId: number) => void;
   onAendern: (a: Auftrag, aenderung: Partial<AuftragEingabe>) => Promise<void>;
+  /** Löscht ohne Rückfrage (Entf, Rechtsklick); die App bietet danach „Rückgängig“ an. */
+  onLoeschen?: (auftraege: Auftrag[]) => void;
   /** Freie Zeilen am Ende, in die ein neuer Auftrag direkt eingetragen wird */
   freieZeilen?: FreieZeilen;
   vorschlaege?: Vorschlaege;
@@ -225,7 +230,8 @@ function Zellinhalt({ spalte, zeile }: { spalte: Spalte; zeile: Zeile }) {
           target="_blank"
           rel="noopener noreferrer"
           title="Artikel beim Lieferanten öffnen"
-          onDoubleClick={(e) => e.stopPropagation()}
+          // Der Link öffnet den Artikel; eintragen lässt sich daneben in der Zelle.
+          onClick={(e) => e.stopPropagation()}
         >
           <IconLink />
         </a>
@@ -245,7 +251,7 @@ function Zellinhalt({ spalte, zeile }: { spalte: Spalte; zeile: Zeile }) {
 
 export function Tabelle({
   zeilen,
-  spalten,
+  spalten: spaltenEingang,
   sortierung,
   onSortierung,
   spaltenFilter,
@@ -253,12 +259,28 @@ export function Tabelle({
   onOeffnen,
   onKunde,
   onAendern,
+  onLoeschen,
   freieZeilen,
   vorschlaege = KEINE_VORSCHLAEGE,
   spaltenAktionen,
   leerText,
 }: Props) {
   const rahmen = useRef<HTMLDivElement>(null);
+  // Eine Überschrift lässt sich auf eine andere ziehen. Nach dem Loslassen steht
+  // die Spalte schon zur Probe am neuen Platz; übernommen wird erst nach der Rückfrage.
+  const [gezogen, setGezogen] = useState<{ id: string; ziel: { id: string; links: boolean } | null } | null>(null);
+  const [verschiebung, setVerschiebung] = useState<{ id: string; vor: string | null; x: number; y: number } | null>(
+    null,
+  );
+  const spalten = useMemo(() => {
+    if (!verschiebung) return spaltenEingang;
+    const nachId = new Map(spaltenEingang.map((s) => [s.id, s]));
+    return verschiebe(
+      spaltenEingang.map((s) => s.id),
+      verschiebung.id,
+      verschiebung.vor,
+    ).map((id) => nachId.get(id)!);
+  }, [spaltenEingang, verschiebung]);
   const listenId = useId();
   /** id der datalist mit den Vorschlägen einer Spalte */
   const liste = (spalteId: string) => (vorschlaege[spalteId]?.length ? `${listenId}-${spalteId}` : undefined);
@@ -286,12 +308,17 @@ export function Tabelle({
   // danach gespeichert.
   const [menue, setMenue] = useState<{ spalte: Spalte; x: number; y: number } | null>(null);
   const menueKnopf = useRef<HTMLElement | null>(null);
+  /** Rechtsklick auf einen Auftrag */
+  const [zeilenMenue, setZeilenMenue] = useState<{ zeile: Zeile; x: number; y: number } | null>(null);
   const koerper = useRef<HTMLDivElement>(null);
   const [auswahl, setAuswahl] = useState<Auswahl>(KEINE_AUSWAHL);
   /** Zeile, von der ein Bereich mit Umschalt+Klick ausgeht */
   const anker = useRef<number | null>(null);
-  /** Läuft gerade ein Ziehen mit gedrückter Maustaste: die Auswahl davor und der Anfang */
-  const ziehen = useRef<{ basis: Auswahl; anker: number; bis: number } | null>(null);
+  /**
+   * Läuft gerade ein Ziehen über die Haken: die Auswahl davor, der Anfang und
+   * ob Haken gesetzt (an) oder entfernt werden, je nach dem ersten Haken.
+   */
+  const ziehen = useRef<{ basis: Auswahl; anker: number; bis: number; an: boolean } | null>(null);
   const [kopiert, setKopiert] = useState<number | null>(null);
   const legtAn = useRef(new Set<number>());
   const getippt = useRef<{ id: number; spalteId: string; text: string } | null>(null);
@@ -388,6 +415,9 @@ export function Tabelle({
     return zeilen[begrenzen ? Math.min(Math.max(index, 0), zeilen.length - 1) : index];
   }
 
+  const markiere = (z: { basis: Auswahl; anker: number; bis: number; an: boolean }) =>
+    (z.an ? mitBereich : ohneBereich)(z.basis, zeilen, z.anker, z.bis);
+
   function zeileDruecken(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0) return;
     const ziel = e.target as HTMLElement;
@@ -398,27 +428,19 @@ export function Tabelle({
       setAuswahl(KEINE_AUSWAHL);
       return;
     }
-    if (ziel.closest('button, a, input')) return;
+    // Ausgewählt wird nur über die Haken links; ein Klick in eine Zelle trägt ein.
+    if (!ziel.closest('.fest-aktion') || ziel.closest('button')) return;
     const zeile = zeileBei(e.clientY, false);
     if (!zeile) return;
     const id = zeile.a.id;
-    const strg = e.ctrlKey || e.metaKey;
-    if (e.shiftKey && anker.current != null) {
-      // Bereich vom Anker bis hier; mit Strg zusätzlich zur bisherigen Auswahl.
-      const basis = strg ? auswahl : KEINE_AUSWAHL;
-      ziehen.current = { basis, anker: anker.current, bis: id };
-      setAuswahl(mitBereich(basis, zeilen, anker.current, id));
-      return;
-    }
+    // Umschalt+Klick hakt alles vom zuletzt angeklickten Haken bis hier an.
+    const z =
+      e.shiftKey && anker.current != null
+        ? { basis: auswahl, anker: anker.current, bis: id, an: true }
+        : { basis: auswahl, anker: id, bis: id, an: !auswahl.has(id) };
     anker.current = id;
-    if (strg && auswahl.has(id)) {
-      ziehen.current = null;
-      setAuswahl(umgeschaltet(auswahl, id));
-      return;
-    }
-    const basis = strg ? auswahl : KEINE_AUSWAHL;
-    ziehen.current = { basis, anker: id, bis: id };
-    setAuswahl(mitBereich(basis, zeilen, id, id));
+    ziehen.current = z;
+    setAuswahl(markiere(z));
   }
 
   function zeileZiehen(e: PointerEvent<HTMLDivElement>) {
@@ -432,8 +454,40 @@ export function Tabelle({
     const zeile = zeileBei(e.clientY, true);
     if (!zeile || zeile.a.id === z.bis) return;
     z.bis = zeile.a.id;
-    setAuswahl(mitBereich(z.basis, zeilen, z.anker, z.bis));
+    setAuswahl(markiere(z));
   }
+
+  /** Löscht sofort; die App zeigt danach „Rückgängig“. */
+  function loesche(auftraege: Auftrag[]) {
+    if (!onLoeschen || auftraege.length === 0) return;
+    onLoeschen(auftraege);
+    anker.current = null;
+    setAuswahl((a) => {
+      const neu = new Set(a);
+      for (const x of auftraege) neu.delete(x.id);
+      return neu;
+    });
+  }
+
+  /** Aufträge, für die ein Befehl an dieser Zeile gilt: die ganze Auswahl, wenn die Zeile dazugehört. */
+  const betroffen = (zeile: Zeile) => (auswahl.has(zeile.a.id) ? summen.zeilen.map((z) => z.a) : [zeile.a]);
+
+  function oeffneZeilenMenue(e: MouseEvent<HTMLDivElement>) {
+    const ziel = e.target as HTMLElement;
+    // In Eingabefeldern bleibt das Menü zum Kopieren und Einfügen.
+    if (ziel.closest('input, .zeile.frei')) return;
+    const zeile = zeileBei(e.clientY, false);
+    if (!zeile) return;
+    e.preventDefault();
+    setZeilenMenue({ zeile, x: e.clientX, y: e.clientY });
+  }
+
+  const schliesseZeilenMenue = useCallback(() => {
+    if (document.querySelector('.kontextmenue')?.contains(document.activeElement)) {
+      rahmen.current?.focus({ preventScroll: true });
+    }
+    setZeilenMenue(null);
+  }, []);
 
   function tasteTabelle(e: KeyboardEvent<HTMLDivElement>) {
     // Tasten in Eingabefeldern und Knöpfen gehören diesen.
@@ -449,6 +503,9 @@ export function Tabelle({
     } else if (strg && taste === 'c' && anzahlGewaehlt > 0) {
       e.preventDefault();
       if (kopiereText(alsTabText(summen.zeilen, spalten), e.currentTarget)) setKopiert(anzahlGewaehlt);
+    } else if (e.key === 'Delete' && anzahlGewaehlt > 0 && onLoeschen) {
+      e.preventDefault();
+      loesche(summen.zeilen.map((z) => z.a));
     }
   }
 
@@ -470,6 +527,30 @@ export function Tabelle({
     }
     setMenue(null);
   }, []);
+
+  function ueberSpalte(e: DragEvent<HTMLButtonElement>, s: Spalte) {
+    if (!gezogen) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const rand = e.currentTarget.getBoundingClientRect();
+    // Vor die Kundenspalte kommt nichts; sie bleibt vorn.
+    const links = !IMMER_VORN.has(s.id) && e.clientX < rand.left + rand.width / 2;
+    if (gezogen.ziel?.id !== s.id || gezogen.ziel.links !== links) setGezogen({ ...gezogen, ziel: { id: s.id, links } });
+  }
+
+  function lasseSpalteFallen(e: DragEvent<HTMLButtonElement>) {
+    e.preventDefault();
+    const g = gezogen;
+    setGezogen(null);
+    if (!g?.ziel) return;
+    const ids = spaltenEingang.map((s) => s.id);
+    const vor = g.ziel.links ? g.ziel.id : (ids[ids.indexOf(g.ziel.id) + 1] ?? null);
+    const neu = verschiebe(ids, g.id, vor);
+    if (neu.every((id, i) => id === ids[i])) return;
+    setVerschiebung({ id: g.id, vor, x: e.clientX, y: e.clientY });
+  }
+
+  const schliesseVerschiebung = useCallback(() => setVerschiebung(null), []);
 
   function sortiereNach(spalteId: string) {
     if (!onSortierung) return;
@@ -566,20 +647,29 @@ export function Tabelle({
         aria-selected={entwurf ? undefined : gewaehlt}
         className={`zeile${index % 2 ? ' ungerade' : ''}${entwurf ? ' frei' : ''}${gewaehlt ? ' ausgewaehlt' : ''}${
           speichert === id || entwurf?.speichert ? ' speichert' : ''
-        }`}
+        }${zeilenMenue?.zeile.a.id === id ? ' kontextziel' : ''}`}
         style={{ top: index * ZEILENHOEHE, height: ZEILENHOEHE }}
       >
         <div className="zelle fest-aktion" style={{ width: AKTION_BREITE }} role="cell">
           {!entwurf ? (
-            <button
-              type="button"
-              className="zeilenknopf"
-              title="Auftrag bearbeiten"
-              aria-label={`Auftrag von ${zeile.kunde} bearbeiten`}
-              onClick={() => onOeffnen(zeile.a)}
-            >
-              <IconStift />
-            </button>
+            <>
+              <span
+                className={`haken${gewaehlt ? ' an' : ''}`}
+                role="checkbox"
+                aria-checked={gewaehlt}
+                aria-label={`Auftrag von ${zeile.kunde} auswählen`}
+                title="Auswählen (Umschalt+Klick: bis hier)"
+              />
+              <button
+                type="button"
+                className="zeilenknopf"
+                title="Auftrag bearbeiten"
+                aria-label={`Auftrag von ${zeile.kunde} bearbeiten`}
+                onClick={() => onOeffnen(zeile.a)}
+              >
+                <IconStift />
+              </button>
+            </>
           ) : (
             !leer &&
             !entwurf.speichert && (
@@ -655,8 +745,8 @@ export function Tabelle({
               role="cell"
               className={klassen(s, s.feld ? ' editierbar' : '')}
               style={{ width: s.breite }}
-              title={s.feld ? `${s.text(zeile)}${s.text(zeile) ? ' – ' : ''}Doppelklick zum Ändern` : s.text(zeile)}
-              onDoubleClick={s.feld ? () => setBearbeitung({ id, spalteId: s.id }) : undefined}
+              title={s.feld ? `${s.text(zeile)}${s.text(zeile) ? ' – ' : ''}Klicken zum Ändern` : s.text(zeile)}
+              onClick={s.feld ? () => setBearbeitung({ id, spalteId: s.id }) : undefined}
             >
               <Zellinhalt spalte={s} zeile={zeile} />
             </div>
@@ -680,20 +770,56 @@ export function Tabelle({
     >
       <div className="tabellenkopf" style={{ width: breite }} role="rowgroup">
         <div className="kopfzeile" role="row">
-          <div className="zelle fest-aktion" style={{ width: AKTION_BREITE }} role="columnheader" />
+          <div className="zelle fest-aktion" style={{ width: AKTION_BREITE }} role="columnheader">
+            {zeilen.length > 0 && (
+              <span
+                className={`haken${anzahlGewaehlt === zeilen.length ? ' an' : anzahlGewaehlt > 0 ? ' teils' : ''}`}
+                role="checkbox"
+                aria-checked={anzahlGewaehlt === zeilen.length ? true : anzahlGewaehlt > 0 ? 'mixed' : false}
+                aria-label="Alle angezeigten Aufträge auswählen"
+                title={anzahlGewaehlt > 0 ? 'Auswahl aufheben' : 'Alle auswählen (Strg+A)'}
+                onClick={() => {
+                  anker.current = null;
+                  setAuswahl(anzahlGewaehlt > 0 ? KEINE_AUSWAHL : new Set(zeilen.map((z) => z.a.id)));
+                }}
+              />
+            )}
+          </div>
           {spalten.map((s) => {
             const aktiv = sortierung?.spalte === s.id;
+            const ziehbar = spaltenAktionen != null && !IMMER_VORN.has(s.id);
+            const ziel = gezogen?.ziel?.id === s.id && gezogen.id !== s.id ? gezogen.ziel : null;
             return (
               <button
                 key={s.id}
                 type="button"
                 role="columnheader"
                 aria-sort={aktiv ? (sortierung.absteigend ? 'descending' : 'ascending') : undefined}
-                className={klassen(s, aktiv ? ' sortiert' : '')}
+                className={klassen(
+                  s,
+                  `${aktiv ? ' sortiert' : ''}${gezogen?.id === s.id ? ' wird-gezogen' : ''}${
+                    ziel ? (ziel.links ? ' ziel-links' : ' ziel-rechts') : ''
+                  }${verschiebung?.id === s.id ? ' verschoben' : ''}`,
+                )}
                 style={{ width: s.breite }}
                 title={`${s.hinweis ? `${s.titel} – ${s.hinweis}` : s.titel}${
-                  spaltenAktionen ? '\nRechtsklick: umbenennen, sortieren, ausblenden' : ''
+                  spaltenAktionen
+                    ? `\nRechtsklick: umbenennen, sortieren, entfernen${ziehbar ? '\nZiehen: Spalte verschieben' : ''}`
+                    : ''
                 }`}
+                draggable={ziehbar}
+                onDragStart={
+                  ziehbar
+                    ? (e) => {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', s.titel);
+                        setGezogen({ id: s.id, ziel: null });
+                      }
+                    : undefined
+                }
+                onDragOver={(e) => ueberSpalte(e, s)}
+                onDrop={lasseSpalteFallen}
+                onDragEnd={() => setGezogen(null)}
                 // Ohne Sortierung (Kundenansicht) öffnet auch ein normaler Klick das Menü.
                 onClick={(e) => (onSortierung ? sortiereNach(s.id) : spaltenAktionen && oeffneMenue(e, s))}
                 onContextMenu={spaltenAktionen ? (e) => oeffneMenue(e, s) : undefined}
@@ -733,6 +859,7 @@ export function Tabelle({
           role="rowgroup"
           onPointerDown={zeileDruecken}
           onPointerMove={zeileZiehen}
+          onContextMenu={onLoeschen ? oeffneZeilenMenue : undefined}
         >
           {zeilen.slice(erste, letzte).map((zeile, i) => zeileAnzeigen(zeile, erste + i, null))}
           {freieZeilen &&
@@ -753,6 +880,17 @@ export function Tabelle({
             >
               <IconSchliessen />
             </button>
+            {onLoeschen && (
+              <button
+                type="button"
+                className="zeilenknopf loeschen"
+                title="Ausgewählte Aufträge löschen (Entf)"
+                aria-label="Ausgewählte Aufträge löschen"
+                onClick={() => loesche(summen.zeilen.map((z) => z.a))}
+              >
+                <IconMuell />
+              </button>
+            )}
           </div>
           {spalten.map((s) => {
             const summe = summen.summen.get(s.id);
@@ -787,6 +925,62 @@ export function Tabelle({
       )}
 
       {listen}
+
+      {verschiebung && spaltenAktionen && (
+        <Kontextmenue
+          x={verschiebung.x}
+          y={verschiebung.y}
+          titel="Spalte verschieben"
+          onSchliessen={schliesseVerschiebung}
+        >
+          <div className="menuekopf">„{spalten.find((s) => s.id === verschiebung.id)?.titel}“ hier lassen?</div>
+          <Eintrag
+            onClick={() => {
+              spaltenAktionen.onVerschieben(verschiebung.id, verschiebung.vor);
+              setVerschiebung(null);
+            }}
+          >
+            Ja, Spalte verschieben
+          </Eintrag>
+          <Eintrag icon={<IconSchliessen />} onClick={schliesseVerschiebung}>
+            Nein, zurück an den alten Platz
+          </Eintrag>
+        </Kontextmenue>
+      )}
+
+      {zeilenMenue && (
+        <Kontextmenue
+          key={`${zeilenMenue.zeile.a.id}-${zeilenMenue.x}-${zeilenMenue.y}`}
+          x={zeilenMenue.x}
+          y={zeilenMenue.y}
+          titel={`Auftrag von ${zeilenMenue.zeile.kunde}`}
+          onSchliessen={schliesseZeilenMenue}
+        >
+          <Eintrag
+            icon={<IconStift />}
+            onClick={() => {
+              schliesseZeilenMenue();
+              onOeffnen(zeilenMenue.zeile.a);
+            }}
+          >
+            Auftrag bearbeiten …
+          </Eintrag>
+          <div role="separator" />
+          <Eintrag
+            className="gefahr"
+            icon={<IconMuell />}
+            taste="Entf"
+            onClick={() => {
+              schliesseZeilenMenue();
+              loesche(betroffen(zeilenMenue.zeile));
+            }}
+          >
+            {betroffen(zeilenMenue.zeile).length > 1
+              ? `${betroffen(zeilenMenue.zeile).length} ausgewählte Aufträge löschen`
+              : 'Auftrag löschen'}
+          </Eintrag>
+        </Kontextmenue>
+      )}
 
       {menue && spaltenAktionen && (
         <SpaltenMenue

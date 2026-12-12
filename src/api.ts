@@ -76,6 +76,10 @@ export const api = {
   auftragAnlegen: (a: AuftragEingabe) => anfrage<Auftrag>('auftraege', 'POST', a, aendernd),
   auftragAendern: (id: number, a: AuftragEingabe) => anfrage<Auftrag>(`auftraege/${id}`, 'PUT', a, aendernd),
   auftragLoeschen: (id: number) => anfrage<{ ok: true }>(`auftraege/${id}`, 'DELETE', undefined, aendernd),
+  /** Löscht mehrere Aufträge auf einmal; das lässt sich mit auftraegeWiederherstellen zurücknehmen. */
+  auftraegeLoeschen: (ids: number[]) => anfrage<{ anzahl: number }>('auftraege/loeschen', 'POST', { ids }, aendernd),
+  auftraegeWiederherstellen: () =>
+    anfrage<{ auftraege: Auftrag[] }>('auftraege/wiederherstellen', 'POST', undefined, aendernd),
   /** umbenannt: Zahl der Aufträge, die wegen eines geänderten Kürzels angepasst wurden */
   bezahlstufenSpeichern: (stufen: StufeMitVorher[]) =>
     anfrage<{ stufen: Bezahlstufe[]; umbenannt: number }>('bezahlstufen', 'PUT', { stufen }, aendernd),

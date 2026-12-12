@@ -1,14 +1,13 @@
 // Kontextmenü einer Spaltenüberschrift (Rechtsklick): umbenennen, sortieren,
-// aus- und wieder einblenden.
+// entfernen und wieder einblenden, ursprüngliche Reihenfolge.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ComponentProps, KeyboardEvent, ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useState } from 'react';
 import type { Sortierung } from '../filter.ts';
 import { STANDARD_SORTIERUNG, istStandardSortierung } from '../filter.ts';
 import { MAX_SPALTENNAME } from '../spaltenAnsicht.ts';
 import type { Spalte } from '../spalten.ts';
-import { IconHoch, IconRunter, IconStift } from './Icons.tsx';
+import { IconHoch, IconMuell, IconRunter, IconStift } from './Icons.tsx';
+import { Eintrag, Kontextmenue } from './Kontextmenue.tsx';
 
 /** Was das Menü in einer Tabelle ändern kann */
 export interface SpaltenAktionen {
@@ -17,6 +16,10 @@ export interface SpaltenAktionen {
   /** null stellt den ursprünglichen Namen wieder her */
   onUmbenennen: (spalteId: string, name: string | null) => void;
   onSichtbar: (spalteIds: string[], sichtbar: boolean) => void;
+  /** Spalte vor eine andere schieben; null heißt ans Ende. */
+  onVerschieben: (spalteId: string, vor: string | null) => void;
+  /** Nur bei eigener Reihenfolge: zurück zur ursprünglichen */
+  onReihenfolgeZuruecksetzen?: () => void;
 }
 
 interface Props {
@@ -32,15 +35,6 @@ interface Props {
   onSchliessen: () => void;
 }
 
-function Eintrag({ icon, children, ...rest }: { icon?: ReactNode } & ComponentProps<'button'>) {
-  return (
-    <button type="button" role="menuitem" tabIndex={-1} {...rest}>
-      <span className="menuesymbol">{icon}</span>
-      <span>{children}</span>
-    </button>
-  );
-}
-
 export function SpaltenMenue({
   spalte,
   x,
@@ -51,61 +45,8 @@ export function SpaltenMenue({
   onSortierung,
   onSchliessen,
 }: Props) {
-  const menue = useRef<HTMLDivElement>(null);
-  const [ort, setOrt] = useState({ x, y });
   const [umbenennen, setUmbenennen] = useState(false);
   const [name, setName] = useState(spalte.titel);
-
-  // Im Fenster halten, auch wenn rechts oder unten wenig Platz ist.
-  useLayoutEffect(() => {
-    const el = menue.current;
-    if (!el) return;
-    const { width, height } = el.getBoundingClientRect();
-    setOrt({
-      x: Math.max(8, Math.min(x, window.innerWidth - width - 8)),
-      y: Math.max(8, Math.min(y, window.innerHeight - height - 8)),
-    });
-  }, [x, y, umbenennen]);
-
-  useEffect(() => {
-    if (!umbenennen) menue.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
-  }, [umbenennen]);
-
-  // Klick daneben, Scrollen oder Fensterwechsel schließt das Menü.
-  useEffect(() => {
-    const daneben = (e: Event) => {
-      if (!menue.current?.contains(e.target as Node)) onSchliessen();
-    };
-    document.addEventListener('pointerdown', daneben, true);
-    document.addEventListener('scroll', daneben, true);
-    window.addEventListener('resize', onSchliessen);
-    window.addEventListener('blur', onSchliessen);
-    return () => {
-      document.removeEventListener('pointerdown', daneben, true);
-      document.removeEventListener('scroll', daneben, true);
-      window.removeEventListener('resize', onSchliessen);
-      window.removeEventListener('blur', onSchliessen);
-    };
-  }, [onSchliessen]);
-
-  function taste(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      onSchliessen();
-      return;
-    }
-    if (umbenennen || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-    e.preventDefault();
-    const eintraege = [...(menue.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])];
-    const jetzt = eintraege.indexOf(document.activeElement as HTMLElement);
-    const ziel =
-      e.key === 'Home'
-        ? 0
-        : e.key === 'End'
-          ? eintraege.length - 1
-          : (jetzt + (e.key === 'ArrowDown' ? 1 : -1) + eintraege.length) % eintraege.length;
-    eintraege[ziel]?.focus();
-  }
 
   const tue = (aktion: () => void) => () => {
     aktion();
@@ -113,16 +54,8 @@ export function SpaltenMenue({
   };
   const sortiert = sortierung?.spalte === spalte.id;
 
-  return createPortal(
-    <div
-      ref={menue}
-      className="kontextmenue"
-      role="menu"
-      aria-label={`Spalte „${spalte.titel}“`}
-      style={{ left: ort.x, top: ort.y }}
-      onKeyDown={taste}
-      onContextMenu={(e) => e.preventDefault()}
-    >
+  return (
+    <Kontextmenue x={x} y={y} titel={`Spalte „${spalte.titel}“`} onSchliessen={onSchliessen}>
       {umbenennen ? (
         <form
           className="menueformular"
@@ -187,31 +120,39 @@ export function SpaltenMenue({
           )}
           <div role="separator" />
           <Eintrag
+            className="gefahr"
+            icon={<IconMuell />}
             disabled={!kannAusblenden}
-            title={kannAusblenden ? undefined : 'Diese Spalte wird zum Eintragen gebraucht und bleibt sichtbar.'}
+            title={
+              kannAusblenden
+                ? 'Die Spalte verschwindet aus dieser Tabelle. Die Werte bleiben in den Aufträgen gespeichert; hier im Menü lässt sie sich wieder anzeigen.'
+                : 'Diese Spalte wird zum Eintragen gebraucht und bleibt sichtbar.'
+            }
             onClick={tue(() => aktionen.onSichtbar([spalte.id], false))}
           >
-            Spalte ausblenden
+            Spalte entfernen
           </Eintrag>
+          {aktionen.onReihenfolgeZuruecksetzen && (
+            <Eintrag onClick={tue(aktionen.onReihenfolgeZuruecksetzen)}>Ursprüngliche Reihenfolge</Eintrag>
+          )}
           {aktionen.ausgeblendet.length > 0 && (
             <>
               <div role="separator" />
-              <div className="menuekopf">Ausgeblendet</div>
+              <div className="menuekopf">Entfernte Spalten</div>
               {aktionen.ausgeblendet.map((s) => (
                 <Eintrag key={s.id} onClick={tue(() => aktionen.onSichtbar([s.id], true))}>
-                  „{s.titel}“ einblenden
+                  „{s.titel}“ wieder anzeigen
                 </Eintrag>
               ))}
               {aktionen.ausgeblendet.length > 1 && (
                 <Eintrag onClick={tue(() => aktionen.onSichtbar(aktionen.ausgeblendet.map((s) => s.id), true))}>
-                  Alle einblenden
+                  Alle wieder anzeigen
                 </Eintrag>
               )}
             </>
           )}
         </>
       )}
-    </div>,
-    document.body,
+    </Kontextmenue>
   );
 }

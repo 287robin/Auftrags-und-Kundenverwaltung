@@ -66,3 +66,35 @@ test('ohne Programmfenster keine Updates', async () => {
   });
   assert.equal(suchen.status, 409);
 });
+
+test('Aufträge aus der Tabelle löschen und mit Rückgängig zurückholen', async () => {
+  const json = { ...mitZugang, 'Content-Type': 'application/json' };
+  const post = (pfad: string, inhalt?: unknown) =>
+    fetch(adresse(pfad), { method: 'POST', headers: json, body: inhalt === undefined ? undefined : JSON.stringify(inhalt) });
+  const kunde = (await (await post('/api/kunden', { name: 'Löschtest GmbH' })).json()) as { id: number };
+  const ids: number[] = [];
+  for (const artikel of ['Felgen', 'Ventile']) {
+    ids.push(((await (await post('/api/auftraege', { kundeId: kunde.id, artikel })).json()) as { id: number }).id);
+  }
+  const anzahl = async () =>
+    ((await (await fetch(adresse('/api/daten'), { headers: mitZugang })).json()) as { auftraege: unknown[] }).auftraege
+      .length;
+  const vorher = await anzahl();
+
+  const geloescht = await post('/api/auftraege/loeschen', { ids });
+  assert.equal(geloescht.status, 200);
+  assert.deepEqual(await geloescht.json(), { anzahl: 2 });
+  assert.equal(await anzahl(), vorher - 2);
+
+  const zurueck = await post('/api/auftraege/wiederherstellen');
+  assert.equal(zurueck.status, 200);
+  const { auftraege } = (await zurueck.json()) as { auftraege: { id: number }[] };
+  assert.deepEqual(
+    auftraege.map((a) => a.id),
+    ids,
+  );
+  assert.equal(await anzahl(), vorher);
+
+  // Nur einmal: Danach gibt es nichts mehr zurückzunehmen.
+  assert.equal((await post('/api/auftraege/wiederherstellen')).status, 409);
+});

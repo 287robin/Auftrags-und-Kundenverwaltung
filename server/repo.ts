@@ -340,6 +340,65 @@ export function aendereAuftrag(db: DatabaseSync, id: number, eingabe: Partial<Au
   return ladeAuftrag(db, id);
 }
 
+/** Gelöschte Aufträge, genau so, wie sie in der Datenbank standen */
+export type GeloeschteAuftraege = readonly Zeile[];
+
+/**
+ * Löscht mehrere Aufträge auf einmal. Fehlt einer, bleibt alles, wie es war.
+ * Zurück kommen die gelöschten Zeilen, damit sich das Löschen zurücknehmen lässt.
+ */
+export function loescheAuftraege(db: DatabaseSync, ids: unknown): GeloeschteAuftraege {
+  if (!Array.isArray(ids) || ids.length === 0 || !ids.every((id) => Number.isSafeInteger(id))) {
+    throw new EingabeFehler('Keine Aufträge zum Löschen angegeben.');
+  }
+  const lies = db.prepare('SELECT * FROM auftraege WHERE id = ?');
+  const loesche = db.prepare('DELETE FROM auftraege WHERE id = ?');
+  const geloescht: Zeile[] = [];
+  db.exec('BEGIN');
+  try {
+    for (const id of new Set(ids as number[])) {
+      const z = lies.get(id) as Zeile | undefined;
+      if (!z) throw new EingabeFehler('Auftrag nicht gefunden.', 404);
+      loesche.run(id);
+      geloescht.push(z);
+    }
+    db.exec('COMMIT');
+  } catch (fehler) {
+    db.exec('ROLLBACK');
+    throw fehler;
+  }
+  return geloescht;
+}
+
+/**
+ * Nimmt ein Löschen zurück: Die Aufträge kommen mit ihrer Nummer und an ihren
+ * alten Platz zurück. Ist die Nummer inzwischen vergeben, bekommen sie eine neue.
+ * Aufträge eines inzwischen gelöschten Kunden bleiben weg.
+ */
+export function stelleAuftraegeWiederHer(db: DatabaseSync, zeilen: GeloeschteAuftraege): Auftrag[] {
+  const kundeDa = db.prepare('SELECT 1 FROM kunden WHERE id = ?');
+  const nummerFrei = db.prepare('SELECT 1 FROM auftraege WHERE id = ?');
+  const ids: number[] = [];
+  db.exec('BEGIN');
+  try {
+    for (const z of zeilen) {
+      if (!kundeDa.get(z.kunde_id as number)) continue;
+      const { id, ...rest } = z;
+      const werte: Zeile = nummerFrei.get(id as number) ? rest : z;
+      const spalten = Object.keys(werte);
+      const { lastInsertRowid } = db
+        .prepare(`INSERT INTO auftraege (${spalten.join(', ')}) VALUES (${spalten.map(() => '?').join(', ')})`)
+        .run(...(Object.values(werte) as (string | number | null)[]));
+      ids.push(Number(lastInsertRowid));
+    }
+    db.exec('COMMIT');
+  } catch (fehler) {
+    db.exec('ROLLBACK');
+    throw fehler;
+  }
+  return ids.map((id) => ladeAuftrag(db, id));
+}
+
 export function loescheAuftrag(db: DatabaseSync, id: number): void {
   ladeAuftrag(db, id);
   db.prepare('DELETE FROM auftraege WHERE id = ?').run(id);

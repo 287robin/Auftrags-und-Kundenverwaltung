@@ -9,8 +9,8 @@ import {
   auswahlSummen,
   bereich,
   mitBereich,
+  ohneBereich,
   summeText,
-  umgeschaltet,
 } from '../src/auswahl.ts';
 import { SPALTEN } from '../src/spalten.ts';
 import type { Zeile } from '../src/spalten.ts';
@@ -52,14 +52,17 @@ test('Bereich folgt der angezeigten Reihenfolge, egal in welche Richtung gezogen
   assert.deepEqual(bereich(ZEILEN, 7, 42), []);
 });
 
-test('Strg+Klick fügt hinzu und entfernt wieder; Umschalt+Strg ergänzt einen Bereich', () => {
+test('Haken setzen und entfernen, auch für einen ganzen Bereich', () => {
   let a = mitBereich(KEINE_AUSWAHL, ZEILEN, 7, 7);
-  a = umgeschaltet(a, 1);
+  a = mitBereich(a, ZEILEN, 1, 1);
   assert.deepEqual([...a].sort(), [1, 7]);
-  a = umgeschaltet(a, 7);
+  a = ohneBereich(a, ZEILEN, 7, 7);
   assert.deepEqual([...a], [1]);
   a = mitBereich(a, ZEILEN, 7, 3);
   assert.deepEqual([...a].sort(), [1, 3, 7]);
+  // Gezogen über 3, 9 und 1: alle drei heraus, 7 bleibt
+  a = ohneBereich(a, ZEILEN, 3, 1);
+  assert.deepEqual([...a], [7]);
   assert.equal(KEINE_AUSWAHL.size, 0);
 });
 

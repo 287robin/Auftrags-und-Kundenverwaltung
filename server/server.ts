@@ -20,6 +20,7 @@ import { basename, extname, isAbsolute, join, normalize, resolve, sep } from 'no
 import { DatabaseSync } from 'node:sqlite';
 import type { DatabaseSync as Datenbank } from 'node:sqlite';
 import type { Programminfo, Speicherergebnis, Speicherort, Updatestand } from '../shared/types.ts';
+import type { GeloeschteAuftraege } from './repo.ts';
 import { dbDatei, kopiereDb, oeffneDb, sichereDb, zaehleAuftraege } from './db.ts';
 import { leseExcel, schreibeExcel, uebernimmExcel } from './excel.ts';
 import { MARKE } from './marke.ts';
@@ -41,6 +42,8 @@ import {
   legeAuftragAn,
   legeKundeAn,
   loescheAuftrag,
+  loescheAuftraege,
+  stelleAuftraegeWiederHer,
   loescheKunde,
   speichereBezahlstufen,
   zaehleAuftraegeVonKunde,
@@ -300,6 +303,12 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
   let ungespeichertSeit: number | null = null;
   let zuletztGespeichert: string | null = null;
   let speichertGerade: Promise<Speicherergebnis> | null = null;
+  /**
+   * Zuletzt aus der Tabelle gelöschte Aufträge, zum Zurücknehmen. Nach einem
+   * Ordnerwechsel, Import oder gelöschten Kunden passen sie nicht mehr sicher
+   * zu den Daten und verfallen.
+   */
+  let zuletztGeloescht: GeloeschteAuftraege | null = null;
 
   function aenderungVermerken(): void {
     aenderungen += 1;
@@ -378,11 +387,11 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
   /**
    * Wechselt den Datenordner. Liegen dort schon Daten, arbeitet das Programm mit
    * diesen weiter; sonst werden die aktuellen Daten dorthin kopiert. Der alte
-   * Ordner bleibt unverändert.
+   * Ordner bleibt unverändert. Gibt zurück, ob sich der Ordner geändert hat.
    */
-  function wechsleOrdner(ziel: string): void {
+  function wechsleOrdner(ziel: string): boolean {
     if (FESTER_ORDNER) throw new EingabeFehler('Der Datenordner ist für diesen Start fest vorgegeben.', 409);
-    if (gleicherOrdner(ziel, ordner)) return;
+    if (gleicherOrdner(ziel, ordner)) return false;
     const { vorhanden } = pruefeOrdner(ziel);
     const datei = dbDatei(ziel);
     try {
@@ -393,6 +402,7 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
     const neu = oeffneDb(datei);
     db.close();
     db = neu;
+    zuletztGeloescht = null;
     ordner = ziel;
     startWarnung = null;
     konfig.datenordner = ziel;
@@ -400,6 +410,7 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
     // Im neuen Ordner gibt es noch keine Excel-Kopie dieses Stands.
     aenderungVermerken();
     console.log(`Datenordner jetzt: ${ordner}`);
+    return true;
   }
 
   let dialogOffen = false;
@@ -430,6 +441,7 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
     if (inhalt.zeilen.length === 0) throw new EingabeFehler('In der Datei wurden keine Aufträge gefunden.');
     const sicherung = vorhanden > 0 ? sichereDb(db, ordner, 'vor-import') : null;
     const ergebnis = uebernimmExcel(db, inhalt);
+    zuletztGeloescht = null;
     console.log(`Excel-Import: ${ergebnis.auftraege} Aufträge, ${ergebnis.kunden} Kunden.`);
     return {
       ...ergebnis,
@@ -489,7 +501,8 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
     // Speicherort, Speichern und Import
     if (pfad === '/api/speicherort' && methode === 'GET') return sendeJson(res, 200, speicherort());
     if (pfad === '/api/speicherort' && methode === 'PUT') {
-      wechsleOrdner(ordnerAusEingabe((await leseJson(req)).ordner));
+      // Gleich speichern: Danach liegen Datenbank und Excel-Datei sichtbar im neuen Ordner.
+      if (wechsleOrdner(ordnerAusEingabe((await leseJson(req)).ordner))) return sendeJson(res, 200, await speichere());
       return sendeJson(res, 200, speicherort());
     }
     if (pfad === '/api/speicherort/pruefen' && methode === 'POST') {
@@ -516,6 +529,21 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
       const ergebnis = await importiere(req);
       aenderungVermerken();
       return sendeJson(res, 200, ergebnis);
+    }
+
+    // Mehrere Aufträge auf einmal löschen (Auswahl in der Tabelle). Das zuletzt
+    // Gelöschte bleibt bis zum nächsten Löschen hier, damit es sich zurücknehmen lässt.
+    if (pfad === '/api/auftraege/loeschen' && methode === 'POST') {
+      zuletztGeloescht = loescheAuftraege(db, (await leseJson(req)).ids);
+      aenderungVermerken();
+      return sendeJson(res, 200, { anzahl: zuletztGeloescht.length });
+    }
+    if (pfad === '/api/auftraege/wiederherstellen' && methode === 'POST') {
+      if (!zuletztGeloescht) throw new EingabeFehler('Es gibt nichts zum Wiederherstellen.', 409);
+      const auftraege = stelleAuftraegeWiederHer(db, zuletztGeloescht);
+      zuletztGeloescht = null;
+      aenderungVermerken();
+      return sendeJson(res, 200, { auftraege });
     }
 
     const [, , bereich, idText] = pfad.split('/'); // "", "api", bereich, id
@@ -548,6 +576,7 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
       if (methode === 'DELETE' && id !== undefined) {
         // Hängen Aufträge am Kunden, gehen sie mit; vorher den ganzen Stand sichern.
         if (zaehleAuftraegeVonKunde(db, id) > 0) sichereDb(db, ordner, 'vor-kunde-loeschen');
+        zuletztGeloescht = null;
         return antworte(200, loescheKunde(db, id));
       }
     }
