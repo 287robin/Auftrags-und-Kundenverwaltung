@@ -5,7 +5,8 @@ gewachsene Excel-Tabelle mit Makros ablöst. Die Beispieldaten zeigen einen
 Reifenhandel. Aufträge und Kunden werden in einem eigenen Programmfenster
 (Windows, mit Installer und Updates) oder im Browser gepflegt, die Daten
 bleiben in einer SQLite-Datei in einem frei wählbaren Ordner auf dem eigenen
-Rechner.
+Rechner. Wer an mehreren Geräten arbeitet, kann sie zusätzlich über eine
+eigene Supabase-Datenbank abgleichen lassen.
 
 ![Auftragsansicht im hellen Farbschema mit eingeklappter Seitenleiste, Kennzahlen, Filtern samt Knöpfen je Bezahlstufe und Tabelle; drei Zeilen sind über die Haken links ausgewählt, darunter ihre Summen](docs/auftraege.png)
 
@@ -124,6 +125,33 @@ Dateneingabe zu ergänzen.
   werden den Bezahlstufen zugeordnet; vorhandene Daten werden erst nach
   Rückfrage und einer Sicherung ersetzt
 
+**Online-Abgleich (optional)**
+
+- Die Daten bleiben auf dem Rechner und liegen zusätzlich in einer eigenen
+  Supabase-Datenbank. Jedes Gerät holt beim Start und danach alle 30 Sekunden
+  den neuesten Stand und lädt eigene Änderungen wenige Sekunden später hoch.
+  Ohne Internet läuft alles wie vorher; abgeglichen wird, sobald die
+  Verbindung wieder da ist
+- Anmeldung einmal je Gerät mit E-Mail-Adresse und Passwort. Gespeichert wird
+  nur die Anmeldung, mit Windows verschlüsselt, nie das Passwort
+- Drei Stufen in den Einstellungen: **Aus**, **Probelauf** (lädt nur hoch und
+  vergleicht, ändert hier nie etwas) und **Voll** (beide Richtungen)
+- Nichts wird still überschrieben. Ändern zwei Geräte verschiedene Felder
+  desselben Auftrags, gelten beide Änderungen. Ändern sie dasselbe Feld
+  verschieden, oder löscht eines, was das andere geändert hat, fragt das
+  Programm: Ein Dialog zeigt je Feld beide Stände zur Wahl. Bis dahin bleibt
+  der Stand auf diesem Gerät
+- Auch ein offenes Fenster ist geschützt: Speichert man einen Auftrag, den
+  ein anderes Gerät inzwischen geändert hat, übernimmt das Programm nur die
+  eigenen Änderungen. Hat das andere Gerät dasselbe Feld geändert, wird
+  nichts gespeichert, und die Anzeige lädt neu
+- Nach jedem Abgleich vergleicht das Programm Anzahl und Summen (Stück, EK,
+  VK netto und brutto) auf den Cent genau mit der Datenbank. „Alles einzeln
+  prüfen“ vergleicht zusätzlich jeden Datensatz Feld für Feld. Die Kopfleiste
+  zeigt den Stand („Abgeglichen“, „offline“, „1 Konflikt“ …)
+- Bevor Daten aus der Cloud übernommen werden, legt das Programm eine
+  Sicherung an (höchstens eine je Stunde, 48 aufbewahrt)
+
 **Darstellung**
 
 - Oberfläche in Glasoptik mit orangem Akzent und nur leicht gerundeten Ecken
@@ -149,6 +177,7 @@ Dateneingabe zu ergänzen.
 | Excel      | `exceljs` für Import und Export                                         |
 | Programm   | Electron mit Installer (electron-builder, NSIS), gebündelt mit Rolldown |
 | Updates    | electron-updater über GitHub Releases, auch aus einem privaten Repo     |
+| Abgleich   | Supabase (Postgres) über Auth und RPC per `fetch`, ohne Client-Paket    |
 
 ```
 shared/   Rechenregeln und Datentypen – von Server, Import und Oberfläche genutzt
@@ -156,10 +185,12 @@ server/   HTTP-Server, Datenbankschema, Datenzugriff mit Eingabeprüfung,
           Excel lesen und schreiben, Datenordner und Einstellungen
 programm/ Programmfenster (Electron): Fenster, Dialoge von Windows, Updates
 src/      Oberfläche; filter.ts und format.ts sind reine Logik ohne React
+supabase/ Schema und Funktionen der Abgleich-Datenbank (einmal ausführen)
 tools/    Excel-Import für die Kommandozeile, Demo-Daten, Bau des Installers
 tests/    Tests für Rechenregeln, Bezahlstufen, Filter, Sortierung, Excel,
           Server-Zugang, Ordnerwechsel, Löschen mit Rückgängig, eigene
-          Spalten, Spaltenansicht, gemerkte Filter und Tabellenzoom
+          Spalten, Spaltenansicht, gemerkte Filter, Tabellenzoom und den
+          Online-Abgleich (gegen echtes Postgres in WASM über PGlite)
 ```
 
 Einige bewusste Entscheidungen:
@@ -170,8 +201,8 @@ Einige bewusste Entscheidungen:
 - **Eine Stelle für die Rechenregeln.** Was Excel in Formeln und Makros
   verteilt hatte, steht getestet in `shared/calc.ts`.
 - **Datenzugriff gekapselt.** Die Oberfläche spricht nur mit der REST-API,
-  SQL steht ausschließlich in `server/repo.ts`. Ein späterer Wechsel auf
-  eine zentrale Datenbank betrifft damit nur diese Datei.
+  SQL steht in `server/repo.ts` und, für den Abgleich, in
+  `server/abgleich*.ts`.
 - **Ein Server, zwei Wege.** `server/server.ts` startet den Server; aus der
   Kommandozeile läuft er auf Port 5180 für den Browser, im Programmfenster
   im selben Prozess auf einem freien Port. Das Fenster lädt die Oberfläche
@@ -189,6 +220,22 @@ Einige bewusste Entscheidungen:
   Löschen eines Kunden eine, die bleibt. Geschrieben wird mit `VACUUM INTO`
   bzw. erst in eine Zwischendatei – ein Absturz hinterlässt keine halbe
   Datei.
+- **Lokal zuerst, Cloud nebenbei.** Das Programm arbeitet immer mit der
+  SQLite-Datei; die Online-Datenbank ist eine zweite Ablage. Trigger merken
+  sich jede Änderung, auch die aus dem Excel-Import. Jeder Datensatz
+  hat in der Cloud eine Versionsnummer: Gespeichert wird dort nur, wenn das
+  Gerät die aktuelle Version kannte, sonst führt das Gerät die Felder
+  zusammen oder fragt nach. Jede Änderung trägt eine eigene Kennung; geht
+  eine Antwort unterwegs verloren, wird sie beim zweiten Senden erkannt und
+  nicht doppelt gebucht.
+- **Zahlen exakt.** In der Cloud liegen die Datensätze als `jsonb`, dessen
+  Zahlen exakte Dezimalzahlen sind (95.106 bleibt 95.106). Die Kontrollsummen
+  rechnet das Programm mit ganzen Zahlen nach und vergleicht sie mit den
+  `numeric`-Summen von Postgres als Text – ohne Rundung auf dem Weg.
+- **Kein direkter Tabellenzugriff.** In Supabase ist Row Level Security ohne
+  Freigaben aktiv; das Programm ruft nur vier Funktionen auf, die prüfen, ob
+  der angemeldete Benutzer zum Betrieb gehört. Der öffentliche Schlüssel
+  allein öffnet damit nichts.
 
 ## Ausprobieren
 
@@ -278,6 +325,40 @@ ungespeicherte Änderungen werden vorher gespeichert. Unter Einstellungen →
 „Programm & Updates“ stehen die Version und die Suche von Hand. Ohne
 `update.json` bietet das Programm keine Updates an.
 
+## Online-Abgleich einrichten
+
+Einmal je Betrieb, im kostenlosen Tarif von [Supabase](https://supabase.com)
+(500 MB Datenbank; mehrere tausend Aufträge belegen wenige MB):
+
+1. Neues Projekt anlegen. Im **SQL Editor** den Inhalt von
+   [`supabase/abgleich.sql`](supabase/abgleich.sql) ausführen. Erneutes
+   Ausführen schadet nicht.
+2. Unter **Authentication → Users → Add user** einen Benutzer mit
+   E-Mail-Adresse und Passwort anlegen („Auto Confirm User“ an).
+3. Unter **Authentication → Sign In / Providers** „Allow new users to sign
+   up“ ausschalten, damit sich niemand sonst ein Konto anlegt.
+4. Im Programm unter Einstellungen → „Online-Abgleich“ die Projekt-Adresse
+   und den öffentlichen Schlüssel (`sb_publishable_…`, unter **Project
+   Settings → API Keys**) eintragen und anmelden. Der geheime Schlüssel
+   gehört nie ins Programm; das Programm lehnt ihn ab.
+5. Zuerst **Probelauf** wählen: Das Programm lädt alles hoch und meldet, ob
+   Anzahl und Summen übereinstimmen. Passt alles, auf **Voll** stellen.
+6. Weitere Geräte: anmelden und **Voll** wählen. Ein Gerät ohne Daten holt
+   alles aus der Cloud. Hat es schon eigene Daten, fragt es, bevor es sie
+   durch den Stand der Cloud ersetzt (nach einer Sicherung).
+
+Adresse und Schlüssel lassen sich auch in `marke/cloud.json` hinterlegen,
+dann bringt das gebaute Programm sie schon mit:
+
+```json
+{ "url": "https://….supabase.co", "schluessel": "sb_publishable_…" }
+```
+
+Kostenlose Projekte pausiert Supabase nach einer Woche ohne Zugriff. Das
+Programm arbeitet dann lokal weiter und meldet „offline“; nach dem
+Fortsetzen im Supabase-Dashboard gleicht es nach. Im Demo-Modus gibt es
+keinen Abgleich.
+
 ## Eigener Name und eigenes Logo
 
 Das Repository enthält einen neutralen Namen, ein Demo-Logo und ein neutrales
@@ -289,6 +370,7 @@ marke/marke.json   {"name": "Name des Betriebs"}
 marke/logo.svg     oder logo.png / logo.webp, etwa 640 × 187 Pixel
 marke/symbol.png   Programmsymbol, quadratisch, mindestens 256 × 256 Pixel
 marke/update.json  Zugang für Updates (siehe oben)
+marke/cloud.json   Projekt-Adresse und öffentlicher Schlüssel für den Abgleich
 ```
 
 Der Name erscheint im Fenstertitel, im Startmenü, im Namen des Installers
@@ -314,4 +396,5 @@ npm run typecheck  # Typprüfung
 - Kunden zusammenführen, die in der alten Tabelle unterschiedlich
   geschrieben wurden
 - Installer signieren, damit der SmartScreen-Hinweis entfällt
-- Optional zentrale Datenbank für mehrere Arbeitsplätze
+- Weitere Benutzer für denselben Betrieb in der Oberfläche einladen
+  (bisher melden sich alle Geräte mit demselben Konto an)

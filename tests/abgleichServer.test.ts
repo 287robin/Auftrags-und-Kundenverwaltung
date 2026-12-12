@@ -47,7 +47,8 @@ async function zweitesGeraet() {
 before(async () => {
   cloud = await starteCloudAttrappe();
   await cloud.konto('chef@beispiel.test', 'sicheres-passwort');
-  server = await starteServer({ port: 0, zugang: ZUGANG });
+  // Ohne Vorgabe aus marke/cloud.json, damit der Test auf jedem Rechner gleich läuft.
+  server = await starteServer({ port: 0, zugang: ZUGANG, cloudVorgabe: null });
 });
 
 after(async () => {

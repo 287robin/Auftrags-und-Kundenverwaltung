@@ -216,3 +216,9 @@ export const IconHerunterladen = () => (
     <path d="M5 21h14" />
   </Icon>
 );
+
+export const IconWolke = () => (
+  <Icon>
+    <path d="M17.5 19a4.5 4.5 0 1 0-1.1-8.9A6 6 0 0 0 5 12a4 4 0 0 0 1 7.9z" />
+  </Icon>
+);

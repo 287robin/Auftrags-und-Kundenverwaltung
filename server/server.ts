@@ -120,6 +120,8 @@ export interface ServerOptionen {
   onBeenden?: () => void;
   /** Ablage für die Anmeldung beim Online-Abgleich; ohne: Datei neben den Einstellungen */
   tresor?: Tresor;
+  /** Vorgegebene Projekt-Adresse und Schlüssel; ohne: aus marke/cloud.json */
+  cloudVorgabe?: CloudZugang | null;
 }
 
 export interface LaufenderServer {
@@ -309,7 +311,7 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
 
   /** Projekt für den Abgleich: aus den Einstellungen, sonst die Vorgabe aus marke/cloud.json */
   function cloudZugang(): CloudZugang | null {
-    for (const kandidat of [konfig.cloud, MARKE.cloud]) {
+    for (const kandidat of [konfig.cloud, o.cloudVorgabe === undefined ? MARKE.cloud : o.cloudVorgabe]) {
       if (!kandidat) continue;
       try {
         return pruefeZugang(kandidat.url, kandidat.schluessel);

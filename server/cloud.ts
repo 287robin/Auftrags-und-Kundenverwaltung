@@ -148,7 +148,8 @@ export class CloudVerbindung implements Cloud {
     this.tresor.schreibe(null);
     if (s) {
       // Sitzung auch in der Cloud beenden; klappt das nicht (offline), läuft sie dort von selbst ab.
-      await this.anfrage('/auth/v1/logout', {}, s.access).catch(() => null);
+      // Nur diese: Ohne scope=local beendet Supabase die Sitzungen aller Geräte des Kontos.
+      await this.anfrage('/auth/v1/logout?scope=local', {}, s.access).catch(() => null);
     }
   }
 

@@ -1,6 +1,7 @@
 // Einstellungen, erreichbar über das Zahnrad unten in der Seitenleiste.
 // Weitere Abschnitte kommen hier als eigene <section> dazu.
 
+import type { AbgleichStatus } from '../../shared/abgleich.ts';
 import type { Speicherort } from '../../shared/types.ts';
 import { BEREICHE, KENNZAHLEN } from '../kennzahlen.ts';
 import type { Ausgeblendet, Bereich } from '../kennzahlen.ts';
@@ -8,7 +9,8 @@ import type { Theme } from '../theme.ts';
 import { THEMES } from '../theme.ts';
 import { DatenEinstellungen } from './DatenEinstellungen.tsx';
 import { Dialog } from './Dialog.tsx';
-import { IconAktualisieren, IconDatenbank, IconKontrast, IconTrend } from './Icons.tsx';
+import { IconAktualisieren, IconDatenbank, IconKontrast, IconTrend, IconWolke } from './Icons.tsx';
+import { OnlineAbgleich } from './OnlineAbgleich.tsx';
 import { ProgrammEinstellungen } from './Updates.tsx';
 import type { ProgrammZustand } from './Updates.tsx';
 
@@ -22,6 +24,9 @@ interface Props {
   auftraege: number;
   onDatenNeu: () => void;
   programm: ProgrammZustand;
+  abgleich: AbgleichStatus | null;
+  onAbgleich: (s: AbgleichStatus) => void;
+  onKonflikte: () => void;
   onSchliessen: () => void;
 }
 
@@ -58,6 +63,9 @@ export function EinstellungenDialog({
   auftraege,
   onDatenNeu,
   programm,
+  abgleich,
+  onAbgleich,
+  onKonflikte,
   onSchliessen,
 }: Props) {
   return (
@@ -121,6 +129,13 @@ export function EinstellungenDialog({
             auftraege={auftraege}
             onDatenNeu={onDatenNeu}
           />
+        </section>
+
+        <section className="formgruppe" aria-labelledby="titel-abgleich">
+          <h3 className="gruppentitel" id="titel-abgleich">
+            <IconWolke /> Online-Abgleich <small>mehrere Geräte, gleiche Daten</small>
+          </h3>
+          <OnlineAbgleich status={abgleich} onStatus={onAbgleich} onDatenNeu={onDatenNeu} onKonflikte={onKonflikte} />
         </section>
 
         {programm.info?.fenster && (

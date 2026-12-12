@@ -1,5 +1,6 @@
 // Zugriff auf den lokalen Server.
 
+import type { AbgleichModus, AbgleichStatus, KonfliktAnzeige, KonfliktWahl, Pruefergebnis } from '../shared/abgleich.ts';
 import { STANDARD_BEZAHLSTUFEN } from '../shared/bezahlung.ts';
 import type { Bezahlstufe, StufeMitVorher } from '../shared/bezahlung.ts';
 import type { EigeneSpalte, EigeneSpaltenArt } from '../shared/eigeneSpalten.ts';
@@ -18,6 +19,15 @@ import type {
 
 /** Ereignis am window, sobald eine Änderung an den Daten gespeichert wurde */
 export const GEAENDERT = 'auftragsverwaltung:geaendert';
+
+/** Fehler des Servers samt HTTP-Status (409: inzwischen anderswo geändert) */
+export class ApiFehler extends Error {
+  status: number;
+  constructor(meldung: string, status: number) {
+    super(meldung);
+    this.status = status;
+  }
+}
 
 /** Laufende Änderungen; Speichern wartet, bis sie durch sind. */
 const offen = new Set<Promise<unknown>>();
@@ -48,7 +58,7 @@ async function anfrage<T>(pfad: string, methode = 'GET', inhalt?: unknown, optio
     const daten: unknown = await antwort.json().catch(() => null);
     if (!antwort.ok) {
       const meldung = (daten as { fehler?: string } | null)?.fehler;
-      throw new Error(meldung ?? `Fehler ${antwort.status}`);
+      throw new ApiFehler(meldung ?? `Fehler ${antwort.status}`, antwort.status);
     }
     if (optionen.aendert) window.dispatchEvent(new Event(GEAENDERT));
     return daten as T;
@@ -77,11 +87,15 @@ export const api = {
     };
   },
   kundeAnlegen: (k: KundeEingabe) => anfrage<Kunde>('kunden', 'POST', k, aendernd),
-  kundeAendern: (id: number, k: KundeEingabe) => anfrage<Kunde>(`kunden/${id}`, 'PUT', k, aendernd),
+  /** vorher: der Stand, den das Eingabefenster zeigte – gespeichert wird nur, was sich daran geändert hat */
+  kundeAendern: (id: number, k: KundeEingabe, vorher?: KundeEingabe) =>
+    anfrage<Kunde>(`kunden/${id}`, 'PUT', { ...k, vorher }, aendernd),
   /** auftraege: Zahl der mitgelöschten Aufträge */
   kundeLoeschen: (id: number) => anfrage<{ auftraege: number }>(`kunden/${id}`, 'DELETE', undefined, aendernd),
   auftragAnlegen: (a: AuftragEingabe) => anfrage<Auftrag>('auftraege', 'POST', a, aendernd),
-  auftragAendern: (id: number, a: AuftragEingabe) => anfrage<Auftrag>(`auftraege/${id}`, 'PUT', a, aendernd),
+  /** vorher: der Stand, den das Eingabefenster zeigte – gespeichert wird nur, was sich daran geändert hat */
+  auftragAendern: (id: number, a: AuftragEingabe, vorher?: AuftragEingabe) =>
+    anfrage<Auftrag>(`auftraege/${id}`, 'PUT', { ...a, vorher }, aendernd),
   auftragLoeschen: (id: number) => anfrage<{ ok: true }>(`auftraege/${id}`, 'DELETE', undefined, aendernd),
   /** Löscht mehrere Aufträge auf einmal; das lässt sich mit auftraegeWiederherstellen zurücknehmen. */
   auftraegeLoeschen: (ids: number[]) => anfrage<{ anzahl: number }>('auftraege/loeschen', 'POST', { ids }, aendernd),
@@ -120,6 +134,23 @@ export const api = {
   ordnerWechseln: (ordner: string) => anfrage<Speicherort>('speicherort', 'PUT', { ordner }),
   ordnerAnzeigen: () => anfrage<{ ok: true }>('speicherort/explorer', 'POST', undefined, { kopf: vomProgramm }),
   autosave: (minuten: number) => anfrage<Speicherort>('autosave', 'PUT', { minuten }),
+
+  // Online-Abgleich
+  abgleich: () => anfrage<AbgleichStatus>('abgleich'),
+  abgleichZugang: (url: string, schluessel: string) => anfrage<AbgleichStatus>('abgleich/zugang', 'PUT', { url, schluessel }),
+  abgleichAnmelden: (email: string, passwort: string) =>
+    anfrage<AbgleichStatus>('abgleich/anmelden', 'POST', { email, passwort }),
+  abgleichAbmelden: () => anfrage<AbgleichStatus>('abgleich/abmelden', 'POST'),
+  abgleichModus: (modus: AbgleichModus) => anfrage<AbgleichStatus>('abgleich/modus', 'PUT', { modus }),
+  abgleichJetzt: () => anfrage<AbgleichStatus>('abgleich/jetzt', 'POST'),
+  abgleichPruefen: () => anfrage<Pruefergebnis>('abgleich/pruefen', 'POST'),
+  /** Ersetzt die Daten hier durch die aus der Cloud (vorher wird gesichert). */
+  abgleichUebernehmen: () =>
+    anfrage<AbgleichStatus>('abgleich/uebernehmen', 'POST', undefined, { aendert: true, kopf: vomProgramm }),
+  konflikte: () => anfrage<KonfliktAnzeige[]>('abgleich/konflikte'),
+  konfliktLoesen: (uid: string, wahl: KonfliktWahl) =>
+    anfrage<{ status: AbgleichStatus; konflikte: KonfliktAnzeige[] }>('abgleich/konflikte', 'POST', { uid, wahl }, aendernd),
+
   /** Ersetzt alle Kunden und Aufträge durch den Inhalt der Excel-Datei. */
   importieren: (datei: File, ersetzen: boolean) =>
     anfrage<Importergebnis>('import', 'POST', undefined, {

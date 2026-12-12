@@ -421,6 +421,24 @@ test('Anmeldung: abgelaufener Zugang wird erneuert, beendete Sitzung meldet sich
   await assert.rejects(falsch.anmelden(konto.email, 'falsch'), /Passwort/);
 });
 
+test('Abmelden an einem Gerät lässt die anderen Geräte angemeldet', async () => {
+  const konto = await neuesKonto();
+  const a = await geraet('A', konto, 'voll');
+  const b = await geraet('B', konto, 'voll');
+  grunddaten(a.db);
+  await a.lauf();
+  await b.lauf();
+
+  await a.verbindung.abmelden();
+  assert.equal(a.verbindung.angemeldet(), null);
+
+  // Auch nach Ablauf des Zugangs erneuert B seine Sitzung und gleicht weiter ab.
+  cloud.laufeAb();
+  aendere(b.db, 'Montage', { notiz: 'nach Abmelden von A' });
+  assert.ok((await b.lauf())?.pruefung?.sauber);
+  assert.equal(b.verbindung.angemeldet(), konto.email);
+});
+
 test('Zugriff: fremde Konten und Unangemeldete kommen nicht an die Daten', async () => {
   const konto = await neuesKonto();
   const a = await geraet('A', konto, 'voll');

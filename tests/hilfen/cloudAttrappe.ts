@@ -57,8 +57,9 @@ export async function starteCloudAttrappe(): Promise<CloudAttrappe> {
   await pg.exec(readFileSync(join(import.meta.dirname, '..', '..', 'supabase', 'abgleich.sql'), 'utf8'));
 
   const konten = new Map<string, { id: string; passwort: string }>();
-  const zugaenge = new Map<string, Token>();
-  const erneuerungen = new Map<string, { benutzer: string; email: string }>();
+  // Jede Anmeldung ist eine Sitzung; Zugang und Erneuerung gehören zu ihr.
+  const zugaenge = new Map<string, Token & { sitzung: string }>();
+  const erneuerungen = new Map<string, { benutzer: string; email: string; sitzung: string }>();
 
   async function rpc(benutzer: string | null, name: string, argumente: Record<string, unknown>): Promise<unknown> {
     if (!/^[a-z_]+$/.test(name)) throw Object.assign(new Error('Funktion unbekannt'), { code: '42883' });
@@ -75,11 +76,11 @@ export async function starteCloudAttrappe(): Promise<CloudAttrappe> {
     });
   }
 
-  function neueSitzung(benutzer: string, email: string) {
+  function neueSitzung(benutzer: string, email: string, sitzung: string = randomUUID()) {
     const access = randomBytes(16).toString('hex');
     const refresh = randomBytes(16).toString('hex');
-    zugaenge.set(access, { benutzer, email, gueltigBis: Date.now() + 3600_000 });
-    erneuerungen.set(refresh, { benutzer, email });
+    zugaenge.set(access, { benutzer, email, sitzung, gueltigBis: Date.now() + 3600_000 });
+    erneuerungen.set(refresh, { benutzer, email, sitzung });
     return {
       access_token: access,
       refresh_token: refresh,
@@ -147,14 +148,22 @@ export async function starteCloudAttrappe(): Promise<CloudAttrappe> {
             const r = erneuerungen.get(koerper.refresh_token);
             if (!r) return antworte(400, { error: 'invalid_grant', error_description: 'Invalid Refresh Token' });
             erneuerungen.delete(koerper.refresh_token); // nur einmal verwendbar, wie bei Supabase
-            return antworte(200, neueSitzung(r.benutzer, r.email));
+            return antworte(200, neueSitzung(r.benutzer, r.email, r.sitzung));
           }
           return antworte(400, { error: 'unsupported_grant_type' });
         }
 
         const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
         if (url.pathname === '/auth/v1/logout') {
-          if (bearer) zugaenge.delete(bearer);
+          // Wie Supabase: ohne scope ("global") endet jede Sitzung des Kontos,
+          // mit scope=local nur die eigene.
+          const t = bearer ? zugaenge.get(bearer) : undefined;
+          if (t) {
+            const betroffen = (x: { benutzer: string; sitzung: string }) =>
+              url.searchParams.get('scope') === 'local' ? x.sitzung === t.sitzung : x.benutzer === t.benutzer;
+            for (const [k, x] of zugaenge) if (betroffen(x)) zugaenge.delete(k);
+            for (const [k, x] of erneuerungen) if (betroffen(x)) erneuerungen.delete(k);
+          }
           res.writeHead(204).end();
           return;
         }

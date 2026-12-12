@@ -2624,3 +2624,185 @@ select option {
 .updatenotiz {
   white-space: pre-line;
 }
+
+/* ---------- Online-Abgleich ---------- */
+
+.abgleich-anzeige {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--linie-stark);
+  border-radius: 999px;
+  background: var(--karte);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.abgleich-anzeige.gut svg {
+  color: var(--gut);
+}
+
+.abgleich-anzeige.laeuft svg {
+  color: var(--akzent);
+}
+
+.abgleich-anzeige.fehler {
+  color: var(--text-3);
+}
+
+.abgleich-anzeige.achtung {
+  border-color: var(--akzent);
+  background: var(--akzent-weich);
+  color: var(--akzent-text);
+  font-weight: 600;
+}
+
+.abgleich-zugang {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.abgleich-zugang input {
+  min-width: 0;
+}
+
+.abgleich-zeile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.abgleich-modi {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.abgleich-modus {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--linie-stark);
+  border-radius: 8px;
+  background: var(--karte);
+  cursor: pointer;
+}
+
+.abgleich-modus:has(input:checked) {
+  border-color: var(--akzent);
+  box-shadow: 0 0 0 3px var(--akzent-weich);
+}
+
+.abgleich-modus input {
+  margin-top: 3px;
+}
+
+.abgleich-modus span {
+  display: grid;
+  gap: 2px;
+}
+
+.abgleich-modus small {
+  color: var(--text-3);
+}
+
+.abgleich-stand,
+.abgleich-hinweise {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  color: var(--text-2);
+}
+
+.abgleich-stand .gut {
+  color: var(--gut);
+}
+
+.abgleich-stand .schlecht {
+  color: var(--rot);
+}
+
+.abgleich-hinweise {
+  font-size: 12.5px;
+}
+
+.konfliktliste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 14px;
+}
+
+.konflikt {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--linie-stark);
+  border-radius: 8px;
+  background: var(--karte);
+}
+
+.konflikt h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.konflikt p {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.konflikt .knopfgruppe {
+  justify-content: flex-end;
+}
+
+.konflikt-felder {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.konflikt-felder th,
+.konflikt-felder td {
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--linie);
+  text-align: left;
+  vertical-align: top;
+}
+
+.konflikt-felder thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.konflikt-wert {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  word-break: break-word;
+}
+
+.konflikt-wert.gewaehlt {
+  border-color: var(--akzent);
+  background: var(--akzent-hauch);
+}
+
+.konflikt-wert input {
+  margin-top: 3px;
+}

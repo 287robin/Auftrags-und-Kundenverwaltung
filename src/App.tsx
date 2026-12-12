@@ -3,11 +3,12 @@
 // nachgezogen, damit Tabelle und Summen sofort stimmen.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { AbgleichStatus } from '../shared/abgleich.ts';
 import { findeStufe, kuerzelSchluessel } from '../shared/bezahlung.ts';
 import type { StufeMitVorher } from '../shared/bezahlung.ts';
 import { berechne, heute, namensSchluessel } from '../shared/calc.ts';
 import type { Auftrag, AuftragEingabe, Daten, Kunde, KundeEingabe, Speicherort } from '../shared/types.ts';
-import { GEAENDERT, api } from './api.ts';
+import { ApiFehler, GEAENDERT, api } from './api.ts';
 import demoLogo from './assets/logo-demo.svg';
 import { artikelWerte, bestellWerte, tabellenVorschlaege } from './filter.ts';
 import { begruessung, datumLang, ganzzahl } from './format.ts';
@@ -23,7 +24,8 @@ import { AuftraegeAnsicht } from './components/AuftraegeAnsicht.tsx';
 import { AuftragDialog } from './components/AuftragDialog.tsx';
 import { EinstellungenDialog } from './components/EinstellungenDialog.tsx';
 import { UpdateHinweis, useProgramm } from './components/Updates.tsx';
-import { IconKunden, IconListe, IconPlus, IconSpeichern, IconZahnrad } from './components/Icons.tsx';
+import { IconKunden, IconListe, IconPlus, IconSpeichern, IconWolke, IconZahnrad } from './components/Icons.tsx';
+import { KonflikteDialog } from './components/KonflikteDialog.tsx';
 import { KundeDialog } from './components/KundeDialog.tsx';
 import { KundenAnsicht } from './components/KundenAnsicht.tsx';
 import type { EigeneSpaltenVerwaltung } from './components/SpaltenMenue.tsx';
@@ -34,6 +36,7 @@ type OffenerDialog =
   | { art: 'auftrag'; auftrag?: Auftrag; kundeId?: number }
   | { art: 'kunde'; kunde: Kunde }
   | { art: 'einstellungen' }
+  | { art: 'konflikte' }
   | null;
 
 /** Kurze Meldung unten in der Mitte, auf Wunsch mit einem Knopf (Rückgängig) */
@@ -48,6 +51,52 @@ function leseAnsicht(): Ansicht {
   const [name, id] = window.location.hash.replace(/^#\/?/, '').split('/');
   if (name === 'kunden') return { name: 'kunden', kundeId: id && Number.isInteger(Number(id)) ? Number(id) : null };
   return { name: 'auftraege' };
+}
+
+/** Auftrag ohne id und Reihenfolge: so, wie ein Eingabefenster ihn bearbeitet */
+function ohneNummern(a: Auftrag): AuftragEingabe {
+  const { id: _id, position: _position, ...eingabe } = a;
+  return eingabe;
+}
+
+/** Kleine Anzeige oben: Stand des Online-Abgleichs, bei Konflikten auffällig */
+function AbgleichAnzeige({ s, onClick }: { s: AbgleichStatus; onClick: () => void }) {
+  const zustand =
+    s.konflikte > 0 || s.fremdeDaten || (s.pruefung && !s.pruefung.sauber)
+      ? 'achtung'
+      : s.fehler || !s.angemeldet
+        ? 'fehler'
+        : s.laeuft || s.offen > 0
+          ? 'laeuft'
+          : 'gut';
+  const text =
+    s.konflikte > 0
+      ? `${ganzzahl(s.konflikte)} ${s.konflikte === 1 ? 'Konflikt' : 'Konflikte'}`
+      : s.fremdeDaten
+        ? 'Abgleich: Entscheidung nötig'
+        : s.pruefung && !s.pruefung.sauber
+          ? 'Abgleich: Abweichung'
+          : !s.angemeldet
+            ? 'Abgleich: nicht angemeldet'
+            : s.fehler
+              ? 'Abgleich: offline'
+              : s.laeuft
+                ? 'Gleicht ab …'
+                : s.offen > 0
+                  ? 'Abgleich wartet'
+                  : s.modus === 'probelauf'
+                    ? 'Probelauf: gleich'
+                    : 'Abgeglichen';
+  return (
+    <button
+      type="button"
+      className={`abgleich-anzeige ${zustand}`}
+      onClick={onClick}
+      title={s.fehler ?? s.pruefung?.text ?? 'Online-Abgleich'}
+    >
+      <IconWolke /> {text}
+    </button>
+  );
 }
 
 function alsAdresse(a: Ansicht): string {
@@ -71,6 +120,9 @@ export function App() {
   const [marke, setMarke] = useState<{ name: string; logo: boolean } | null>(null);
   const [speichert, setSpeichert] = useState(false);
   const programm = useProgramm();
+  const [abgleich, setAbgleich] = useState<AbgleichStatus | null>(null);
+  /** Stand der Daten, die gerade angezeigt werden (zählt hoch, wenn der Abgleich etwas übernimmt) */
+  const datenStand = useRef<number | null>(null);
 
   function waehleTheme(neu: Theme) {
     setzeTheme(neu);
@@ -155,6 +207,32 @@ export function App() {
       window.removeEventListener(GEAENDERT, geaendert);
     };
   }, [ladeSpeicher]);
+
+  // Online-Abgleich: Stand regelmäßig abfragen. Hat er Änderungen anderer Geräte
+  // übernommen, die Daten neu laden. Offene Eingabefenster behalten ihren Stand;
+  // beim Speichern zählt nur, was dort geändert wurde (siehe api.auftragAendern).
+  const zeigeAbgleich = useCallback(
+    (s: AbgleichStatus) => {
+      setAbgleich(s);
+      if (datenStand.current != null && s.datenStand !== datenStand.current) laden();
+      datenStand.current = s.datenStand;
+    },
+    [laden],
+  );
+  useEffect(() => {
+    const frage = () => api.abgleich().then(zeigeAbgleich, () => null);
+    frage();
+    const uhr = window.setInterval(frage, 5_000);
+    return () => window.clearInterval(uhr);
+  }, [zeigeAbgleich]);
+
+  /** Inzwischen anderswo geändert (409): neu laden statt etwas zu überschreiben */
+  function istVeraltet(grund: unknown): boolean {
+    if (!(grund instanceof ApiFehler) || grund.status !== 409) return false;
+    laden();
+    setMeldung({ text: grund.message, fehler: true });
+    return true;
+  }
 
   const speichern = useCallback(async () => {
     // Eine Zelle, die gerade bearbeitet wird, erst übernehmen – wie Excel beim Speichern.
@@ -255,8 +333,21 @@ export function App() {
       uebernimmKunde(kunde, true);
       kundeId = kunde.id;
     }
-    const auftrag =
-      id == null ? await api.auftragAnlegen({ ...eingabe, kundeId }) : await api.auftragAendern(id, { ...eingabe, kundeId });
+    let auftrag: Auftrag;
+    if (id == null) {
+      auftrag = await api.auftragAnlegen({ ...eingabe, kundeId });
+    } else {
+      // Der Stand, mit dem das Fenster geöffnet wurde
+      const offen = dialog?.art === 'auftrag' ? dialog.auftrag : undefined;
+      const vorher = offen?.id === id ? ohneNummern(offen) : undefined;
+      try {
+        auftrag = await api.auftragAendern(id, { ...eingabe, kundeId }, vorher);
+      } catch (grund) {
+        // Das Fenster zeigt einen veralteten Stand: schließen, damit nichts davon gespeichert wird.
+        if (istVeraltet(grund)) return setDialog(null);
+        throw grund;
+      }
+    }
     uebernimmAuftrag(auftrag, id == null);
     setMeldung({ text: id == null ? 'Auftrag angelegt.' : 'Auftrag gespeichert.', fehler: false });
   }
@@ -309,8 +400,9 @@ export function App() {
   async function aendereZelle(a: Auftrag, aenderung: Partial<AuftragEingabe>) {
     const { id, position: _position, ...bisher } = a;
     try {
-      uebernimmAuftrag(await api.auftragAendern(id, vereine(bisher, aenderung)), false);
+      uebernimmAuftrag(await api.auftragAendern(id, vereine(bisher, aenderung), bisher), false);
     } catch (grund) {
+      if (istVeraltet(grund)) return;
       setMeldung({ text: grund instanceof Error ? grund.message : 'Speichern fehlgeschlagen.', fehler: true });
     }
   }
@@ -377,7 +469,13 @@ export function App() {
 
   // Neue Kunden entstehen beim Anlegen eines Auftrags; hier wird nur geändert.
   async function speichereKunde(eingabe: KundeEingabe, vorhandener: Kunde) {
-    uebernimmKunde(await api.kundeAendern(vorhandener.id, eingabe), false);
+    const { name, telefon, notiz } = vorhandener;
+    try {
+      uebernimmKunde(await api.kundeAendern(vorhandener.id, eingabe, { name, telefon, notiz }), false);
+    } catch (grund) {
+      if (istVeraltet(grund)) return setDialog(null);
+      throw grund;
+    }
     setMeldung({ text: 'Kunde gespeichert.', fehler: false });
   }
 
@@ -465,6 +563,12 @@ export function App() {
           </div>
           <div className="knopfgruppe">
             <UpdateHinweis programm={programm} />
+            {abgleich && !abgleich.gesperrt && abgleich.modus !== 'aus' && (
+              <AbgleichAnzeige
+                s={abgleich}
+                onClick={() => setDialog(abgleich.konflikte > 0 ? { art: 'konflikte' } : { art: 'einstellungen' })}
+              />
+            )}
             {speicher && (
               <span className={`speicherstand${speicher.ungespeichert ? ' offen' : ''}`} role="status">
                 {speichert
@@ -583,8 +687,14 @@ export function App() {
             ladeSpeicher();
           }}
           programm={programm}
+          abgleich={abgleich}
+          onAbgleich={zeigeAbgleich}
+          onKonflikte={() => setDialog({ art: 'konflikte' })}
           onSchliessen={() => setDialog(null)}
         />
+      )}
+      {dialog?.art === 'konflikte' && (
+        <KonflikteDialog onStatus={zeigeAbgleich} onDatenNeu={laden} onSchliessen={() => setDialog(null)} />
       )}
       {dialog?.art === 'kunde' && (
         <KundeDialog
