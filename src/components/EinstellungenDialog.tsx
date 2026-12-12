@@ -1,10 +1,12 @@
 // Einstellungen, erreichbar über das Zahnrad unten in der Seitenleiste.
 // Weitere Abschnitte kommen hier als eigene <section> dazu.
 
+import type { Speicherort } from '../../shared/types.ts';
 import { BEREICHE, KENNZAHLEN } from '../kennzahlen.ts';
 import type { Ausgeblendet, Bereich } from '../kennzahlen.ts';
 import type { Theme } from '../theme.ts';
 import { THEMES } from '../theme.ts';
+import { DatenEinstellungen } from './DatenEinstellungen.tsx';
 import { Dialog } from './Dialog.tsx';
 import { IconDatenbank, IconKontrast, IconTrend } from './Icons.tsx';
 
@@ -13,6 +15,10 @@ interface Props {
   onTheme: (theme: Theme) => void;
   ausgeblendet: Ausgeblendet;
   onKennzahl: (bereich: Bereich, id: string, sichtbar: boolean) => void;
+  speicher: Speicherort | null;
+  onSpeicher: (s: Speicherort) => void;
+  auftraege: number;
+  onDatenNeu: () => void;
   onSchliessen: () => void;
 }
 
@@ -39,7 +45,17 @@ function Vorschau({ theme }: { theme: Theme }) {
   );
 }
 
-export function EinstellungenDialog({ theme, onTheme, ausgeblendet, onKennzahl, onSchliessen }: Props) {
+export function EinstellungenDialog({
+  theme,
+  onTheme,
+  ausgeblendet,
+  onKennzahl,
+  speicher,
+  onSpeicher,
+  auftraege,
+  onDatenNeu,
+  onSchliessen,
+}: Props) {
   return (
     <Dialog titel="Einstellungen" klasse="einstellungsdialog" onSchliessen={onSchliessen}>
       <div className="formular">
@@ -93,12 +109,14 @@ export function EinstellungenDialog({ theme, onTheme, ausgeblendet, onKennzahl, 
 
         <section className="formgruppe" aria-labelledby="titel-daten">
           <h3 className="gruppentitel" id="titel-daten">
-            <IconDatenbank /> Daten
+            <IconDatenbank /> Daten &amp; Speichern
           </h3>
-          <p className="gruppentext">
-            Alle Kunden und Aufträge liegen in einer Datenbank auf diesem Rechner. Beim Start legt das Programm einmal
-            täglich eine Sicherung an.
-          </p>
+          <DatenEinstellungen
+            speicher={speicher}
+            onSpeicher={onSpeicher}
+            auftraege={auftraege}
+            onDatenNeu={onDatenNeu}
+          />
         </section>
 
         <footer className="dialogfuss">

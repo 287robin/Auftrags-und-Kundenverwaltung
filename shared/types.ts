@@ -45,6 +45,56 @@ export interface KundeEingabe {
   notiz: string;
 }
 
+/** Wo die Daten liegen und wie gespeichert wird */
+export interface Speicherort {
+  ordner: string;
+  /** Vollständiger Pfad der Datenbank im Ordner */
+  datenbank: string;
+  /** Name der Excel-Kopie, die beim Speichern im Ordner entsteht */
+  excelDatei: string;
+  /** Ordner beim Start fest vorgegeben (Demo), im Programm nicht änderbar */
+  fest: boolean;
+  /** 0 = aus */
+  autosaveMinuten: number;
+  autosaveStufen: number[];
+  /** ISO-Zeitpunkt des letzten Speicherns in diesem Programmlauf */
+  zuletztGespeichert: string | null;
+  /** Änderungen seit dem letzten Speichern (sie stehen trotzdem schon in der Datenbank) */
+  ungespeichert: boolean;
+  /** Ordnerauswahl über das Fenster von Windows möglich */
+  kannOrdnerWaehlen: boolean;
+  /** Hinweis, z. B. wenn der gewählte Ordner beim Start fehlte */
+  warnung: string | null;
+}
+
+export interface Speicherergebnis extends Speicherort {
+  /** Pfad der geschriebenen Excel-Datei; null, wenn sie nicht geschrieben werden konnte */
+  excel: string | null;
+  /** Pfad der Sicherungskopie; null bei leerer Datenbank */
+  sicherung: string | null;
+  hinweis: string | null;
+}
+
+export interface Ordnerpruefung {
+  ordner: string;
+  /** Im Ordner liegt schon eine Datenbank */
+  vorhanden: boolean;
+  auftraege: number | null;
+  /** Das ist der Ordner, mit dem gerade gearbeitet wird */
+  aktuell: boolean;
+}
+
+export interface Importergebnis {
+  auftraege: number;
+  kunden: number;
+  sicherung: string | null;
+  /** Die Datei brachte eigene Bezahlstufen mit (vom Programm gespeichert) */
+  bezahlstufen: boolean;
+  hinweise: string[];
+  hinweiseAnzahl: number;
+  abweichungen: number;
+}
+
 export interface Daten {
   kunden: Kunde[];
   auftraege: Auftrag[];

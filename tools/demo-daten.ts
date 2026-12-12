@@ -4,7 +4,12 @@
 //   npm run demo   (legt die Daten im Ordner demo-daten/ an und startet das Programm)
 
 import { bruttoAusNetto, namensSchluessel, runde2 } from '../shared/calc.ts';
-import { DB_PFAD, oeffneDb } from '../server/db.ts';
+import { join } from 'node:path';
+import { DB_DATEI, oeffneDb } from '../server/db.ts';
+import { ladeKonfig, startOrdner } from '../server/ordner.ts';
+
+// Mit --demo ist das der Ordner demo-daten/.
+const DB_PFAD = join(startOrdner(ladeKonfig()), DB_DATEI);
 
 const KUNDEN_ANZAHL = 90;
 const AUFTRAEGE_ANZAHL = 480;
@@ -79,7 +84,7 @@ function kundenNamen(): string[] {
 }
 
 function main(): void {
-  const db = oeffneDb();
+  const db = oeffneDb(DB_PFAD);
   const vorhanden = (db.prepare('SELECT count(*) AS n FROM auftraege').get() as { n: number }).n;
   if (vorhanden > 0) {
     console.log(`Demo-Daten sind bereits vorhanden (${vorhanden} Aufträge in ${DB_PFAD}).`);

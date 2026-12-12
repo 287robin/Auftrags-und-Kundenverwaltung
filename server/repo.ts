@@ -198,15 +198,20 @@ export function speichereBezahlstufen(
         umbenannt += 1;
       }
     }
-    db.prepare(
-      'INSERT INTO einstellungen (schluessel, wert) VALUES (?, ?) ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert',
-    ).run(SCHLUESSEL_BEZAHLSTUFEN, JSON.stringify(stufen));
+    speichereBezahlstufenDirekt(db, stufen);
     db.exec('COMMIT');
   } catch (fehler) {
     db.exec('ROLLBACK');
     throw fehler;
   }
   return { stufen, umbenannt };
+}
+
+/** Schreibt schon geprüfte Stufen ohne Abgleich mit den Aufträgen (z. B. beim Import). */
+export function speichereBezahlstufenDirekt(db: DatabaseSync, stufen: Bezahlstufe[]): void {
+  db.prepare(
+    'INSERT INTO einstellungen (schluessel, wert) VALUES (?, ?) ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert',
+  ).run(SCHLUESSEL_BEZAHLSTUFEN, JSON.stringify(stufen));
 }
 
 function ladeKunde(db: DatabaseSync, id: number): Kunde {

@@ -1,25 +1,17 @@
-// SQLite-Datenbank im lokalen Datenordner. Nutzt das in Node eingebaute
-// node:sqlite, damit keine nativen Zusatzpakete installiert werden müssen.
+// SQLite-Datenbank im Datenordner. Nutzt das in Node eingebaute node:sqlite,
+// damit keine nativen Zusatzpakete installiert werden müssen.
 
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 
-export const PROJEKT_ORDNER = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+/** Name der Datenbank im Datenordner */
+export const DB_DATEI = 'auftragsverwaltung.db';
+/** Unterordner des Datenordners für Sicherungskopien */
+export const SICHERUNGS_ORDNER = 'Sicherungen';
 
-/**
- * Ordner für Datenbank und Sicherungen; liegt außerhalb der Versionsverwaltung.
- * Mit --demo arbeitet das Programm auf erfundenen Beispieldaten in demo-daten/,
- * die echten Daten in data/ bleiben unberührt.
- */
-export const DATEN_ORDNER = process.env.AUFTRAGSVERWALTUNG_DATEN
-  ? resolve(process.env.AUFTRAGSVERWALTUNG_DATEN)
-  : join(PROJEKT_ORDNER, process.argv.includes('--demo') ? 'demo-daten' : 'data');
-
-export const DB_PFAD = join(DATEN_ORDNER, 'auftragsverwaltung.db');
-
-const SICHERUNGEN_BEHALTEN = 30;
+/** Wie viele Kopien je Art aufgehoben werden */
+const BEHALTEN = { tag: 30, gespeichert: 20 } as const;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS kunden (
@@ -64,7 +56,8 @@ CREATE INDEX IF NOT EXISTS auftraege_kunde ON auftraege (kunde_id);
 CREATE INDEX IF NOT EXISTS auftraege_position ON auftraege (position);
 `;
 
-export function oeffneDb(pfad: string = DB_PFAD): DatabaseSync {
+/** Öffnet die Datenbank (legt sie samt Ordner an, wenn es sie noch nicht gibt). */
+export function oeffneDb(pfad: string): DatabaseSync {
   if (pfad !== ':memory:') mkdirSync(dirname(pfad), { recursive: true });
   const db = new DatabaseSync(pfad);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
@@ -72,28 +65,51 @@ export function oeffneDb(pfad: string = DB_PFAD): DatabaseSync {
   return db;
 }
 
+export function zaehleAuftraege(db: DatabaseSync): number {
+  return (db.prepare('SELECT count(*) AS n FROM auftraege').get() as { n: number }).n;
+}
+
 /**
- * Legt höchstens einmal pro Tag eine vollständige Kopie der Datenbank an und
- * räumt alte Kopien weg. VACUUM INTO schreibt einen konsistenten Stand, auch
- * wenn noch Änderungen im WAL-Journal liegen.
+ * Schreibt einen vollständigen, in sich stimmigen Stand der Datenbank in eine
+ * neue Datei. VACUUM INTO erfasst auch Änderungen, die noch im WAL-Journal liegen.
  */
-export function sichereDb(db: DatabaseSync, kennung?: string): string | null {
-  const anzahl = db.prepare('SELECT count(*) AS n FROM auftraege').get() as { n: number };
-  if (anzahl.n === 0) return null;
-
-  const ordner = join(DATEN_ORDNER, 'backups');
-  mkdirSync(ordner, { recursive: true });
-  const tag = new Date().toISOString().slice(0, 10);
-  const ziel = join(ordner, `auftragsverwaltung-${kennung ?? tag}.db`);
-  if (existsSync(ziel)) return null;
-
+export function kopiereDb(db: DatabaseSync, ziel: string): void {
+  mkdirSync(dirname(ziel), { recursive: true });
   db.exec(`VACUUM INTO '${ziel.replaceAll("'", "''")}'`);
+}
 
-  const alle = readdirSync(ordner)
-    .filter((f) => /^auftragsverwaltung-\d{4}-\d{2}-\d{2}\.db$/.test(f))
-    .sort();
-  for (const alt of alle.slice(0, Math.max(0, alle.length - SICHERUNGEN_BEHALTEN))) {
-    unlinkSync(join(ordner, alt));
+/** Datum und Uhrzeit für Dateinamen, in Ortszeit: 2026-12-12_14-30-05 */
+export function zeitstempel(zeit = new Date()): string {
+  const z = (n: number) => String(n).padStart(2, '0');
+  return (
+    `${zeit.getFullYear()}-${z(zeit.getMonth() + 1)}-${z(zeit.getDate())}_` +
+    `${z(zeit.getHours())}-${z(zeit.getMinutes())}-${z(zeit.getSeconds())}`
+  );
+}
+
+/**
+ * Legt eine Sicherungskopie im Unterordner "Sicherungen" an.
+ * - "tag": höchstens eine je Tag (beim Start), die letzten 30 bleiben
+ * - "gespeichert": bei jedem Speichern, die letzten 20 bleiben
+ * - sonst ein Anlass wie "vor-import": wird nie automatisch gelöscht
+ * Eine leere Datenbank wird nicht gesichert.
+ */
+export function sichereDb(db: DatabaseSync, datenordner: string, art: 'tag' | 'gespeichert' | string): string | null {
+  if (zaehleAuftraege(db) === 0) return null;
+  const ordner = join(datenordner, SICHERUNGS_ORDNER);
+  const stempel = art === 'tag' ? zeitstempel().slice(0, 10) : `${art}-${zeitstempel()}`;
+  const ziel = join(ordner, `auftragsverwaltung-${stempel}.db`);
+  if (existsSync(ziel)) return null;
+  kopiereDb(db, ziel);
+
+  const muster =
+    art === 'tag' ? /^auftragsverwaltung-\d{4}-\d{2}-\d{2}\.db$/ : art === 'gespeichert' ? /^auftragsverwaltung-gespeichert-.+\.db$/ : null;
+  if (muster) {
+    const alle = readdirSync(ordner)
+      .filter((f) => muster.test(f))
+      .sort();
+    const behalten = BEHALTEN[art as keyof typeof BEHALTEN];
+    for (const alt of alle.slice(0, Math.max(0, alle.length - behalten))) unlinkSync(join(ordner, alt));
   }
   return ziel;
 }

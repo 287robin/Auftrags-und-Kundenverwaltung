@@ -2,8 +2,8 @@
 
 Lokales Programm für einen Reifenhandel, das eine über Jahre gewachsene
 Excel-Tabelle mit Makros ablöst. Aufträge und Kunden werden in einer
-Weboberfläche gepflegt, die Daten bleiben in einer SQLite-Datei auf dem
-eigenen Rechner.
+Weboberfläche gepflegt, die Daten bleiben in einer SQLite-Datei in einem
+frei wählbaren Ordner auf dem eigenen Rechner.
 
 ![Auftragsansicht im hellen Farbschema mit Kennzahlen, Filtern und Tabelle](docs/auftraege.png)
 
@@ -79,6 +79,26 @@ Dateneingabe zu ergänzen.
 - Neue Bestellung direkt beim Kunden anlegen; im Auftragsdialog werden
   bestehende Kunden beim Tippen vorgeschlagen
 
+**Speichern und Daten**
+
+- Jede Änderung steht sofort in der Datenbank – auch ohne Speichern geht
+  nichts verloren. Der Knopf „Speichern“ oben (oder Strg+S) legt wie in Excel
+  zusätzlich einen Stand ab: eine Sicherung der Datenbank und `Aufträge.xlsx`
+  im Aufbau der alten Tabelle, mit Formeln, Farben der Bezahlstufen und Links.
+  Neben dem Knopf steht, wann zuletzt gespeichert wurde oder ob seitdem
+  etwas geändert ist
+- Auto-Save in den Einstellungen: aus oder alle 5, 10, 15, 30 oder 60
+  Minuten, nur wenn sich etwas geändert hat
+- Datenordner in den Einstellungen wählbar, über das Auswahlfenster von
+  Windows oder als Pfad – auch in OneDrive oder auf einem USB-Stick. In
+  einen leeren Ordner werden die aktuellen Daten kopiert; liegen dort schon
+  Daten, arbeitet das Programm mit diesen weiter. Der alte Ordner bleibt
+  unverändert
+- Excel-Tabelle importieren in den Einstellungen: die alte `.xlsm` oder eine
+  vom Programm gespeicherte `Aufträge.xlsx`. Die Kürzel der Spalte `bez.`
+  werden den Bezahlstufen zugeordnet; vorhandene Daten werden erst nach
+  Rückfrage und einer Sicherung ersetzt
+
 **Darstellung**
 
 - Oberfläche in Glasoptik mit orangem Akzent
@@ -118,28 +138,37 @@ alles übereinstimmt, gilt die Übernahme als geprüft.
 | Server     | Node.js (`node:http`), TypeScript wird von Node direkt ausgeführt       |
 | Datenbank  | SQLite über das eingebaute `node:sqlite`                                |
 | Tests      | `node:test`                                                             |
-| Import     | `exceljs`                                                               |
+| Excel      | `exceljs` für Import und Export                                         |
 
 ```
 shared/   Rechenregeln und Datentypen – von Server, Import und Oberfläche genutzt
-server/   HTTP-Server, Datenbankschema, Datenzugriff mit Eingabeprüfung
+server/   HTTP-Server, Datenbankschema, Datenzugriff mit Eingabeprüfung,
+          Excel lesen und schreiben, Datenordner und Einstellungen
 src/      Oberfläche; filter.ts und format.ts sind reine Logik ohne React
-tools/    Excel-Import und Demo-Daten
-tests/    Tests für Rechenregeln, Bezahlstufen, Filter und Sortierung
+tools/    Excel-Import für die Kommandozeile und Demo-Daten
+tests/    Tests für Rechenregeln, Bezahlstufen, Filter, Sortierung und Excel
 ```
 
 Einige bewusste Entscheidungen:
 
 - **Wenige Abhängigkeiten.** Server und Datenbank kommen ohne Zusatzpakete
-  aus; zur Laufzeit werden nur React und – für den Import – exceljs geladen.
+  aus; zur Laufzeit werden nur React und – für Import und Export – exceljs
+  geladen.
 - **Eine Stelle für die Rechenregeln.** Was Excel in Formeln und Makros
   verteilt hatte, steht getestet in `shared/calc.ts`.
 - **Datenzugriff gekapselt.** Die Oberfläche spricht nur mit der REST-API,
   SQL steht ausschließlich in `server/repo.ts`. Ein späterer Wechsel auf
   eine zentrale Datenbank betrifft damit nur diese Datei.
-- **Daten bleiben lokal.** Der Server lauscht nur auf `127.0.0.1`. Der
-  Datenordner ist von Git ausgeschlossen, und beim Start entsteht einmal
-  täglich eine Sicherung der Datenbank.
+- **Daten bleiben lokal.** Der Server lauscht nur auf `127.0.0.1`, und
+  Anfragen, die am Rechner etwas auslösen (Auswahlfenster, Import), brauchen
+  einen eigenen Header, den fremde Webseiten nicht senden dürfen. Der
+  Datenordner ist von Git ausgeschlossen.
+- **Sicherungen ohne Zutun.** Im Unterordner `Sicherungen` entsteht beim
+  Start einmal täglich eine Kopie der Datenbank (30 Tage aufbewahrt), bei
+  jedem Speichern eine weitere (die letzten 20) und vor jedem Import oder
+  Löschen eines Kunden eine, die bleibt. Geschrieben wird mit `VACUUM INTO`
+  bzw. erst in eine Zwischendatei – ein Absturz hinterlässt keine halbe
+  Datei.
 
 ## Ausprobieren
 
@@ -155,13 +184,16 @@ npm run demo
 
 ## Mit eigenen Daten arbeiten
 
+Die bisherige Excel-Tabelle lässt sich in den Einstellungen unter „Daten &
+Speichern“ importieren. Dasselbe geht auf der Kommandozeile:
+
 ```bash
 npm run import -- "C:\Pfad\zur\Tabelle.xlsm"
 ```
 
 Der Import erwartet den Aufbau der ursprünglichen Tabelle (siehe Kopf von
-[`tools/import-excel.ts`](tools/import-excel.ts)), meldet bereinigte Werte
-und überschreibt vorhandene Daten nur mit `--ersetzen` – nach einer
+[`server/excel.ts`](server/excel.ts)), meldet bereinigte Werte und
+überschreibt vorhandene Daten nur mit `--ersetzen` – nach einer
 automatischen Sicherung.
 
 Danach genügt unter Windows ein Doppelklick auf `start.bat`. Läuft das

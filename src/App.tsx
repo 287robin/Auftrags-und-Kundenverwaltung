@@ -6,8 +6,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { findeStufe, kuerzelSchluessel } from '../shared/bezahlung.ts';
 import type { StufeMitVorher } from '../shared/bezahlung.ts';
 import { berechne, heute, namensSchluessel } from '../shared/calc.ts';
-import type { Auftrag, AuftragEingabe, Daten, Kunde, KundeEingabe } from '../shared/types.ts';
-import { api } from './api.ts';
+import type { Auftrag, AuftragEingabe, Daten, Kunde, KundeEingabe, Speicherort } from '../shared/types.ts';
+import { GEAENDERT, api } from './api.ts';
 import logoBild from './assets/logo-demo.svg';
 import { artikelWerte, bestellWerte, tabellenVorschlaege } from './filter.ts';
 import { begruessung, datumLang, ganzzahl } from './format.ts';
@@ -22,7 +22,7 @@ import type { Theme } from './theme.ts';
 import { AuftraegeAnsicht } from './components/AuftraegeAnsicht.tsx';
 import { AuftragDialog } from './components/AuftragDialog.tsx';
 import { EinstellungenDialog } from './components/EinstellungenDialog.tsx';
-import { IconKunden, IconListe, IconPlus, IconZahnrad, Logo } from './components/Icons.tsx';
+import { IconKunden, IconListe, IconPlus, IconSpeichern, IconZahnrad, Logo } from './components/Icons.tsx';
 import { KundeDialog } from './components/KundeDialog.tsx';
 import { KundenAnsicht } from './components/KundenAnsicht.tsx';
 
@@ -55,6 +55,8 @@ export function App() {
 
   const [ausgeblendet, setAusgeblendet] = useState<Ausgeblendet>(ladeAusgeblendet);
   const [spaltenAnsicht, setSpaltenAnsicht] = useState<SpaltenAnsicht>(ladeSpaltenAnsicht);
+  const [speicher, setSpeicher] = useState<Speicherort | null>(null);
+  const [speichert, setSpeichert] = useState(false);
 
   function waehleTheme(neu: Theme) {
     setzeTheme(neu);
@@ -77,6 +79,53 @@ export function App() {
     api.daten().then(setDaten, (grund: unknown) => setLadefehler(grund instanceof Error ? grund.message : 'Laden fehlgeschlagen.'));
   }, []);
   useEffect(laden, [laden]);
+
+  // Speicherstand: beim Start, regelmäßig (Auto-Save läuft im Programmfenster) und nach jeder Änderung.
+  const ladeSpeicher = useCallback(() => {
+    api.speicherort().then(setSpeicher, () => null);
+  }, []);
+  useEffect(() => {
+    ladeSpeicher();
+    const uhr = window.setInterval(ladeSpeicher, 20_000);
+    const geaendert = () => setSpeicher((s) => s && { ...s, ungespeichert: true });
+    window.addEventListener(GEAENDERT, geaendert);
+    return () => {
+      window.clearInterval(uhr);
+      window.removeEventListener(GEAENDERT, geaendert);
+    };
+  }, [ladeSpeicher]);
+
+  const speichern = useCallback(async () => {
+    // Eine Zelle, die gerade bearbeitet wird, erst übernehmen – wie Excel beim Speichern.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    await new Promise((weiter) => window.setTimeout(weiter, 0));
+    setSpeichert(true);
+    try {
+      const ergebnis = await api.speichern();
+      setSpeicher(ergebnis);
+      setMeldung(
+        ergebnis.hinweis
+          ? { text: ergebnis.hinweis, fehler: true }
+          : { text: `Gespeichert: Sicherung und ${ergebnis.excelDatei} im Datenordner.`, fehler: false },
+      );
+    } catch (grund) {
+      setMeldung({ text: grund instanceof Error ? grund.message : 'Speichern fehlgeschlagen.', fehler: true });
+    } finally {
+      setSpeichert(false);
+    }
+  }, []);
+
+  // Strg+S speichert wie in Excel, statt die Seite herunterzuladen.
+  useEffect(() => {
+    const taste = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void speichern();
+      }
+    };
+    window.addEventListener('keydown', taste);
+    return () => window.removeEventListener('keydown', taste);
+  }, [speichern]);
 
   useEffect(() => {
     const beiWechsel = () => setAnsicht(leseAnsicht());
@@ -303,6 +352,33 @@ export function App() {
             </h1>
           </div>
           <div className="knopfgruppe">
+            {speicher && (
+              <span className={`speicherstand${speicher.ungespeichert ? ' offen' : ''}`} role="status">
+                {speichert
+                  ? 'Speichert …'
+                  : speicher.ungespeichert
+                    ? 'Ungespeicherte Änderungen'
+                    : speicher.zuletztGespeichert
+                      ? `Gespeichert ${new Date(speicher.zuletztGespeichert).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })}`
+                      : ''}
+              </span>
+            )}
+            <button
+              type="button"
+              className="knopf"
+              onClick={() => void speichern()}
+              disabled={!speicher || speichert}
+              title={
+                speicher
+                  ? `Sicherung und ${speicher.excelDatei} in ${speicher.ordner} ablegen (Strg+S).\n` +
+                    `Jede Änderung steht schon vorher in der Datenbank. Auto-Save: ${
+                      speicher.autosaveMinuten ? `alle ${speicher.autosaveMinuten} Minuten` : 'aus'
+                    }.`
+                  : undefined
+              }
+            >
+              <IconSpeichern /> Speichern
+            </button>
             <button type="button" className="knopf primaer" onClick={() => setDialog({ art: 'auftrag' })} disabled={!daten}>
               <IconPlus /> Neuer Auftrag
             </button>
@@ -378,6 +454,13 @@ export function App() {
           onTheme={waehleTheme}
           ausgeblendet={ausgeblendet}
           onKennzahl={schalteKennzahl}
+          speicher={speicher}
+          onSpeicher={setSpeicher}
+          auftraege={daten?.auftraege.length ?? 0}
+          onDatenNeu={() => {
+            laden();
+            ladeSpeicher();
+          }}
           onSchliessen={() => setDialog(null)}
         />
       )}

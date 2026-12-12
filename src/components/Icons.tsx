@@ -158,6 +158,33 @@ export const IconMuell = () => (
   </Icon>
 );
 
+export const IconSpeichern = () => (
+  <Icon>
+    <path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+    <path d="M7 3v5h8V3M7 21v-7h10v7" />
+  </Icon>
+);
+
+export const IconOrdner = () => (
+  <Icon>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  </Icon>
+);
+
+export const IconImport = () => (
+  <Icon>
+    <path d="M12 3v12M7 10l5 5 5-5" />
+    <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+  </Icon>
+);
+
+export const IconUhrPfeil = () => (
+  <Icon>
+    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+    <path d="M3 3v5h5M12 7v5l3 2" />
+  </Icon>
+);
+
 export const Logo = ({ groesse = 30 }: { groesse?: number }) => (
   <svg width={groesse} height={groesse} viewBox="0 0 32 32" aria-hidden="true">
     <circle cx="16" cy="16" r="12.5" fill="none" stroke="currentColor" strokeWidth="5" />

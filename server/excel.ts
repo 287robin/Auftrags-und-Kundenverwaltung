@@ -1,0 +1,465 @@
+// Excel-Dateien lesen und schreiben.
+//
+// Import: Übernimmt die Auftragstabelle aus der bisherigen Excel-Datei (oder
+// einer vom Programm gespeicherten Kopie). Erwarteter Aufbau des ersten Blatts
+// (Zeile 1 = Überschriften):
+//   A Kunde · B Datum · C Stk. · D Artikel · E Netto EK · H VK netto · J VK inkl.
+//   K VK gesamt inkl. · L bez. · P Tel. · Q Bestellung · R Tel: · S Lager · T Notiz
+// Die Spalten G, M, N, O sind Formeln und werden im Programm neu berechnet.
+//
+// Export: Schreibt alle Aufträge im selben Aufbau samt Formeln, dazu Blätter
+// mit den Kunden und den Bezahlstufen. So lässt sich die Datei ohne das Programm
+// in Excel öffnen und wieder vollständig importieren.
+
+import ExcelJS from 'exceljs';
+import type { DatabaseSync } from 'node:sqlite';
+import { renameSync, rmSync, writeFileSync } from 'node:fs';
+import { findeStufe, kuerzelAusExcel, pruefeBezahlstufen, WEISS } from '../shared/bezahlung.ts';
+import type { Bezahlstufe } from '../shared/bezahlung.ts';
+import { berechne, bruttoAusNetto, namensSchluessel, UST_FAKTOR } from '../shared/calc.ts';
+import type { Daten } from '../shared/types.ts';
+import { speichereBezahlstufenDirekt } from './repo.ts';
+
+/** Name des ausgeblendeten Blatts, an dem eine vom Programm geschriebene Datei zu erkennen ist */
+const KENNBLATT = 'Auftragsverwaltung';
+const KUNDENBLATT = 'Kunden';
+const STUFENBLATT = 'Bezahlstufen';
+
+export interface ImportZeile {
+  excelZeile: number;
+  kunde: string;
+  datum: string | null;
+  stk: number | null;
+  artikel: string;
+  artikelLink: string | null;
+  ekNetto: number | null;
+  vkNetto: number | null;
+  vkBrutto: number | null;
+  vkGesamtManuell: number | null;
+  bez: string;
+  tel: string;
+  bestellung: string;
+  tel2: string;
+  lager: string;
+  notiz: string;
+}
+
+interface ImportKunde {
+  name: string;
+  telefon: string;
+  notiz: string;
+  erstelltAm: string | null;
+}
+
+export interface ExcelInhalt {
+  zeilen: ImportZeile[];
+  /** Kunden je Namensschlüssel */
+  kunden: Map<string, ImportKunde>;
+  /** Nur in einer vom Programm geschriebenen Datei */
+  bezahlstufen: Bezahlstufe[] | null;
+  /** Vom Programm geschrieben: Kürzel in "bez." sind schon die des Programms. */
+  ausProgramm: boolean;
+  hinweise: string[];
+  /** Zellen, in denen Excel und Programm unterschiedliche Zahlen liefern */
+  abweichungen: string[];
+  /** Zellen, die in Excel leer oder #WERT! waren und jetzt berechnet werden */
+  nurImProgramm: string[];
+}
+
+// ---------- Lesen ----------
+
+/** Reiner Zellwert: Formeln liefern ihr gespeichertes Ergebnis, Rich-Text den Text. */
+function wert(zelle: ExcelJS.Cell): unknown {
+  const v = zelle.value as unknown;
+  if (v == null || typeof v !== 'object' || v instanceof Date) return v;
+  const o = v as Record<string, unknown>;
+  if ('formula' in o || 'sharedFormula' in o) {
+    const ergebnis = o.result;
+    return ergebnis != null && typeof ergebnis === 'object' && !(ergebnis instanceof Date) ? null : (ergebnis ?? null);
+  }
+  if (Array.isArray(o.richText)) return (o.richText as { text: string }[]).map((t) => t.text).join('');
+  if ('hyperlink' in o) {
+    const t = o.text as unknown;
+    if (t && typeof t === 'object' && Array.isArray((t as { richText?: unknown }).richText)) {
+      return (t as { richText: { text: string }[] }).richText.map((r) => r.text).join('');
+    }
+    return t ?? null;
+  }
+  return null; // Fehlerwerte wie #WERT!
+}
+
+function istFormel(zelle: ExcelJS.Cell): boolean {
+  const v = zelle.value as unknown;
+  return v != null && typeof v === 'object' && ('formula' in v || 'sharedFormula' in v);
+}
+
+function istTelefonnummer(s: string): boolean {
+  return /^[\d\s/+()-]{7,}$/.test(s) && s.replace(/\D/g, '').length >= 7;
+}
+
+function sichererLink(zelle: ExcelJS.Cell): string | null {
+  const ziel = zelle.hyperlink;
+  return typeof ziel === 'string' && /^https?:\/\//i.test(ziel) ? ziel : null;
+}
+
+/** Liest die Excel-Datei (xlsx oder xlsm) aus dem Speicher. */
+export async function leseExcel(daten: Buffer | ArrayBuffer): Promise<ExcelInhalt> {
+  const mappe = new ExcelJS.Workbook();
+  try {
+    await mappe.xlsx.load(daten as ArrayBuffer);
+  } catch {
+    throw new Error('Die Datei ist keine lesbare Excel-Datei (.xlsx oder .xlsm).');
+  }
+  const blatt = mappe.worksheets[0];
+  if (!blatt) throw new Error('Die Datei enthält kein Tabellenblatt.');
+  const ausProgramm = mappe.getWorksheet(KENNBLATT) != null;
+  const hinweise: string[] = [];
+
+  function alsZahl(zelle: ExcelJS.Cell): number | null {
+    const v = wert(zelle);
+    if (v == null || v === '') return null;
+    if (typeof v === 'number') return v;
+    // Als Text eingetragene Zahlen ("30.36" oder "30,36") trotzdem übernehmen.
+    const n = Number(String(v).trim().replace(',', '.'));
+    if (Number.isFinite(n)) return n;
+    hinweise.push(`${zelle.address}: „${String(v)}“ ist keine Zahl und wurde leer übernommen.`);
+    return null;
+  }
+
+  /**
+   * Text einer Zelle. Telefonnummern wurden in Excel oft als Zahl gespeichert und
+   * haben dadurch die führende 0 verloren – sie wird hier wieder ergänzt.
+   */
+  function alsText(zelle: ExcelJS.Cell): string {
+    const v = wert(zelle);
+    if (v == null) return '';
+    if (typeof v === 'number') {
+      const s = String(v);
+      return Number.isInteger(v) && s.length >= 7 ? `0${s}` : s;
+    }
+    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    return String(v).replace(/ /g, ' ').trim();
+  }
+
+  function alsDatum(zelle: ExcelJS.Cell): string | null {
+    const v = wert(zelle);
+    if (v == null || v === '') return null;
+    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    // Vertippte Texteingaben wie "18.06.20202" retten.
+    const m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(String(v).trim());
+    if (m) {
+      const iso = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+      hinweise.push(`${zelle.address}: Datum „${String(v)}“ als ${iso} übernommen.`);
+      return iso;
+    }
+    hinweise.push(`${zelle.address}: Datum „${String(v)}“ nicht lesbar, leer übernommen.`);
+    return null;
+  }
+
+  const zeilen: ImportZeile[] = [];
+  const abweichungen: string[] = [];
+  const nurImProgramm: string[] = [];
+
+  for (let nr = 2; nr <= blatt.rowCount; nr++) {
+    const z = blatt.getRow(nr);
+    const c = (spalte: string) => z.getCell(spalte);
+
+    const kunde = alsText(c('A')).replace(/\s+/g, ' ');
+    const artikel = alsText(c('D'));
+    // Vorbereitete Leerzeilen enthalten nur Formeln und den Faktor 1,2.
+    if (!kunde && !artikel && wert(c('B')) == null && wert(c('C')) == null && wert(c('E')) == null) continue;
+
+    const vkNetto = alsZahl(c('H'));
+    const bez = alsText(c('L'));
+    const zeile: ImportZeile = {
+      excelZeile: nr,
+      kunde: kunde || '(ohne Namen)',
+      datum: alsDatum(c('B')),
+      stk: alsZahl(c('C')),
+      artikel,
+      artikelLink: sichererLink(c('D')),
+      ekNetto: alsZahl(c('E')),
+      vkNetto,
+      // Steht in J noch die Formel, wird der Wert aus H berechnet; sonst gilt der eingetragene Wert.
+      vkBrutto: istFormel(c('J')) ? bruttoAusNetto(vkNetto) : alsZahl(c('J')),
+      vkGesamtManuell: istFormel(c('K')) ? null : alsZahl(c('K')),
+      // Kürzel der Excel-Tabelle in die Bezahlstufen des Programms übersetzen.
+      bez: ausProgramm ? bez : kuerzelAusExcel(bez),
+      tel: alsText(c('P')),
+      bestellung: alsText(c('Q')),
+      tel2: alsText(c('R')),
+      lager: alsText(c('S')),
+      notiz: alsText(c('T')),
+    };
+    zeilen.push(zeile);
+
+    // Kontrolle: Unsere Rechnung muss dieselben Ergebnisse liefern wie die Excel-Formeln.
+    const b = berechne(zeile);
+    const vergleiche: [string, number | null][] = [
+      ['G', b.inklEk],
+      ['J', zeile.vkBrutto],
+      ['K', b.vkGesamt],
+      ['M', b.ekGesamt],
+      ['N', b.vkGesamtNetto],
+      ['O', b.db],
+    ];
+    for (const [spalte, unser] of vergleiche) {
+      const excel = wert(c(spalte));
+      const excelZahl = typeof excel === 'number' ? excel : null;
+      if (excelZahl == null) {
+        // exceljs liefert für das Formelergebnis 0 keinen Wert, daher zählt 0 hier als gleich.
+        if (unser != null && unser !== 0) nurImProgramm.push(`${spalte}${nr}`);
+      } else if (unser == null || Math.abs(unser - excelZahl) >= 0.005) {
+        abweichungen.push(`${spalte}${nr}: Excel ${excelZahl} · Programm ${unser ?? 'leer'}`);
+      }
+    }
+  }
+
+  // Kunden aus der Auftragstabelle: häufigste Schreibweise, zuletzt eingetragene Telefonnummer.
+  const schreibweisen = new Map<string, Map<string, number>>();
+  const kunden = new Map<string, ImportKunde>();
+  for (const z of zeilen) {
+    const schluessel = namensSchluessel(z.kunde);
+    const namen = schreibweisen.get(schluessel) ?? new Map<string, number>();
+    schreibweisen.set(schluessel, namen.set(z.kunde, (namen.get(z.kunde) ?? 0) + 1));
+    const k = kunden.get(schluessel) ?? { name: z.kunde, telefon: '', notiz: '', erstelltAm: null };
+    for (const kandidat of [z.tel, z.tel2]) if (istTelefonnummer(kandidat)) k.telefon = kandidat;
+    kunden.set(schluessel, k);
+  }
+  for (const [schluessel, namen] of schreibweisen) {
+    kunden.get(schluessel)!.name = [...namen].sort((a, b) => b[1] - a[1])[0][0];
+  }
+
+  // Vom Programm geschrieben: Kundenblatt mit Telefon, Notiz und Kunden ohne Aufträge.
+  const kundenblatt = ausProgramm ? mappe.getWorksheet(KUNDENBLATT) : undefined;
+  if (kundenblatt) {
+    for (let nr = 2; nr <= kundenblatt.rowCount; nr++) {
+      const z = kundenblatt.getRow(nr);
+      const name = alsText(z.getCell(1)).replace(/\s+/g, ' ');
+      if (!name) continue;
+      const angelegt = alsText(z.getCell(4));
+      kunden.set(namensSchluessel(name), {
+        name,
+        telefon: alsText(z.getCell(2)),
+        notiz: alsText(z.getCell(3)),
+        erstelltAm: /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$/.test(angelegt) ? angelegt : null,
+      });
+    }
+  }
+
+  let bezahlstufen: Bezahlstufe[] | null = null;
+  const stufenblatt = ausProgramm ? mappe.getWorksheet(STUFENBLATT) : undefined;
+  if (stufenblatt) {
+    const roh = [];
+    for (let nr = 2; nr <= stufenblatt.rowCount; nr++) {
+      const z = stufenblatt.getRow(nr);
+      if (!alsText(z.getCell(1))) continue;
+      roh.push({
+        kuerzel: alsText(z.getCell(1)),
+        titel: alsText(z.getCell(2)),
+        kurz: alsText(z.getCell(3)),
+        farbe: alsText(z.getCell(4)),
+        bezahlt: alsText(z.getCell(5)).toLowerCase() === 'ja',
+      });
+    }
+    try {
+      bezahlstufen = pruefeBezahlstufen(roh);
+    } catch (fehler) {
+      hinweise.push(`Blatt „${STUFENBLATT}“ nicht übernommen: ${fehler instanceof Error ? fehler.message : ''}`);
+    }
+  }
+
+  return { zeilen, kunden, bezahlstufen, ausProgramm, hinweise, abweichungen, nurImProgramm };
+}
+
+/**
+ * Ersetzt alle Kunden und Aufträge durch den Inhalt der Excel-Datei. Die
+ * Bezahlstufen bleiben, wie sie sind – außer die Datei bringt eigene mit.
+ */
+export function uebernimmExcel(db: DatabaseSync, inhalt: ExcelInhalt): { auftraege: number; kunden: number } {
+  db.exec('BEGIN');
+  try {
+    db.exec('DELETE FROM auftraege; DELETE FROM kunden;');
+    const neuerKunde = db.prepare(
+      `INSERT INTO kunden (name, name_schluessel, telefon, notiz, erstellt_am)
+       VALUES (?, ?, ?, ?, coalesce(?, datetime('now', 'localtime')))`,
+    );
+    const kundenIds = new Map<string, number>();
+    for (const [schluessel, k] of inhalt.kunden) {
+      kundenIds.set(schluessel, Number(neuerKunde.run(k.name, schluessel, k.telefon, k.notiz, k.erstelltAm).lastInsertRowid));
+    }
+
+    const neuerAuftrag = db.prepare(
+      `INSERT INTO auftraege (kunde_id, position, datum, stk, artikel, artikel_link, ek_netto, vk_netto,
+         vk_brutto, vk_gesamt_manuell, bez, tel, bestellung, tel2, lager, notiz)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    inhalt.zeilen.forEach((z, i) => {
+      neuerAuftrag.run(
+        kundenIds.get(namensSchluessel(z.kunde))!,
+        i + 1,
+        z.datum,
+        z.stk,
+        z.artikel,
+        z.artikelLink,
+        z.ekNetto,
+        z.vkNetto,
+        z.vkBrutto,
+        z.vkGesamtManuell,
+        z.bez,
+        z.tel,
+        z.bestellung,
+        z.tel2,
+        z.lager,
+        z.notiz,
+      );
+    });
+    if (inhalt.bezahlstufen) speichereBezahlstufenDirekt(db, inhalt.bezahlstufen);
+    db.exec('COMMIT');
+  } catch (fehler) {
+    db.exec('ROLLBACK');
+    throw fehler;
+  }
+  return { auftraege: inhalt.zeilen.length, kunden: inhalt.kunden.size };
+}
+
+// ---------- Schreiben ----------
+
+const GELD = '"€" #,##0.00';
+const DEZIMAL = '#,##0.00';
+/** Hellblau der Spalte K wie in der Excel-Tabelle */
+const K_FARBE = 'FFC6D9F0';
+
+/** Spalten A–T wie in der Excel-Tabelle; F und I enthalten nur den Faktor 1,2 und sind schmal. */
+const SPALTEN: { titel: string; breite: number; format?: string }[] = [
+  { titel: 'Privat', breite: 22 },
+  { titel: 'Datum', breite: 12, format: 'dd.mm.yyyy' },
+  { titel: 'Stk.', breite: 7 },
+  { titel: 'Artikel', breite: 42 },
+  { titel: 'Netto EK', breite: 12, format: GELD },
+  { titel: '', breite: 0.3 },
+  { titel: 'inkl.EK', breite: 13, format: GELD },
+  { titel: 'VK stk.netto Kunde', breite: 18, format: DEZIMAL },
+  { titel: '', breite: 0.3 },
+  { titel: 'VK Stk.Kunde inkl', breite: 18, format: DEZIMAL },
+  { titel: 'VK gesammt Kunde inkl.', breite: 22, format: GELD },
+  { titel: 'bez.', breite: 7 },
+  { titel: 'inkl EK gesammt', breite: 16, format: GELD },
+  { titel: 'inkl.VK gesammt', breite: 15, format: GELD },
+  { titel: 'DB', breite: 13, format: GELD },
+  { titel: 'Tel.', breite: 14 },
+  { titel: 'Bestellung', breite: 18 },
+  { titel: 'Tel:', breite: 18 },
+  { titel: 'Lager', breite: 15 },
+  { titel: 'Notiz', breite: 30 },
+];
+
+const formel = (formula: string, result: number | null) => ({ formula, result: result ?? '' });
+
+/** "2026-03-05" als Excel-Datum (ohne Zeitzonenverschiebung) */
+function alsDatum(iso: string | null): Date | null {
+  if (!iso) return null;
+  const [j, m, t] = iso.split('-').map(Number);
+  return new Date(Date.UTC(j, m - 1, t));
+}
+
+function argb(farbe: string): string {
+  return `FF${farbe.slice(1).toUpperCase()}`;
+}
+
+/** Baut die Excel-Datei mit allen Aufträgen, Kunden und Bezahlstufen. */
+export async function excelPuffer(daten: Daten): Promise<Buffer> {
+  const mappe = new ExcelJS.Workbook();
+  mappe.creator = 'Auftragsverwaltung';
+  mappe.created = new Date();
+
+  const blatt = mappe.addWorksheet('Aufträge', { views: [{ state: 'frozen', ySplit: 1 }] });
+  blatt.columns = SPALTEN.map((s) => ({ header: s.titel, width: s.breite, style: s.format ? { numFmt: s.format } : {} }));
+  const kopf = blatt.getRow(1);
+  kopf.font = { bold: true };
+  kopf.getCell('K').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: K_FARBE } };
+
+  const namen = new Map(daten.kunden.map((k) => [k.id, k.name]));
+  daten.auftraege.forEach((a, i) => {
+    const nr = i + 2;
+    const b = berechne(a);
+    // J und K als Formel wie in Excel, solange sie nicht von Hand anders eingetragen sind.
+    const jAlsFormel = a.vkBrutto === bruttoAusNetto(a.vkNetto);
+    const zeile = blatt.addRow([
+      namen.get(a.kundeId) ?? '',
+      alsDatum(a.datum),
+      a.stk,
+      a.artikelLink ? { text: a.artikel, hyperlink: a.artikelLink } : a.artikel,
+      a.ekNetto,
+      UST_FAKTOR,
+      formel(`IF(OR(E${nr}="",F${nr}=""),"",E${nr}*F${nr})`, b.inklEk),
+      a.vkNetto,
+      UST_FAKTOR,
+      jAlsFormel ? formel(`IF(H${nr}="","",ROUND(H${nr}*1.2,2))`, a.vkBrutto) : a.vkBrutto,
+      a.vkGesamtManuell == null ? formel(`IF(OR(C${nr}="",J${nr}=""),"",C${nr}*J${nr})`, b.vkGesamt) : a.vkGesamtManuell,
+      a.bez,
+      formel(`IF(OR(C${nr}="",E${nr}=""),"",C${nr}*E${nr})`, b.ekGesamt),
+      formel(`IF(OR(C${nr}="",H${nr}=""),"",C${nr}*H${nr})`, b.vkGesamtNetto),
+      formel(`IFERROR(IF(OR(M${nr}="",N${nr}=""),"",ABS(M${nr}-N${nr})),"")`, b.db),
+      a.tel,
+      a.bestellung,
+      a.tel2,
+      a.lager,
+      a.notiz,
+    ]);
+    zeile.getCell('K').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: K_FARBE } };
+    // bez. in der Farbe der Stufe, wie die Markierung im Programm
+    const stufe = findeStufe(daten.bezahlstufen, a.bez);
+    if (stufe && stufe.farbe !== WEISS) {
+      zeile.getCell('L').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(stufe.farbe) } };
+    }
+    if (a.artikelLink) zeile.getCell('D').font = { color: { argb: 'FF0563C1' }, underline: true };
+  });
+  blatt.autoFilter = { from: 'A1', to: `T${Math.max(1, daten.auftraege.length + 1)}` };
+
+  const kunden = mappe.addWorksheet(KUNDENBLATT, { views: [{ state: 'frozen', ySplit: 1 }] });
+  kunden.columns = [
+    { header: 'Name', width: 28 },
+    { header: 'Telefon', width: 18 },
+    { header: 'Notiz', width: 40 },
+    { header: 'Angelegt am', width: 20 },
+  ];
+  kunden.getRow(1).font = { bold: true };
+  for (const k of daten.kunden) kunden.addRow([k.name, k.telefon, k.notiz, k.erstelltAm]);
+
+  const stufen = mappe.addWorksheet(STUFENBLATT);
+  stufen.columns = [
+    { header: 'Kürzel', width: 10 },
+    { header: 'Bezeichnung', width: 34 },
+    { header: 'Kurz', width: 14 },
+    { header: 'Farbe', width: 10 },
+    { header: 'Bezahlt', width: 9 },
+  ];
+  stufen.getRow(1).font = { bold: true };
+  for (const s of daten.bezahlstufen) {
+    const zeile = stufen.addRow([s.kuerzel, s.titel, s.kurz, s.farbe, s.bezahlt ? 'ja' : 'nein']);
+    zeile.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(s.farbe) } };
+  }
+
+  // Kennzeichen für den Import: Kürzel in "bez." sind die des Programms.
+  const kennung = mappe.addWorksheet(KENNBLATT, { state: 'hidden' });
+  kennung.addRow(['Gespeichert von Auftragsverwaltung. Dieses Blatt nicht löschen, damit der Import alles erkennt.']);
+
+  return Buffer.from(await mappe.xlsx.writeBuffer());
+}
+
+/**
+ * Schreibt die Excel-Datei. Erst in eine Zwischendatei, dann umbenennen: Ist
+ * die Datei gerade in Excel geöffnet, schlägt nur das Umbenennen fehl und die
+ * bisherige Datei bleibt unbeschädigt.
+ */
+export async function schreibeExcel(daten: Daten, ziel: string): Promise<void> {
+  const zwischen = `${ziel}.speichern`;
+  writeFileSync(zwischen, await excelPuffer(daten));
+  try {
+    renameSync(zwischen, ziel);
+  } catch (fehler) {
+    rmSync(zwischen, { force: true });
+    throw fehler;
+  }
+}

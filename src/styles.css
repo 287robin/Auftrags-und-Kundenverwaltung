@@ -363,6 +363,28 @@ h3 {
   line-height: 1.1;
 }
 
+.kopfleiste .knopfgruppe {
+  align-items: center;
+}
+
+/* Stand des Speicherns neben dem Knopf, wie die Statusleiste in Excel */
+.speicherstand {
+  font-size: 12.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.speicherstand.offen::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--akzent);
+  vertical-align: 1px;
+}
+
 .titelzahl {
   font-weight: 500;
   color: var(--text-3);
@@ -1331,6 +1353,69 @@ select option {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-2);
+}
+
+.feldtitel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.feldtitel svg {
+  width: 14px;
+  height: 14px;
+  color: var(--akzent-text);
+}
+
+/* Datenordner: Pfad und Knöpfe in einer Zeile */
+.ordnerzeile {
+  display: flex;
+  gap: 8px;
+}
+
+.ordnerzeile input {
+  flex: 1;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 12.5px;
+}
+
+.ordnerzeile .knopf {
+  height: 36px;
+}
+
+/* Rückfrage vor einem folgenreichen Schritt, direkt im Formular */
+.rueckfrage {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--akzent) 45%, transparent);
+  border-radius: 14px;
+  background: var(--akzent-weich);
+}
+
+.rueckfrage p {
+  margin: 0;
+}
+
+.rueckfrage .knopfgruppe {
+  justify-content: flex-end;
+}
+
+.rueckfrage.erfolg {
+  border-color: color-mix(in srgb, var(--gruen, #2e9b48) 45%, transparent);
+  background: color-mix(in srgb, var(--gruen, #2e9b48) 10%, transparent);
+}
+
+.rueckfrage details {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.rueckfrage ul {
+  max-height: 160px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  overflow: auto;
 }
 
 .feldhinweis {
