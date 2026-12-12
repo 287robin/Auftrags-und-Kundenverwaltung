@@ -5,6 +5,8 @@
 //   marke/marke.json   {"name": "Name des Betriebs"}
 //   marke/logo.svg     oder logo.png / logo.webp / logo.jpg, etwa 640 × 187
 //   marke/symbol.png   Programmsymbol, quadratisch, mindestens 256 × 256 (optional)
+//   marke/cloud.json   {"url": "https://….supabase.co", "schluessel": "sb_publishable_…"}
+//                      Vorgabe für den Online-Abgleich (optional, siehe supabase/)
 // Der Name erscheint im Fenstertitel, im Namen des Installers und in den
 // Ordnern, die das Programm anlegt. Das Programm bekommt beides beim Bauen mit
 // (tools/baue-programm.ts). Im Demo-Modus gelten immer Demo-Name und Demo-Logo.
@@ -21,6 +23,8 @@ export interface Marke {
   name: string;
   /** null: das Demo-Logo der Oberfläche */
   logo: { inhalt: Buffer; endung: string } | null;
+  /** Vorgabe für den Online-Abgleich; in den Einstellungen änderbar */
+  cloud: { url: string; schluessel: string } | null;
 }
 
 /**
@@ -41,19 +45,31 @@ export function leseMarkenName(text: string | null): string | null {
   return sauber;
 }
 
+function leseCloudVorgabe(text: string | null): Marke['cloud'] {
+  try {
+    const roh = text ? (JSON.parse(text) as { url?: unknown; schluessel?: unknown }) : null;
+    return roh && typeof roh.url === 'string' && typeof roh.schluessel === 'string'
+      ? { url: roh.url, schluessel: roh.schluessel }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Liest marke/ aus dem Projektordner bzw. aus dem Paket des installierten Programms. */
 function ladeMarke(): Marke {
-  if (process.argv.includes('--demo')) return { name: STANDARD_NAME, logo: null };
+  if (process.argv.includes('--demo')) return { name: STANDARD_NAME, logo: null, cloud: null };
 
   const ordner = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), MARKEN_ORDNER);
   const lies = (datei: string) => (existsSync(join(ordner, datei)) ? readFileSync(join(ordner, datei)) : null);
 
   const name = leseMarkenName(lies('marke.json')?.toString('utf8') ?? null) ?? STANDARD_NAME;
+  const cloud = leseCloudVorgabe(lies('cloud.json')?.toString('utf8') ?? null);
   for (const endung of LOGO_ENDUNGEN) {
     const inhalt = lies(`logo${endung}`);
-    if (inhalt) return { name, logo: { inhalt, endung } };
+    if (inhalt) return { name, logo: { inhalt, endung }, cloud };
   }
-  return { name, logo: null };
+  return { name, logo: null, cloud };
 }
 
 export const MARKE = ladeMarke();

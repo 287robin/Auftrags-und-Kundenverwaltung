@@ -16,17 +16,21 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { existsSync, readFileSync, readdirSync, statSync, unlinkSync } from 'node:fs';
-import { basename, extname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { DatabaseSync as Datenbank } from 'node:sqlite';
 import type { Programminfo, Speicherergebnis, Speicherort, Updatestand } from '../shared/types.ts';
 import type { GeloeschteAuftraege } from './repo.ts';
+import { DienstFehler, starteAbgleichDienst } from './abgleichDienst.ts';
+import { dateiTresor, pruefeZugang } from './cloud.ts';
+import type { CloudZugang, Tresor } from './cloud.ts';
 import { dbDatei, kopiereDb, oeffneDb, sichereDb, zaehleAuftraege } from './db.ts';
 import { leseExcel, schreibeExcel, uebernimmExcel } from './excel.ts';
 import { MARKE } from './marke.ts';
 import {
   AUTOSAVE_STUFEN,
   FESTER_ORDNER,
+  KONFIG_PFAD,
   PROGRAMMNAME,
   PROJEKT_ORDNER,
   ladeKonfig,
@@ -114,6 +118,8 @@ export interface ServerOptionen {
   programm?: { version: string; updates: Updates | null };
   /** Ein neuerer Stand bittet über /api/beenden, Platz zu machen (nur Kommandozeile) */
   onBeenden?: () => void;
+  /** Ablage für die Anmeldung beim Online-Abgleich; ohne: Datei neben den Einstellungen */
+  tresor?: Tresor;
 }
 
 export interface LaufenderServer {
@@ -299,6 +305,38 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
     }
   }
 
+  // ---------- Online-Abgleich ----------
+
+  /** Projekt für den Abgleich: aus den Einstellungen, sonst die Vorgabe aus marke/cloud.json */
+  function cloudZugang(): CloudZugang | null {
+    for (const kandidat of [konfig.cloud, MARKE.cloud]) {
+      if (!kandidat) continue;
+      try {
+        return pruefeZugang(kandidat.url, kandidat.schluessel);
+      } catch {
+        // unbrauchbar: nächste Quelle
+      }
+    }
+    return null;
+  }
+
+  const abgleich = starteAbgleichDienst({
+    db: () => db,
+    zugang: cloudZugang(),
+    // Beispieldaten dürfen nie in die Cloud des Betriebs gelangen.
+    gesperrt: process.argv.includes('--demo') ? 'Im Demo-Modus gibt es keinen Online-Abgleich.' : undefined,
+    speichereZugang: (zugang) => {
+      konfig.cloud = zugang ?? undefined;
+      speichereKonfig(konfig);
+    },
+    tresor: o.tresor ?? dateiTresor(join(dirname(KONFIG_PFAD), 'cloud-sitzung.json')),
+    sichere: (anlass) => {
+      const datei = sichereDb(db, ordner, anlass);
+      if (datei) console.log(`Sicherung vor dem Abgleich: ${datei}`);
+    },
+    geaendert: () => vermerke(),
+  });
+
   // ---------- Speichern und Auto-Save ----------
 
   /** Zählt Änderungen; ungespeichert, solange der Zähler weiter ist als beim letzten Speichern */
@@ -314,9 +352,16 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
    */
   let zuletztGeloescht: GeloeschteAuftraege | null = null;
 
-  function aenderungVermerken(): void {
+  /** Daten haben sich geändert: Sicherung und Excel-Datei sind nicht mehr aktuell. */
+  function vermerke(): void {
     aenderungen += 1;
     ungespeichertSeit ??= Date.now();
+  }
+
+  /** Hier wurde etwas geändert: vermerken und bald in die Cloud hochladen */
+  function aenderungVermerken(): void {
+    vermerke();
+    abgleich.geaendert();
   }
 
   function speicherort(): Speicherort {
@@ -443,8 +488,10 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
       throw new EingabeFehler(fehler instanceof Error ? fehler.message : 'Die Datei lässt sich nicht lesen.');
     }
     if (inhalt.zeilen.length === 0) throw new EingabeFehler('In der Datei wurden keine Aufträge gefunden.');
-    const sicherung = vorhanden > 0 ? sichereDb(db, ordner, 'vor-import') : null;
-    const ergebnis = uebernimmExcel(db, inhalt);
+    const { sicherung, ergebnis } = await abgleich.exklusiv(() => ({
+      sicherung: vorhanden > 0 ? sichereDb(db, ordner, 'vor-import') : null,
+      ergebnis: uebernimmExcel(db, inhalt),
+    }));
     zuletztGeloescht = null;
     console.log(`Excel-Import: ${ergebnis.auftraege} Aufträge, ${ergebnis.kunden} Kunden.`);
     return {
@@ -502,11 +549,42 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
       return sendeJson(res, 200, programminfo());
     }
 
+    // Online-Abgleich
+    if (pfad === '/api/abgleich' && methode === 'GET') return sendeJson(res, 200, abgleich.status());
+    if (pfad === '/api/abgleich/zugang' && methode === 'PUT') {
+      const e = await leseJson(req);
+      return sendeJson(res, 200, abgleich.setzeZugang(e.url, e.schluessel));
+    }
+    if (pfad === '/api/abgleich/anmelden' && methode === 'POST') {
+      const e = await leseJson(req);
+      return sendeJson(res, 200, await abgleich.anmelden(e.email, e.passwort));
+    }
+    if (pfad === '/api/abgleich/abmelden' && methode === 'POST') return sendeJson(res, 200, await abgleich.abmelden());
+    if (pfad === '/api/abgleich/modus' && methode === 'PUT') {
+      return sendeJson(res, 200, await abgleich.setzeModus((await leseJson(req)).modus));
+    }
+    if (pfad === '/api/abgleich/jetzt' && methode === 'POST') return sendeJson(res, 200, await abgleich.jetzt());
+    if (pfad === '/api/abgleich/pruefen' && methode === 'POST') return sendeJson(res, 200, await abgleich.pruefeVollstaendig());
+    if (pfad === '/api/abgleich/uebernehmen' && methode === 'POST') {
+      // Ersetzt die Daten hier; nur aus der Oberfläche heraus nach Rückfrage.
+      nurVomProgramm(req);
+      zuletztGeloescht = null;
+      return sendeJson(res, 200, await abgleich.uebernehmeCloud());
+    }
+    if (pfad === '/api/abgleich/konflikte' && methode === 'GET') return sendeJson(res, 200, abgleich.konflikte());
+    if (pfad === '/api/abgleich/konflikte' && methode === 'POST') {
+      const e = await leseJson(req);
+      const status = await abgleich.loese(e.uid, e.wahl);
+      zuletztGeloescht = null;
+      return sendeJson(res, 200, { status, konflikte: abgleich.konflikte() });
+    }
+
     // Speicherort, Speichern und Import
     if (pfad === '/api/speicherort' && methode === 'GET') return sendeJson(res, 200, speicherort());
     if (pfad === '/api/speicherort' && methode === 'PUT') {
+      const ziel = ordnerAusEingabe((await leseJson(req)).ordner);
       // Gleich speichern: Danach liegen Datenbank und Excel-Datei sichtbar im neuen Ordner.
-      if (wechsleOrdner(ordnerAusEingabe((await leseJson(req)).ordner))) return sendeJson(res, 200, await speichere());
+      if (await abgleich.exklusiv(() => wechsleOrdner(ziel))) return sendeJson(res, 200, await speichere());
       return sendeJson(res, 200, speicherort());
     }
     if (pfad === '/api/speicherort/pruefen' && methode === 'POST') {
@@ -594,7 +672,10 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
 
     if (bereich === 'kunden') {
       if (methode === 'POST' && id === undefined) return antworte(201, legeKundeAn(db, await leseJson(req)));
-      if (methode === 'PUT' && id !== undefined) return antworte(200, aendereKunde(db, id, await leseJson(req)));
+      if (methode === 'PUT' && id !== undefined) {
+        const { vorher, ...eingabe } = await leseJson(req);
+        return antworte(200, aendereKunde(db, id, eingabe, vorher));
+      }
       if (methode === 'DELETE' && id !== undefined) {
         // Hängen Aufträge am Kunden, gehen sie mit; vorher den ganzen Stand sichern.
         if (zaehleAuftraegeVonKunde(db, id) > 0) sichereDb(db, ordner, 'vor-kunde-loeschen');
@@ -605,7 +686,10 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
 
     if (bereich === 'auftraege') {
       if (methode === 'POST' && id === undefined) return antworte(201, legeAuftragAn(db, await leseJson(req)));
-      if (methode === 'PUT' && id !== undefined) return antworte(200, aendereAuftrag(db, id, await leseJson(req)));
+      if (methode === 'PUT' && id !== undefined) {
+        const { vorher, ...eingabe } = await leseJson(req);
+        return antworte(200, aendereAuftrag(db, id, eingabe, vorher));
+      }
       if (methode === 'DELETE' && id !== undefined) {
         loescheAuftrag(db, id);
         return antworte(200, { ok: true });
@@ -630,7 +714,9 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
       return;
     }
     behandleApi(req, res, pfad).catch((fehler: unknown) => {
-      if (fehler instanceof EingabeFehler) return sendeJson(res, fehler.status, { fehler: fehler.message });
+      if (fehler instanceof EingabeFehler || fehler instanceof DienstFehler) {
+        return sendeJson(res, fehler.status, { fehler: fehler.message });
+      }
       console.error(fehler);
       sendeJson(res, 500, { fehler: 'Interner Fehler. Details stehen im Protokoll des Programms.' });
     });
@@ -646,6 +732,7 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
     });
   } catch (fehler) {
     clearInterval(autosaveUhr);
+    await abgleich.schliesse();
     db.close();
     throw fehler;
   }
@@ -664,8 +751,9 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
         clearInterval(autosaveUhr);
         server.closeAllConnections();
         await new Promise((fertig) => server.close(fertig));
-        // Ein laufendes Speichern erst zu Ende bringen.
+        // Ein laufendes Speichern und einen laufenden Abgleich erst zu Ende bringen.
         await speichertGerade?.catch(() => null);
+        await abgleich.schliesse();
         db.close();
       })()),
   };

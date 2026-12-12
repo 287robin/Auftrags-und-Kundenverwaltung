@@ -36,6 +36,8 @@ export interface Konfig {
   /** Gewählter Datenordner; fehlt er, gilt der Standardordner. */
   datenordner?: string;
   autosaveMinuten: number;
+  /** Projekt für den Online-Abgleich (Adresse und öffentlicher Schlüssel) */
+  cloud?: { url: string; schluessel: string };
 }
 
 /**
@@ -64,9 +66,13 @@ export function leseKonfig(text: string | null): Konfig {
   }
   const o = roh && typeof roh === 'object' ? (roh as Record<string, unknown>) : {};
   const minuten = Number(o.autosaveMinuten);
+  const cloud = o.cloud as { url?: unknown; schluessel?: unknown } | undefined;
   return {
     datenordner: typeof o.datenordner === 'string' && isAbsolute(o.datenordner) ? o.datenordner : undefined,
     autosaveMinuten: (AUTOSAVE_STUFEN as readonly number[]).includes(minuten) ? minuten : STANDARD_AUTOSAVE,
+    ...(cloud && typeof cloud.url === 'string' && typeof cloud.schluessel === 'string'
+      ? { cloud: { url: cloud.url, schluessel: cloud.schluessel } }
+      : {}),
   };
 }
 

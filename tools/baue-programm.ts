@@ -122,7 +122,7 @@ await build({
 cpSync(join(PROJEKT, 'dist'), join(APP, 'dist'), { recursive: true });
 if (existsSync(MARKEN)) {
   mkdirSync(join(APP, MARKEN_ORDNER));
-  for (const datei of ['marke.json', ...(MARKE.logo ? [`logo${MARKE.logo.endung}`] : [])]) {
+  for (const datei of ['marke.json', 'cloud.json', ...(MARKE.logo ? [`logo${MARKE.logo.endung}`] : [])]) {
     if (existsSync(join(MARKEN, datei))) cpSync(join(MARKEN, datei), join(APP, MARKEN_ORDNER, datei));
   }
 }

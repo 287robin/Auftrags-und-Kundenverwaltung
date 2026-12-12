@@ -11,12 +11,13 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { format } from 'node:util';
-import { BrowserWindow, Menu, app, dialog, nativeTheme, protocol, screen, shell } from 'electron';
+import { BrowserWindow, Menu, app, dialog, nativeTheme, protocol, safeStorage, screen, shell } from 'electron';
 import type { Rectangle } from 'electron';
 import { MARKE } from '../server/marke.ts';
 import { KONFIG_PFAD } from '../server/ordner.ts';
 import { ZUGANG_KOPF, starteServer } from '../server/server.ts';
 import type { LaufenderServer } from '../server/server.ts';
+import type { Tresor } from '../server/cloud.ts';
 import { richteUpdatesEin, updateZugang } from './updates.ts';
 
 const SCHEMA = 'app';
@@ -91,6 +92,40 @@ function merkeLage(fenster: BrowserWindow): void {
   } catch {
     // nächstes Mal eben mit Standardgröße
   }
+}
+
+// ---------- Anmeldung beim Online-Abgleich ----------
+
+/**
+ * Die Sitzung des Online-Abgleichs (nie das Passwort) liegt verschlüsselt mit
+ * dem Schutz von Windows: Nur dieses Windows-Konto kann sie lesen. Ohne diesen
+ * Schutz bleibt sie nur im Speicher, die Anmeldung gilt dann bis zum Beenden.
+ */
+function verschluesselterTresor(): Tresor {
+  const datei = join(app.getPath('userData'), 'cloud-sitzung.bin');
+  let imSpeicher: string | null = null;
+  return {
+    lies() {
+      if (!safeStorage.isEncryptionAvailable()) return imSpeicher;
+      try {
+        return existsSync(datei) ? safeStorage.decryptString(readFileSync(datei)) : null;
+      } catch {
+        return null;
+      }
+    },
+    schreibe(inhalt) {
+      if (!safeStorage.isEncryptionAvailable()) {
+        imSpeicher = inhalt;
+        return;
+      }
+      if (inhalt == null) {
+        if (existsSync(datei)) writeFileSync(datei, Buffer.alloc(0));
+        return;
+      }
+      writeFileSync(`${datei}.neu`, safeStorage.encryptString(inhalt));
+      renameSync(`${datei}.neu`, datei);
+    },
+  };
 }
 
 // ---------- Start ----------
@@ -224,6 +259,7 @@ async function starte(): Promise<void> {
         version: app.getVersion(),
         updates: zugangUpdates ? richteUpdatesEin(zugangUpdates, vorUpdate) : null,
       },
+      tresor: verschluesselterTresor(),
     });
   } catch (fehler) {
     dialog.showErrorBox(MARKE.name, `Das Programm konnte nicht starten.\n\n${fehler instanceof Error ? fehler.message : String(fehler)}`);
