@@ -1,0 +1,228 @@
+// Lesen und Schreiben von Kunden und Aufträgen inklusive Eingabeprüfung.
+
+import type { DatabaseSync } from 'node:sqlite';
+import { namensSchluessel } from '../shared/calc.ts';
+import type { Auftrag, AuftragEingabe, Daten, Kunde, KundeEingabe } from '../shared/types.ts';
+
+/** Fehler, den der Benutzer durch eine andere Eingabe beheben kann. */
+export class EingabeFehler extends Error {
+  status: number;
+  constructor(meldung: string, status = 400) {
+    super(meldung);
+    this.status = status;
+  }
+}
+
+type Zeile = Record<string, unknown>;
+
+function alsKunde(z: Zeile): Kunde {
+  return {
+    id: z.id as number,
+    name: z.name as string,
+    telefon: z.telefon as string,
+    notiz: z.notiz as string,
+    erstelltAm: z.erstellt_am as string,
+  };
+}
+
+function alsAuftrag(z: Zeile): Auftrag {
+  return {
+    id: z.id as number,
+    kundeId: z.kunde_id as number,
+    position: z.position as number,
+    datum: z.datum as string | null,
+    stk: z.stk as number | null,
+    artikel: z.artikel as string,
+    artikelLink: z.artikel_link as string | null,
+    ekNetto: z.ek_netto as number | null,
+    vkNetto: z.vk_netto as number | null,
+    vkBrutto: z.vk_brutto as number | null,
+    vkGesamtManuell: z.vk_gesamt_manuell as number | null,
+    bez: z.bez as string,
+    tel: z.tel as string,
+    bestellung: z.bestellung as string,
+    tel2: z.tel2 as string,
+    lager: z.lager as string,
+    notiz: z.notiz as string,
+  };
+}
+
+// ---------- Eingabeprüfung ----------
+
+function text(wert: unknown, maxLaenge = 500): string {
+  if (wert == null) return '';
+  return String(wert).trim().slice(0, maxLaenge);
+}
+
+function zahl(wert: unknown, feld: string): number | null {
+  if (wert == null || wert === '') return null;
+  const n = typeof wert === 'number' ? wert : Number(String(wert).replace(',', '.'));
+  if (!Number.isFinite(n)) throw new EingabeFehler(`${feld}: „${String(wert)}“ ist keine Zahl.`);
+  return n;
+}
+
+function datum(wert: unknown): string | null {
+  if (wert == null || wert === '') return null;
+  const s = String(wert);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) {
+    throw new EingabeFehler(`Datum „${s}“ ist ungültig.`);
+  }
+  return s;
+}
+
+function link(wert: unknown): string | null {
+  const s = text(wert, 2000);
+  if (!s) return null;
+  if (!/^https?:\/\//i.test(s)) throw new EingabeFehler('Der Artikel-Link muss mit http:// oder https:// beginnen.');
+  return s;
+}
+
+function pruefeKunde(eingabe: Partial<KundeEingabe>): KundeEingabe {
+  const name = text(eingabe.name, 200).replace(/\s+/g, ' ');
+  if (!name) throw new EingabeFehler('Bitte einen Namen eingeben.');
+  return { name, telefon: text(eingabe.telefon, 100), notiz: text(eingabe.notiz, 2000) };
+}
+
+function pruefeAuftrag(db: DatabaseSync, e: Partial<AuftragEingabe>): AuftragEingabe {
+  const kundeId = zahl(e.kundeId, 'Kunde');
+  if (kundeId == null || !db.prepare('SELECT 1 FROM kunden WHERE id = ?').get(kundeId)) {
+    throw new EingabeFehler('Bitte einen Kunden auswählen.');
+  }
+  return {
+    kundeId,
+    datum: datum(e.datum),
+    stk: zahl(e.stk, 'Stk.'),
+    artikel: text(e.artikel, 1000),
+    artikelLink: link(e.artikelLink),
+    ekNetto: zahl(e.ekNetto, 'Netto EK'),
+    vkNetto: zahl(e.vkNetto, 'VK netto'),
+    vkBrutto: zahl(e.vkBrutto, 'VK inkl.'),
+    vkGesamtManuell: zahl(e.vkGesamtManuell, 'VK gesamt'),
+    bez: text(e.bez, 50),
+    tel: text(e.tel, 200),
+    bestellung: text(e.bestellung, 200),
+    tel2: text(e.tel2, 200),
+    lager: text(e.lager, 200),
+    notiz: text(e.notiz, 2000),
+  };
+}
+
+// ---------- Abfragen ----------
+
+export function ladeDaten(db: DatabaseSync): Daten {
+  return {
+    kunden: (db.prepare('SELECT * FROM kunden ORDER BY name_schluessel').all() as Zeile[]).map(alsKunde),
+    auftraege: (db.prepare('SELECT * FROM auftraege ORDER BY position').all() as Zeile[]).map(alsAuftrag),
+  };
+}
+
+function ladeKunde(db: DatabaseSync, id: number): Kunde {
+  const z = db.prepare('SELECT * FROM kunden WHERE id = ?').get(id) as Zeile | undefined;
+  if (!z) throw new EingabeFehler('Kunde nicht gefunden.', 404);
+  return alsKunde(z);
+}
+
+function ladeAuftrag(db: DatabaseSync, id: number): Auftrag {
+  const z = db.prepare('SELECT * FROM auftraege WHERE id = ?').get(id) as Zeile | undefined;
+  if (!z) throw new EingabeFehler('Auftrag nicht gefunden.', 404);
+  return alsAuftrag(z);
+}
+
+function pruefeNameFrei(db: DatabaseSync, name: string, ausserId?: number): string {
+  const schluessel = namensSchluessel(name);
+  const vorhanden = db
+    .prepare('SELECT id, name FROM kunden WHERE name_schluessel = ?')
+    .get(schluessel) as { id: number; name: string } | undefined;
+  if (vorhanden && vorhanden.id !== ausserId) {
+    throw new EingabeFehler(`Den Kunden „${vorhanden.name}“ gibt es bereits.`, 409);
+  }
+  return schluessel;
+}
+
+export function legeKundeAn(db: DatabaseSync, eingabe: Partial<KundeEingabe>): Kunde {
+  const k = pruefeKunde(eingabe);
+  const schluessel = pruefeNameFrei(db, k.name);
+  const { lastInsertRowid } = db
+    .prepare('INSERT INTO kunden (name, name_schluessel, telefon, notiz) VALUES (?, ?, ?, ?)')
+    .run(k.name, schluessel, k.telefon, k.notiz);
+  return ladeKunde(db, Number(lastInsertRowid));
+}
+
+export function aendereKunde(db: DatabaseSync, id: number, eingabe: Partial<KundeEingabe>): Kunde {
+  ladeKunde(db, id);
+  const k = pruefeKunde(eingabe);
+  const schluessel = pruefeNameFrei(db, k.name, id);
+  db.prepare('UPDATE kunden SET name = ?, name_schluessel = ?, telefon = ?, notiz = ? WHERE id = ?').run(
+    k.name,
+    schluessel,
+    k.telefon,
+    k.notiz,
+    id,
+  );
+  return ladeKunde(db, id);
+}
+
+const AUFTRAG_SPALTEN = [
+  'kunde_id',
+  'datum',
+  'stk',
+  'artikel',
+  'artikel_link',
+  'ek_netto',
+  'vk_netto',
+  'vk_brutto',
+  'vk_gesamt_manuell',
+  'bez',
+  'tel',
+  'bestellung',
+  'tel2',
+  'lager',
+  'notiz',
+] as const;
+
+function auftragWerte(a: AuftragEingabe): (string | number | null)[] {
+  return [
+    a.kundeId,
+    a.datum,
+    a.stk,
+    a.artikel,
+    a.artikelLink,
+    a.ekNetto,
+    a.vkNetto,
+    a.vkBrutto,
+    a.vkGesamtManuell,
+    a.bez,
+    a.tel,
+    a.bestellung,
+    a.tel2,
+    a.lager,
+    a.notiz,
+  ];
+}
+
+export function legeAuftragAn(db: DatabaseSync, eingabe: Partial<AuftragEingabe>): Auftrag {
+  const a = pruefeAuftrag(db, eingabe);
+  const { naechste } = db.prepare('SELECT coalesce(max(position), 0) + 1 AS naechste FROM auftraege').get() as {
+    naechste: number;
+  };
+  const platzhalter = AUFTRAG_SPALTEN.map(() => '?').join(', ');
+  const { lastInsertRowid } = db
+    .prepare(`INSERT INTO auftraege (position, ${AUFTRAG_SPALTEN.join(', ')}) VALUES (?, ${platzhalter})`)
+    .run(naechste, ...auftragWerte(a));
+  return ladeAuftrag(db, Number(lastInsertRowid));
+}
+
+export function aendereAuftrag(db: DatabaseSync, id: number, eingabe: Partial<AuftragEingabe>): Auftrag {
+  ladeAuftrag(db, id);
+  const a = pruefeAuftrag(db, eingabe);
+  const zuweisungen = AUFTRAG_SPALTEN.map((s) => `${s} = ?`).join(', ');
+  db.prepare(
+    `UPDATE auftraege SET ${zuweisungen}, geaendert_am = datetime('now', 'localtime') WHERE id = ?`,
+  ).run(...auftragWerte(a), id);
+  return ladeAuftrag(db, id);
+}
+
+export function loescheAuftrag(db: DatabaseSync, id: number): void {
+  ladeAuftrag(db, id);
+  db.prepare('DELETE FROM auftraege WHERE id = ?').run(id);
+}
