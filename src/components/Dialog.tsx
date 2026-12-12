@@ -9,11 +9,13 @@ interface Props {
   titel: string;
   untertitel?: string;
   breit?: boolean;
+  /** Zusätzliche CSS-Klasse, etwa für eine eigene Breite */
+  klasse?: string;
   onSchliessen: () => void;
   children: ReactNode;
 }
 
-export function Dialog({ titel, untertitel, breit, onSchliessen, children }: Props) {
+export function Dialog({ titel, untertitel, breit, klasse, onSchliessen, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -27,7 +29,7 @@ export function Dialog({ titel, untertitel, breit, onSchliessen, children }: Pro
   return (
     <dialog
       ref={ref}
-      className={`dialog${breit ? ' breit' : ''}`}
+      className={['dialog', breit && 'breit', klasse].filter(Boolean).join(' ')}
       onCancel={(e) => {
         e.preventDefault();
         onSchliessen();

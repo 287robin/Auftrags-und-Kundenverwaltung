@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 187" width="640" height="187" role="img" aria-label="Demo-Logo">
+  <!-- Platzhalter-Logo für Demo und Repository. Das Logo eines Betriebs gehört nach marke/ (siehe server/marke.ts). -->
+  <defs>
+    <linearGradient id="orange" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffa63d"/>
+      <stop offset="1" stop-color="#e8590c"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(93.5 93.5)">
+    <circle r="66" fill="none" stroke="url(#orange)" stroke-width="26"/>
+    <g stroke="#ffffff" stroke-opacity="0.55" stroke-width="5" stroke-linecap="round">
+      <path d="M0-79v10M0 69v10M-79 0h10M69 0h10M-56-56l7 7M49 49l7 7M-56 56l7-7M49-49l7-7"/>
+    </g>
+    <circle r="30" fill="none" stroke="url(#orange)" stroke-width="7"/>
+    <circle r="9" fill="url(#orange)"/>
+    <g fill="url(#orange)">
+      <circle cx="0" cy="-19" r="3.5"/>
+      <circle cx="0" cy="19" r="3.5"/>
+      <circle cx="-19" cy="0" r="3.5"/>
+      <circle cx="19" cy="0" r="3.5"/>
+    </g>
+  </g>
+  <text x="190" y="104" fill="url(#orange)" font-family="'Segoe UI', Arial, sans-serif" font-size="92" font-weight="800" letter-spacing="-2">Muster</text>
+  <text x="194" y="148" fill="#8c8c8c" font-family="'Segoe UI', Arial, sans-serif" font-size="27" font-weight="600" letter-spacing="7">REIFENHANDEL · DEMO</text>
+</svg>

@@ -6,12 +6,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { berechne } from '../shared/calc.ts';
 import type { Auftrag, AuftragEingabe, Daten, Kunde, KundeEingabe } from '../shared/types.ts';
 import { api } from './api.ts';
+import logoBild from './assets/logo-demo.svg';
 import { bestellWerte } from './filter.ts';
-import { ganzzahl } from './format.ts';
+import { begruessung, datumLang, ganzzahl } from './format.ts';
+import { ladeAusgeblendet, mitSichtbarkeit, speichereAusgeblendet } from './kennzahlen.ts';
+import type { Ausgeblendet, Bereich } from './kennzahlen.ts';
 import type { Zeile } from './spalten.ts';
+import { aktuellesTheme, setzeTheme } from './theme.ts';
+import type { Theme } from './theme.ts';
 import { AuftraegeAnsicht } from './components/AuftraegeAnsicht.tsx';
 import { AuftragDialog } from './components/AuftragDialog.tsx';
-import { IconKunden, IconListe, IconPlus, Logo } from './components/Icons.tsx';
+import { EinstellungenDialog } from './components/EinstellungenDialog.tsx';
+import { IconKunden, IconListe, IconPlus, IconZahnrad, Logo } from './components/Icons.tsx';
 import { KundeDialog } from './components/KundeDialog.tsx';
 import { KundenAnsicht } from './components/KundenAnsicht.tsx';
 
@@ -20,6 +26,7 @@ type Ansicht = { name: 'auftraege' } | { name: 'kunden'; kundeId: number | null 
 type OffenerDialog =
   | { art: 'auftrag'; auftrag?: Auftrag; kundeId?: number }
   | { art: 'kunde'; kunde?: Kunde }
+  | { art: 'einstellungen' }
   | null;
 
 /** Die Ansicht steht in der Adresse (#kunden/12), damit Neuladen und Zurück funktionieren. */
@@ -39,6 +46,20 @@ export function App() {
   const [ansicht, setAnsicht] = useState<Ansicht>(leseAnsicht);
   const [dialog, setDialog] = useState<OffenerDialog>(null);
   const [meldung, setMeldung] = useState<{ text: string; fehler: boolean } | null>(null);
+  const [theme, setTheme] = useState<Theme>(aktuellesTheme);
+
+  const [ausgeblendet, setAusgeblendet] = useState<Ausgeblendet>(ladeAusgeblendet);
+
+  function waehleTheme(neu: Theme) {
+    setzeTheme(neu);
+    setTheme(neu);
+  }
+
+  function schalteKennzahl(bereich: Bereich, id: string, sichtbar: boolean) {
+    const neu = mitSichtbarkeit(ausgeblendet, bereich, id, sichtbar);
+    speichereAusgeblendet(neu);
+    setAusgeblendet(neu);
+  }
 
   const laden = useCallback(() => {
     setLadefehler('');
@@ -115,20 +136,23 @@ export function App() {
   }
 
   const menue = [
-    { name: 'auftraege' as const, titel: 'Aufträge', icon: <IconListe />, zahl: daten?.auftraege.length },
-    { name: 'kunden' as const, titel: 'Kunden', icon: <IconKunden />, zahl: daten?.kunden.length },
+    { name: 'auftraege' as const, titel: 'Aufträge', icon: <IconListe /> },
+    { name: 'kunden' as const, titel: 'Kunden', icon: <IconKunden /> },
   ];
+  const anzahl = ansicht.name === 'auftraege' ? daten?.auftraege.length : daten?.kunden.length;
 
   return (
     <div className="app">
       <nav className="seitenleiste" aria-label="Hauptmenü">
         <div className="marke">
-          <Logo />
-          <div>
-            <strong>Auftragsverwaltung</strong>
-            <span>Auftragsverwaltung</span>
-          </div>
+          <img className="markenbild" src={logoBild} alt="Auftragsverwaltung" width={640} height={187} />
+          {/* In der schmalen Seitenleiste wäre das Logo zu klein; dort steht nur das Reifensymbol. */}
+          <span className="markenlogo" aria-hidden="true">
+            <Logo groesse={24} />
+          </span>
         </div>
+
+        <p className="menuetitel">Menü</p>
         <ul>
           {menue.map((m) => (
             <li key={m.name}>
@@ -140,17 +164,36 @@ export function App() {
               >
                 {m.icon}
                 <span>{m.titel}</span>
-                {m.zahl != null && <small>{ganzzahl(m.zahl)}</small>}
               </button>
             </li>
           ))}
         </ul>
-        <p className="seitenleiste-fuss">Daten liegen lokal auf diesem Rechner.</p>
+
+        <button
+          type="button"
+          className={`einstellungsknopf${dialog?.art === 'einstellungen' ? ' aktiv' : ''}`}
+          onClick={() => setDialog({ art: 'einstellungen' })}
+          aria-label="Einstellungen"
+          title="Einstellungen"
+        >
+          <span className="zahnrad">
+            <IconZahnrad />
+          </span>
+          <span>Einstellungen</span>
+        </button>
       </nav>
 
       <main className="inhalt">
         <header className="kopfleiste">
-          <h1>{ansicht.name === 'auftraege' ? 'Aufträge' : 'Kunden'}</h1>
+          <div>
+            <p className="gruss">
+              {begruessung()} · {datumLang()}
+            </p>
+            <h1>
+              {ansicht.name === 'auftraege' ? 'Aufträge' : 'Kunden'}
+              {anzahl != null && <span className="titelzahl"> {ganzzahl(anzahl)}</span>}
+            </h1>
+          </div>
           <div className="knopfgruppe">
             <button type="button" className="knopf" onClick={() => setDialog({ art: 'kunde' })} disabled={!daten}>
               <IconPlus /> Neuer Kunde
@@ -177,6 +220,7 @@ export function App() {
         ) : ansicht.name === 'auftraege' ? (
           <AuftraegeAnsicht
             zeilen={zeilen}
+            ausgeblendet={ausgeblendet.auftraege}
             onOeffnen={(auftrag) => setDialog({ art: 'auftrag', auftrag })}
             onKunde={(kundeId) => zeige({ name: 'kunden', kundeId })}
             onAendern={aendereZelle}
@@ -186,6 +230,7 @@ export function App() {
             kunden={daten.kunden}
             zeilen={zeilen}
             gewaehlt={ansicht.kundeId}
+            ausgeblendet={ausgeblendet.kunde}
             onWaehlen={(kundeId) => zeige({ name: 'kunden', kundeId })}
             onNeueBestellung={(kundeId) => setDialog({ art: 'auftrag', kundeId })}
             onKundeBearbeiten={(kunde) => setDialog({ art: 'kunde', kunde })}
@@ -203,6 +248,15 @@ export function App() {
           bestellVorschlaege={bestellVorschlaege}
           onSpeichern={speichereAuftrag}
           onLoeschen={loescheAuftrag}
+          onSchliessen={() => setDialog(null)}
+        />
+      )}
+      {dialog?.art === 'einstellungen' && (
+        <EinstellungenDialog
+          theme={theme}
+          onTheme={waehleTheme}
+          ausgeblendet={ausgeblendet}
+          onKennzahl={schalteKennzahl}
           onSchliessen={() => setDialog(null)}
         />
       )}

@@ -4,16 +4,32 @@ import { useMemo, useState } from 'react';
 import type { Auftrag, AuftragEingabe, Kunde } from '../../shared/types.ts';
 import { sortiere, summiere, STANDARD_SORTIERUNG } from '../filter.ts';
 import type { Summen } from '../filter.ts';
-import { datumDe, ganzzahl, geld } from '../format.ts';
+import { datumDe, ganzzahl, geld, prozent } from '../format.ts';
+import { KENNZAHLEN } from '../kennzahlen.ts';
+import type { KennzahlId } from '../kennzahlen.ts';
 import { KUNDEN_SPALTEN } from '../spalten.ts';
 import type { Zeile } from '../spalten.ts';
-import { IconPlus, IconStift, IconSuche, IconTelefon } from './Icons.tsx';
+import { Avatar } from './Avatar.tsx';
+import {
+  IconEuro,
+  IconKalender,
+  IconPlus,
+  IconStapel,
+  IconStift,
+  IconSuche,
+  IconTelefon,
+  IconTrend,
+  IconUhr,
+} from './Icons.tsx';
+import { Kennzahl } from './Kennzahl.tsx';
 import { Tabelle } from './Tabelle.tsx';
 
 interface Props {
   kunden: Kunde[];
   zeilen: Zeile[];
   gewaehlt: number | null;
+  /** In den Einstellungen ausgeblendete Kennzahl-Karten */
+  ausgeblendet: readonly string[];
   onWaehlen: (kundeId: number) => void;
   onNeueBestellung: (kundeId: number) => void;
   onKundeBearbeiten: (k: Kunde) => void;
@@ -27,6 +43,7 @@ interface KundeMitZahlen {
   kunde: Kunde;
   summen: Summen;
   letzterAuftrag: string | null;
+  ersterAuftrag: string | null;
 }
 
 const SPRACHVERGLEICH = new Intl.Collator('de-AT', { sensitivity: 'base' });
@@ -35,6 +52,7 @@ export function KundenAnsicht({
   kunden,
   zeilen,
   gewaehlt,
+  ausgeblendet,
   onWaehlen,
   onNeueBestellung,
   onKundeBearbeiten,
@@ -43,6 +61,7 @@ export function KundenAnsicht({
 }: Props) {
   const [suche, setSuche] = useState('');
   const [reihenfolge, setReihenfolge] = useState<Reihenfolge>('name');
+  const zeige = (id: KennzahlId<'kunde'>) => !ausgeblendet.includes(id);
 
   const zeilenJeKunde = useMemo(() => {
     const karte = new Map<number, Zeile[]>();
@@ -59,8 +78,13 @@ export function KundenAnsicht({
       kunden.map((kunde) => {
         const eigene = zeilenJeKunde.get(kunde.id) ?? [];
         let letzterAuftrag: string | null = null;
-        for (const z of eigene) if (z.a.datum && (!letzterAuftrag || z.a.datum > letzterAuftrag)) letzterAuftrag = z.a.datum;
-        return { kunde, summen: summiere(eigene), letzterAuftrag };
+        let ersterAuftrag: string | null = null;
+        for (const z of eigene) {
+          if (!z.a.datum) continue;
+          if (!letzterAuftrag || z.a.datum > letzterAuftrag) letzterAuftrag = z.a.datum;
+          if (!ersterAuftrag || z.a.datum < ersterAuftrag) ersterAuftrag = z.a.datum;
+        }
+        return { kunde, summen: summiere(eigene), letzterAuftrag, ersterAuftrag };
       }),
     [kunden, zeilenJeKunde],
   );
@@ -126,6 +150,7 @@ export function KundenAnsicht({
                 aria-current={kunde.id === gewaehlt}
                 onClick={() => onWaehlen(kunde.id)}
               >
+                <Avatar name={kunde.name} />
                 <span className="kundenname">{kunde.name}</span>
                 <span className="kundeninfo">
                   {summen.anzahl} {summen.anzahl === 1 ? 'Auftrag' : 'Aufträge'}
@@ -142,7 +167,8 @@ export function KundenAnsicht({
       {aktuell ? (
         <div className="kundendetail">
           <header className="kundenkopf">
-            <div>
+            <Avatar name={aktuell.kunde.name} gross />
+            <div className="kundenkopf-text">
               <h2>{aktuell.kunde.name}</h2>
               <p>
                 {aktuell.kunde.telefon ? (
@@ -165,28 +191,57 @@ export function KundenAnsicht({
             </div>
           </header>
 
-          <div className="kennzahlen">
-            <div className="summe">
-              <span>Aufträge</span>
-              <strong>{ganzzahl(aktuell.summen.anzahl)}</strong>
+          {KENNZAHLEN.kunde.some((k) => zeige(k.id)) && (
+            <div className="kennzahlen">
+              {zeige('anzahl') && (
+                <Kennzahl
+                  icon={<IconStapel />}
+                  titel="Aufträge"
+                  wert={ganzzahl(aktuell.summen.anzahl)}
+                  unter={`${ganzzahl(aktuell.summen.stk)} Stück`}
+                />
+              )}
+              {zeige('umsatz') && (
+                <Kennzahl
+                  akzent
+                  icon={<IconEuro />}
+                  titel="Umsatz inkl."
+                  wert={geld(aktuell.summen.vkGesamt)}
+                  unter={`netto ${geld(aktuell.summen.vkGesamtNetto)}`}
+                />
+              )}
+              {zeige('db') && (
+                <Kennzahl
+                  icon={<IconTrend />}
+                  titel="DB"
+                  wert={geld(aktuell.summen.db)}
+                  unter="Deckungsbeitrag"
+                  chip={
+                    aktuell.summen.vkGesamtNetto > 0
+                      ? { text: prozent(aktuell.summen.db / aktuell.summen.vkGesamtNetto), ton: 'gut' }
+                      : undefined
+                  }
+                />
+              )}
+              {zeige('offen') && (
+                <Kennzahl
+                  icon={<IconUhr />}
+                  titel="Offen"
+                  wert={geld(aktuell.summen.offen)}
+                  unter={`${ganzzahl(aktuell.summen.offenAnzahl)} nicht bezahlt`}
+                  chip={aktuell.summen.offenAnzahl > 0 ? { text: 'offen', ton: 'warn' } : undefined}
+                />
+              )}
+              {zeige('letzter') && (
+                <Kennzahl
+                  icon={<IconKalender />}
+                  titel="Letzter Auftrag"
+                  wert={datumDe(aktuell.letzterAuftrag) || '–'}
+                  unter={aktuell.ersterAuftrag ? `Kunde seit ${datumDe(aktuell.ersterAuftrag)}` : undefined}
+                />
+              )}
             </div>
-            <div className="summe hervor">
-              <span>Umsatz inkl.</span>
-              <strong>{geld(aktuell.summen.vkGesamt)}</strong>
-            </div>
-            <div className="summe">
-              <span>DB</span>
-              <strong>{geld(aktuell.summen.db)}</strong>
-            </div>
-            <div className={`summe${aktuell.summen.offenAnzahl ? ' offen' : ''}`}>
-              <span>Offen ({aktuell.summen.offenAnzahl})</span>
-              <strong>{geld(aktuell.summen.offen)}</strong>
-            </div>
-            <div className="summe">
-              <span>Letzter Auftrag</span>
-              <strong>{datumDe(aktuell.letzterAuftrag) || '–'}</strong>
-            </div>
-          </div>
+          )}
 
           <Tabelle
             zeilen={eigeneZeilen}

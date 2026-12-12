@@ -5,7 +5,7 @@ Excel-Tabelle mit Makros ablöst. Aufträge und Kunden werden in einer
 Weboberfläche gepflegt, die Daten bleiben in einer SQLite-Datei auf dem
 eigenen Rechner.
 
-![Auftragstabelle mit Filtern und Summen](docs/auftraege.png)
+![Auftragsansicht im hellen Farbschema mit Kennzahlen, Filtern und Tabelle](docs/auftraege.png)
 
 Die Screenshots zeigen frei erfundene Beispieldaten (`npm run demo`).
 
@@ -33,7 +33,10 @@ Dateneingabe zu ergänzen.
 - Filterzeile je Spalte: Text, Zahlenvergleiche (`>100`, `<=50`), Bereiche
   (`100-200`) und `leer`
 - Sortieren per Klick auf die Überschrift, Standard: neueste zuerst
-- Summen der aktuellen Auswahl inklusive offener Beträge
+- Kennzahlen der aktuellen Auswahl über der Tabelle: Aufträge, Umsatz,
+  Einkauf, Deckungsbeitrag mit Marge und offene Beträge
+- Auftragsdialog in klar getrennten Gruppen (Kunde, Auftrag, Preise,
+  Bezahlung, Bestellung & Lager, Notiz) mit Live-Berechnung wie in Excel
 
 **Kunden**
 
@@ -42,7 +45,16 @@ Dateneingabe zu ergänzen.
 - Neue Bestellung direkt beim Kunden anlegen; im Auftragsdialog werden
   bestehende Kunden beim Tippen vorgeschlagen
 
-![Kundenansicht mit Kennzahlen und Aufträgen](docs/kunden.png)
+**Darstellung**
+
+- Oberfläche in Glasoptik mit orangem Akzent
+- Zwei Farbschemata, umschaltbar über das Zahnrad unten links:
+  Orange · Weiß und Orange · Schwarz. Die Wahl wird gespeichert; beim
+  ersten Start gilt die Einstellung des Betriebssystems.
+- Kennzahl-Karten in den Einstellungen einzeln ein- und ausblendbar,
+  getrennt für die Aufträge-Übersicht und die Kundenansicht
+
+![Kundenansicht im dunklen Farbschema](docs/kunden.png)
 
 ## Von Excel übernommen
 

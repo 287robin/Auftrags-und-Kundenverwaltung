@@ -12,14 +12,19 @@ import {
   summiere,
 } from '../filter.ts';
 import type { BezFilter, Filter, Sortierung } from '../filter.ts';
-import { anzahl, ganzzahl, geld } from '../format.ts';
+import { anzahl, ganzzahl, geld, prozent } from '../format.ts';
+import { KENNZAHLEN } from '../kennzahlen.ts';
+import type { KennzahlId } from '../kennzahlen.ts';
 import { SPALTEN } from '../spalten.ts';
 import type { Zeile } from '../spalten.ts';
-import { IconSchliessen, IconSuche } from './Icons.tsx';
+import { IconEuro, IconPaket, IconSchliessen, IconStapel, IconSuche, IconTrend, IconUhr } from './Icons.tsx';
+import { Kennzahl } from './Kennzahl.tsx';
 import { Tabelle } from './Tabelle.tsx';
 
 interface Props {
   zeilen: Zeile[];
+  /** In den Einstellungen ausgeblendete Kennzahl-Karten */
+  ausgeblendet: readonly string[];
   onOeffnen: (a: Auftrag) => void;
   onKunde: (kundeId: number) => void;
   onAendern: (a: Auftrag, aenderung: Partial<AuftragEingabe>) => Promise<void>;
@@ -31,7 +36,7 @@ const BEZ_AUSWAHL: { wert: BezFilter; titel: string }[] = [
   { wert: 'bezahlt', titel: 'Bezahlt' },
 ];
 
-export function AuftraegeAnsicht({ zeilen, onOeffnen, onKunde, onAendern }: Props) {
+export function AuftraegeAnsicht({ zeilen, ausgeblendet, onOeffnen, onKunde, onAendern }: Props) {
   const [filter, setFilter] = useState<Filter>(LEERER_FILTER);
   const [sortierung, setSortierung] = useState<Sortierung>(STANDARD_SORTIERUNG);
   // Beim Tippen bleibt das Eingabefeld flüssig, die Tabelle zieht kurz danach nach.
@@ -55,9 +60,55 @@ export function AuftraegeAnsicht({ zeilen, onOeffnen, onKunde, onAendern }: Prop
   const gewaehltesJahr =
     filter.von.endsWith('-01-01') && filter.bis === `${filter.von.slice(0, 4)}-12-31` ? filter.von.slice(0, 4) : '';
   const aktiv = istFilterAktiv(filter);
+  const zeige = (id: KennzahlId<'auftraege'>) => !ausgeblendet.includes(id);
 
   return (
     <section className="ansicht">
+      {KENNZAHLEN.auftraege.some((k) => zeige(k.id)) && (
+        <div className="kennzahlen" aria-label="Summen der angezeigten Aufträge">
+          {zeige('anzahl') && (
+            <Kennzahl
+              icon={<IconStapel />}
+              titel="Aufträge"
+              wert={ganzzahl(summen.anzahl)}
+              unter={`${aktiv ? `von ${ganzzahl(zeilen.length)} · ` : ''}${anzahl(summen.stk)} Stück`}
+            />
+          )}
+          {zeige('vk') && (
+            <Kennzahl
+              akzent
+              icon={<IconEuro />}
+              titel="VK gesamt inkl."
+              wert={geld(summen.vkGesamt)}
+              unter={`netto ${geld(summen.vkGesamtNetto)}`}
+            />
+          )}
+          {zeige('ek') && (
+            <Kennzahl icon={<IconPaket />} titel="EK gesamt" wert={geld(summen.ekGesamt)} unter="Einkauf netto" />
+          )}
+          {zeige('db') && (
+            <Kennzahl
+              icon={<IconTrend />}
+              titel="DB"
+              wert={geld(summen.db)}
+              unter="Deckungsbeitrag"
+              chip={summen.vkGesamtNetto > 0 ? { text: prozent(summen.db / summen.vkGesamtNetto), ton: 'gut' } : undefined}
+            />
+          )}
+          {zeige('offen') && (
+            <Kennzahl
+              icon={<IconUhr />}
+              titel="Offen"
+              wert={geld(summen.offen)}
+              unter={
+                summen.offenAnzahl === 1 ? '1 Auftrag nicht bezahlt' : `${ganzzahl(summen.offenAnzahl)} Aufträge nicht bezahlt`
+              }
+              chip={summen.offenAnzahl > 0 ? { text: 'offen', ton: 'warn' } : { text: 'alles bezahlt', ton: 'gut' }}
+            />
+          )}
+        </div>
+      )}
+
       <div className="filterleiste">
         <label className="suchfeld">
           <IconSuche />
@@ -141,39 +192,6 @@ export function AuftraegeAnsicht({ zeilen, onOeffnen, onKunde, onAendern }: Prop
         leerText={aktiv ? 'Keine Aufträge passen zu diesen Filtern.' : 'Noch keine Aufträge vorhanden.'}
       />
 
-      <footer className="summenleiste">
-        <div className="summe">
-          <span>Aufträge</span>
-          <strong>
-            {ganzzahl(summen.anzahl)}
-            {aktiv && <small> von {ganzzahl(zeilen.length)}</small>}
-          </strong>
-        </div>
-        <div className="summe">
-          <span>Stk.</span>
-          <strong>{anzahl(summen.stk)}</strong>
-        </div>
-        <div className="summe hervor">
-          <span>VK gesamt inkl.</span>
-          <strong>{geld(summen.vkGesamt)}</strong>
-        </div>
-        <div className="summe">
-          <span>EK gesamt netto</span>
-          <strong>{geld(summen.ekGesamt)}</strong>
-        </div>
-        <div className="summe">
-          <span>VK gesamt netto</span>
-          <strong>{geld(summen.vkGesamtNetto)}</strong>
-        </div>
-        <div className="summe">
-          <span>DB</span>
-          <strong>{geld(summen.db)}</strong>
-        </div>
-        <div className={`summe${summen.offenAnzahl ? ' offen' : ''}`}>
-          <span>Offen ({ganzzahl(summen.offenAnzahl)})</span>
-          <strong>{geld(summen.offen)}</strong>
-        </div>
-      </footer>
     </section>
   );
 }

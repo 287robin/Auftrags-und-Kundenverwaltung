@@ -7,6 +7,7 @@ import { berechne, heute, namensSchluessel, verknuepfePreise } from '../../share
 import type { Auftrag, AuftragEingabe, Kunde, KundeEingabe } from '../../shared/types.ts';
 import { fuerEingabe, geld, leseZahl } from '../format.ts';
 import { Dialog } from './Dialog.tsx';
+import { IconEuro, IconKunden, IconPaket, IconStapel, IconStift, IconTrend, IconUhr } from './Icons.tsx';
 
 interface Props {
   /** Vorhandener Auftrag zum Bearbeiten; ohne Angabe wird ein neuer angelegt. */
@@ -170,182 +171,238 @@ export function AuftragDialog({ auftrag, kundeId, kunden, bestellVorschlaege, on
   return (
     <Dialog
       titel={auftrag ? 'Auftrag bearbeiten' : 'Neuer Auftrag'}
-      untertitel={auftrag ? undefined : 'Bestehenden Kunden suchen oder einfach einen neuen Namen eintippen.'}
-      breit
+      klasse="auftragsdialog"
       onSchliessen={onSchliessen}
     >
       <form onSubmit={(e) => void absenden(e)} className="formular">
-        <div className="raster">
-          <div className="feld spanne-4 kundenfeld">
-            <label htmlFor="auftrag-kunde">Kunde</label>
-            <input
-              id="auftrag-kunde"
-              value={kundeText}
-              onChange={(e) => {
-                setKundeText(e.target.value);
-                setVorschlaegeOffen(true);
-              }}
-              onFocus={() => setVorschlaegeOffen(true)}
-              onBlur={() => setVorschlaegeOffen(false)}
-              data-startfokus={!startKunde}
-              autoComplete="off"
-              role="combobox"
-              aria-expanded={vorschlaegeOffen && vorschlaege.length > 0}
-              aria-controls="kunden-vorschlaege"
-              placeholder="Name eintippen …"
-            />
-            {vorschlaegeOffen && vorschlaege.length > 0 && !(vorschlaege.length === 1 && gewaehlterKunde) && (
-              <ul className="vorschlaege" id="kunden-vorschlaege" role="listbox">
-                {vorschlaege.map((k) => (
-                  <li key={k.id} role="option" aria-selected={k.id === gewaehlterKunde?.id}>
-                    {/* onMouseDown statt onClick, damit die Auswahl vor dem Blur des Eingabefelds greift. */}
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        setKundeText(k.name);
-                        setVorschlaegeOffen(false);
-                      }}
-                    >
-                      <span>{k.name}</span>
-                      <small>{k.telefon}</small>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className={`feldhinweis${neuerKunde ? ' neu' : ''}`}>
-              {gewaehlterKunde
-                ? `Bestehender Kunde${gewaehlterKunde.telefon ? ` · Tel. ${gewaehlterKunde.telefon}` : ''}`
-                : neuerKunde
-                  ? 'Neuer Kunde – wird beim Speichern angelegt.'
-                  : ' '}
-            </p>
-          </div>
-          {neuerKunde ? (
-            <label className="feld spanne-2">
-              <span>Telefon (neuer Kunde)</span>
-              <input value={kundeTelefon} onChange={(e) => setKundeTelefon(e.target.value)} inputMode="tel" />
-            </label>
-          ) : (
-            <span className="spanne-2" />
-          )}
-
-          <label className="feld spanne-2">
-            <span>Datum</span>
-            <input type="date" value={f.datum} onChange={(e) => setze({ datum: e.target.value })} />
-          </label>
-          <label className="feld spanne-1">
-            <span>Stk.</span>
-            <input value={f.stk} onChange={(e) => setze({ stk: e.target.value })} inputMode="decimal" />
-          </label>
-          <label className="feld spanne-3">
-            <span>Bestellung</span>
-            <input
-              value={f.bestellung}
-              onChange={(e) => setze({ bestellung: e.target.value })}
-              list="bestell-vorschlaege"
-              placeholder="Wo bestellt?"
-            />
-            <datalist id="bestell-vorschlaege">
-              {bestellVorschlaege.map((b) => (
-                <option key={b} value={b} />
-              ))}
-            </datalist>
-          </label>
-
-          <label className="feld spanne-6">
-            <span>Artikel</span>
-            <input value={f.artikel} onChange={(e) => setze({ artikel: e.target.value })} data-startfokus={!!startKunde && !auftrag} />
-          </label>
-
-          <label className="feld spanne-2">
-            <span>Netto EK</span>
-            <input value={f.ekNetto} onChange={(e) => setze({ ekNetto: e.target.value })} inputMode="decimal" />
-          </label>
-          <label className="feld spanne-2">
-            <span>VK Stk. netto</span>
-            <input value={f.vkNetto} onChange={(e) => setzePreis('vkNetto', e.target.value)} inputMode="decimal" />
-          </label>
-          <label className="feld spanne-2">
-            <span>VK Stk. inkl.</span>
-            <input value={f.vkBrutto} onChange={(e) => setzePreis('vkBrutto', e.target.value)} inputMode="decimal" />
-          </label>
-          <p className="feldhinweis spanne-6 rechts">
-            Netto und inkl. rechnen sich gegenseitig um (20 % USt) – einen der beiden Preise eingeben genügt.
-          </p>
-        </div>
-
-        <dl className="vorschau">
-          <div>
-            <dt>inkl. EK</dt>
-            <dd>{geld(vorschau.inklEk) || '–'}</dd>
-          </div>
-          <div>
-            <dt>EK gesamt</dt>
-            <dd>{geld(vorschau.ekGesamt) || '–'}</dd>
-          </div>
-          <div>
-            <dt>VK gesamt netto</dt>
-            <dd>{geld(vorschau.vkGesamtNetto) || '–'}</dd>
-          </div>
-          <div>
-            <dt>DB</dt>
-            <dd>{geld(vorschau.db) || '–'}</dd>
-          </div>
-          <div className="hervor">
-            <dt>VK gesamt inkl.</dt>
-            <dd>{geld(vorschau.vkGesamt) || '–'}</dd>
-          </div>
-        </dl>
-
-        <div className="raster">
-          <div className="feld spanne-3">
-            <span id="bez-titel">bez.</span>
-            <div className="bezwahl">
-              <div className="umschalter" role="group" aria-labelledby="bez-titel">
-                <button type="button" className={f.bez.trim().toLowerCase() === '0b' ? 'aktiv' : ''} onClick={() => setze({ bez: '0b' })}>
-                  0b · offen
-                </button>
-                <button type="button" className={f.bez.trim().toLowerCase() === 'x' ? 'aktiv' : ''} onClick={() => setze({ bez: 'x' })}>
-                  x · bezahlt
-                </button>
+        <div className="formspalten">
+          <div className="formspalte">
+            <section className="formgruppe" aria-labelledby="gruppe-kunde">
+              <h3 className="gruppentitel" id="gruppe-kunde">
+                <IconKunden /> Kunde
+              </h3>
+              <div className="raster">
+                <div className="feld spanne-4 kundenfeld">
+                  <label htmlFor="auftrag-kunde">Name</label>
+                  <input
+                    id="auftrag-kunde"
+                    value={kundeText}
+                    onChange={(e) => {
+                      setKundeText(e.target.value);
+                      setVorschlaegeOffen(true);
+                    }}
+                    onFocus={() => setVorschlaegeOffen(true)}
+                    onBlur={() => setVorschlaegeOffen(false)}
+                    data-startfokus={!startKunde}
+                    autoComplete="off"
+                    role="combobox"
+                    aria-expanded={vorschlaegeOffen && vorschlaege.length > 0}
+                    aria-controls="kunden-vorschlaege"
+                    placeholder="Name eintippen …"
+                  />
+                  {vorschlaegeOffen && vorschlaege.length > 0 && !(vorschlaege.length === 1 && gewaehlterKunde) && (
+                    <ul className="vorschlaege" id="kunden-vorschlaege" role="listbox">
+                      {vorschlaege.map((k) => (
+                        <li key={k.id} role="option" aria-selected={k.id === gewaehlterKunde?.id}>
+                          {/* onMouseDown statt onClick, damit die Auswahl vor dem Blur des Eingabefelds greift. */}
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setKundeText(k.name);
+                              setVorschlaegeOffen(false);
+                            }}
+                          >
+                            <span>{k.name}</span>
+                            <small>{k.telefon}</small>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className={`feldhinweis${neuerKunde ? ' neu' : ''}`}>
+                    {gewaehlterKunde
+                      ? 'Bestehender Kunde'
+                      : neuerKunde
+                        ? 'Neuer Kunde – wird beim Speichern angelegt.'
+                        : 'Bestehenden Kunden suchen oder neuen Namen eintippen.'}
+                  </p>
+                </div>
+                {/* Bei bestehenden Kunden nur zur Ansicht; geändert wird sie über „Kunde bearbeiten“. */}
+                <label className="feld spanne-2">
+                  <span>Telefon</span>
+                  <input
+                    value={gewaehlterKunde ? gewaehlterKunde.telefon : kundeTelefon}
+                    onChange={(e) => setKundeTelefon(e.target.value)}
+                    readOnly={!!gewaehlterKunde}
+                    disabled={!gewaehlterKunde && !neuerKunde}
+                    inputMode="tel"
+                  />
+                </label>
               </div>
-              <input value={f.bez} onChange={(e) => setze({ bez: e.target.value })} aria-label="bez. als Text" maxLength={50} />
-            </div>
-          </div>
-          <label className="feld spanne-3">
-            <span>VK gesamt von Hand (optional)</span>
-            <input
-              value={f.vkGesamtManuell}
-              onChange={(e) => setze({ vkGesamtManuell: e.target.value })}
-              inputMode="decimal"
-              placeholder="leer = Stk. × VK inkl."
-            />
-          </label>
+            </section>
 
-          <label className="feld spanne-2">
-            <span>Tel.</span>
-            <input value={f.tel} onChange={(e) => setze({ tel: e.target.value })} />
-          </label>
-          <label className="feld spanne-2">
-            <span>Tel:</span>
-            <input value={f.tel2} onChange={(e) => setze({ tel2: e.target.value })} />
-          </label>
-          <label className="feld spanne-2">
-            <span>Lager</span>
-            <input value={f.lager} onChange={(e) => setze({ lager: e.target.value })} />
-          </label>
-          <label className="feld spanne-3">
-            <span>Notiz</span>
-            <input value={f.notiz} onChange={(e) => setze({ notiz: e.target.value })} />
-          </label>
-          <label className="feld spanne-3">
-            <span>Artikel-Link (optional)</span>
-            <input value={f.artikelLink} onChange={(e) => setze({ artikelLink: e.target.value })} placeholder="https://…" inputMode="url" />
-          </label>
+            <section className="formgruppe" aria-labelledby="gruppe-auftrag">
+              <h3 className="gruppentitel" id="gruppe-auftrag">
+                <IconPaket /> Auftrag
+              </h3>
+              <div className="raster">
+                <label className="feld spanne-6">
+                  <span>Artikel</span>
+                  <input
+                    value={f.artikel}
+                    onChange={(e) => setze({ artikel: e.target.value })}
+                    data-startfokus={!!startKunde && !auftrag}
+                    placeholder="z. B. 205/55 R16 91 H"
+                  />
+                </label>
+                <label className="feld spanne-2">
+                  <span>Datum</span>
+                  <input type="date" value={f.datum} onChange={(e) => setze({ datum: e.target.value })} />
+                </label>
+                <label className="feld spanne-1">
+                  <span>Stk.</span>
+                  <input value={f.stk} onChange={(e) => setze({ stk: e.target.value })} inputMode="decimal" />
+                </label>
+                <label className="feld spanne-3">
+                  <span>Artikel-Link (optional)</span>
+                  <input
+                    value={f.artikelLink}
+                    onChange={(e) => setze({ artikelLink: e.target.value })}
+                    placeholder="https://…"
+                    inputMode="url"
+                  />
+                </label>
+              </div>
+            </section>
+
+            <section className="formgruppe" aria-labelledby="gruppe-preise">
+              <h3 className="gruppentitel" id="gruppe-preise">
+                <IconEuro /> Preise je Stück
+              </h3>
+              <div className="raster">
+                <label className="feld spanne-2">
+                  <span>Netto EK</span>
+                  <input value={f.ekNetto} onChange={(e) => setze({ ekNetto: e.target.value })} inputMode="decimal" />
+                </label>
+                <label className="feld spanne-2">
+                  <span>VK Stk. netto</span>
+                  <input value={f.vkNetto} onChange={(e) => setzePreis('vkNetto', e.target.value)} inputMode="decimal" />
+                </label>
+                <label className="feld spanne-2">
+                  <span>VK Stk. inkl.</span>
+                  <input value={f.vkBrutto} onChange={(e) => setzePreis('vkBrutto', e.target.value)} inputMode="decimal" />
+                </label>
+                <p className="feldhinweis spanne-6 rechts">
+                  Netto und inkl. rechnen sich gegenseitig um (20 % USt) – ein Preis genügt.
+                </p>
+                <label className="feld spanne-3">
+                  <span>VK gesamt von Hand (optional)</span>
+                  <input
+                    value={f.vkGesamtManuell}
+                    onChange={(e) => setze({ vkGesamtManuell: e.target.value })}
+                    inputMode="decimal"
+                    placeholder="leer = Stk. × VK inkl."
+                  />
+                </label>
+              </div>
+            </section>
+          </div>
+
+          <div className="formspalte">
+            <section className="formgruppe" aria-labelledby="gruppe-bezahlung">
+              <h3 className="gruppentitel" id="gruppe-bezahlung">
+                <IconUhr /> Bezahlung <small>bez.</small>
+              </h3>
+              <div className="bezwahl">
+                <div className="umschalter" role="group" aria-labelledby="gruppe-bezahlung">
+                  <button type="button" className={f.bez.trim().toLowerCase() === '0b' ? 'aktiv' : ''} onClick={() => setze({ bez: '0b' })}>
+                    0b · offen
+                  </button>
+                  <button type="button" className={f.bez.trim().toLowerCase() === 'x' ? 'aktiv' : ''} onClick={() => setze({ bez: 'x' })}>
+                    x · bezahlt
+                  </button>
+                </div>
+                <input value={f.bez} onChange={(e) => setze({ bez: e.target.value })} aria-label="bez. als Text" maxLength={50} />
+              </div>
+            </section>
+
+            <section className="formgruppe" aria-labelledby="gruppe-bestellung">
+              <h3 className="gruppentitel" id="gruppe-bestellung">
+                <IconStapel /> Bestellung &amp; Lager
+              </h3>
+              <div className="raster">
+                <label className="feld spanne-6">
+                  <span>Bestellung</span>
+                  <input
+                    value={f.bestellung}
+                    onChange={(e) => setze({ bestellung: e.target.value })}
+                    list="bestell-vorschlaege"
+                    placeholder="Wo bestellt?"
+                  />
+                  <datalist id="bestell-vorschlaege">
+                    {bestellVorschlaege.map((b) => (
+                      <option key={b} value={b} />
+                    ))}
+                  </datalist>
+                </label>
+                <label className="feld spanne-3">
+                  <span>Tel.</span>
+                  <input value={f.tel} onChange={(e) => setze({ tel: e.target.value })} />
+                </label>
+                <label className="feld spanne-3">
+                  <span>Tel:</span>
+                  <input value={f.tel2} onChange={(e) => setze({ tel2: e.target.value })} />
+                </label>
+                <label className="feld spanne-6">
+                  <span>Lager</span>
+                  <input value={f.lager} onChange={(e) => setze({ lager: e.target.value })} />
+                </label>
+              </div>
+            </section>
+
+            <section className="formgruppe" aria-labelledby="gruppe-notiz">
+              <h3 className="gruppentitel" id="gruppe-notiz">
+                <IconStift /> Notiz
+              </h3>
+              <textarea
+                value={f.notiz}
+                onChange={(e) => setze({ notiz: e.target.value })}
+                rows={3}
+                aria-labelledby="gruppe-notiz"
+              />
+            </section>
+          </div>
         </div>
+
+        <section className="formgruppe" aria-labelledby="gruppe-berechnung">
+          <h3 className="gruppentitel" id="gruppe-berechnung">
+            <IconTrend /> Berechnung <small>wie in der Excel-Tabelle</small>
+          </h3>
+          <dl className="vorschau">
+            <div>
+              <dt>inkl. EK</dt>
+              <dd>{geld(vorschau.inklEk) || '–'}</dd>
+            </div>
+            <div>
+              <dt>EK gesamt</dt>
+              <dd>{geld(vorschau.ekGesamt) || '–'}</dd>
+            </div>
+            <div>
+              <dt>VK gesamt netto</dt>
+              <dd>{geld(vorschau.vkGesamtNetto) || '–'}</dd>
+            </div>
+            <div>
+              <dt>DB</dt>
+              <dd>{geld(vorschau.db) || '–'}</dd>
+            </div>
+            <div className="hervor">
+              <dt>VK gesamt inkl.</dt>
+              <dd>{geld(vorschau.vkGesamt) || '–'}</dd>
+            </div>
+          </dl>
+        </section>
 
         {fehler && (
           <p className="fehlermeldung" role="alert">

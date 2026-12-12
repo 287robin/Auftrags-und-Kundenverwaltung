@@ -1,30 +1,143 @@
-/* Schwarz mit warmem, orangem Schimmer. Alle Farben stehen als Variablen oben. */
+/*
+ * Glas-Optik mit orangem Akzent in zwei Farbschemata:
+ *   [data-theme='hell']    Orange · Weiß
+ *   [data-theme='dunkel']  Orange · Schwarz
+ * Alle Farben stehen als Variablen in diesen beiden Blöcken. Die Blöcke
+ * gelten auch für einzelne Elemente (z. B. die Vorschau in den Einstellungen).
+ */
 
-:root {
+[data-theme='hell'] {
+  color-scheme: light;
+
+  --grund: #f3ebe2;
+  --bg-a: rgb(255 146 40 / 0.42);
+  --bg-b: rgb(255 214 176 / 0.85);
+  --bg-c: rgb(255 116 20 / 0.26);
+  --ring: rgb(255 132 30 / 0.2);
+
+  --glas: rgb(255 255 255 / 0.5);
+  --glas-stark: rgb(250 243 235 / 0.92);
+  --glas-rand: rgb(255 255 255 / 0.78);
+  --glas-glanz: rgb(255 255 255 / 0.95);
+  --glas-schatten: 0 24px 60px rgb(120 60 10 / 0.13), 0 2px 8px rgb(120 60 10 / 0.05);
+  --seitenleiste: linear-gradient(180deg, rgb(255 160 80 / 0.46), rgb(255 140 50 / 0.24)), rgb(255 255 255 / 0.36);
+
+  --karte: rgb(255 255 255 / 0.68);
+  --karte-rand: rgb(255 255 255 / 0.92);
+  --karte-schatten: 0 1px 2px rgb(90 45 0 / 0.05), 0 10px 26px rgb(120 60 10 / 0.07);
+
+  --linie: rgb(70 35 0 / 0.07);
+  --linie-stark: rgb(70 35 0 / 0.13);
+
+  --text: #1f1712;
+  --text-2: #66574a;
+  --text-3: #958473;
+
+  --akzent: #f27a0a;
+  --akzent-text: #b05200;
+  --akzent-weich: rgb(242 122 10 / 0.14);
+  --akzent-hauch: rgb(242 122 10 / 0.07);
+  --akzent-verlauf: linear-gradient(135deg, #ffad5a 0%, #f47a0c 55%, #e86400 100%);
+  --auf-akzent: #2a1403;
+
+  --invers: #1f1712;
+  --auf-invers: #fff8f1;
+  --nav-aktiv: #ffffff;
+  --nav-aktiv-text: #1f1712;
+  --nav-aktiv-icon: #e26c00;
+  --nav-aktiv-schatten: 0 6px 16px rgb(120 60 10 / 0.14);
+
+  --eingabe: rgb(255 255 255 / 0.72);
+  --eingabe-rand: rgb(70 35 0 / 0.12);
+
+  --zeile: #fffdfa;
+  --zeile-2: #fbf6f0;
+  --zeile-hover: #fff0e0;
+  --kopf: #f6ede3;
+  --filterkopf: #faf4ed;
+
+  --gut: #17794a;
+  --gut-weich: rgb(23 160 90 / 0.13);
+  --rot: #c3311e;
+  --rot-weich: rgb(210 60 40 / 0.09);
+  --abdunkeln: rgb(60 30 5 / 0.22);
+}
+
+[data-theme='dunkel'] {
   color-scheme: dark;
 
-  --grund: #0b0907;
-  --flaeche: #13100d;
-  --flaeche-2: #17130f;
-  --flaeche-3: #221b14;
-  --rand: #2b231b;
-  --rand-stark: #45372a;
+  --grund: #090706;
+  --bg-a: rgb(255 120 20 / 0.3);
+  --bg-b: rgb(255 160 80 / 0.1);
+  --bg-c: rgb(255 96 0 / 0.17);
+  --ring: rgb(255 138 30 / 0.13);
+
+  --glas: rgb(26 20 15 / 0.58);
+  --glas-stark: rgb(29 23 18 / 0.9);
+  --glas-rand: rgb(255 255 255 / 0.08);
+  --glas-glanz: rgb(255 255 255 / 0.07);
+  --glas-schatten: 0 24px 60px rgb(0 0 0 / 0.5);
+  --seitenleiste: linear-gradient(180deg, rgb(255 138 30 / 0.14), rgb(255 138 30 / 0.03)), rgb(22 17 13 / 0.6);
+
+  --karte: rgb(255 255 255 / 0.045);
+  --karte-rand: rgb(255 255 255 / 0.08);
+  --karte-schatten: 0 12px 30px rgb(0 0 0 / 0.22);
+
+  --linie: rgb(255 255 255 / 0.05);
+  --linie-stark: rgb(255 255 255 / 0.1);
 
   --text: #f5eee7;
   --text-2: #b9ab9b;
-  --text-3: #85786a;
+  --text-3: #86796b;
 
   --akzent: #ff8a1e;
-  --akzent-hell: #ffab57;
-  --akzent-tief: #e36d00;
-  --akzent-weich: rgb(255 138 30 / 0.13);
-  --akzent-hauch: rgb(255 138 30 / 0.06);
+  --akzent-text: #ffab57;
+  --akzent-weich: rgb(255 138 30 / 0.15);
+  --akzent-hauch: rgb(255 138 30 / 0.07);
+  --akzent-verlauf: linear-gradient(135deg, #ffad5a 0%, #ff8a1e 50%, #e56500 100%);
   --auf-akzent: #1c0f02;
+
+  --invers: #f5eee7;
+  --auf-invers: #17110c;
+  --nav-aktiv: linear-gradient(135deg, #ffa449, #ec6e00);
+  --nav-aktiv-text: #1c0f02;
+  --nav-aktiv-icon: #1c0f02;
+  --nav-aktiv-schatten: 0 8px 20px rgb(255 122 10 / 0.22);
+
+  --eingabe: rgb(0 0 0 / 0.28);
+  --eingabe-rand: rgb(255 255 255 / 0.1);
+
+  --zeile: #15110d;
+  --zeile-2: #19140f;
+  --zeile-hover: #261c13;
+  --kopf: #201912;
+  --filterkopf: #1a140f;
+
+  --gut: #5fd394;
+  --gut-weich: rgb(95 211 148 / 0.12);
   --rot: #ff7566;
+  --rot-weich: rgb(255 117 102 / 0.1);
+  --abdunkeln: rgb(0 0 0 / 0.6);
+}
 
-  --radius: 8px;
-  --schatten: 0 18px 50px rgb(0 0 0 / 0.55);
+/* Hintergrund: weiche Lichtflecken und ein angedeuteter Reifen, die durch das Glas schimmern. */
+[data-theme] {
+  --hintergrund:
+    radial-gradient(42% 52% at 6% 0%, var(--bg-a), transparent 70%),
+    radial-gradient(40% 48% at 100% 100%, var(--bg-c), transparent 70%),
+    radial-gradient(50% 36% at 58% 8%, var(--bg-b), transparent 72%),
+    radial-gradient(
+      circle at 86% 80%,
+      transparent 0 13.6%,
+      var(--ring) 14% 17.6%,
+      transparent 18%
+    ),
+    var(--grund);
+  --radius: 12px;
+  --schatten: 0 18px 50px rgb(0 0 0 / 0.28);
+}
 
+:root {
   font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
   font-size: 14px;
   line-height: 1.4;
@@ -46,10 +159,16 @@ body,
 }
 
 body {
-  background:
-    radial-gradient(1100px 560px at -8% -12%, rgb(255 138 30 / 0.14), transparent 62%),
-    radial-gradient(900px 520px at 108% 112%, rgb(255 110 0 / 0.07), transparent 60%), var(--grund);
   overflow: hidden;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--hintergrund);
+  pointer-events: none;
 }
 
 button,
@@ -61,48 +180,88 @@ textarea {
 }
 
 :focus-visible {
-  outline: 2px solid var(--akzent-hell);
+  outline: 2px solid var(--akzent);
   outline-offset: 1px;
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--rand-stark) transparent;
+  scrollbar-color: var(--linie-stark) transparent;
+}
+
+h1,
+h2,
+h3 {
+  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
 }
 
 /* ---------- Grundaufbau ---------- */
 
 .app {
   display: grid;
-  grid-template-columns: 228px minmax(0, 1fr);
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 12px;
   height: 100%;
+  padding: 12px;
+}
+
+.seitenleiste,
+.inhalt {
+  border: 1px solid var(--glas-rand);
+  box-shadow:
+    var(--glas-schatten),
+    inset 0 1px 0 var(--glas-glanz);
+  -webkit-backdrop-filter: blur(28px) saturate(1.5);
+  backdrop-filter: blur(28px) saturate(1.5);
 }
 
 .seitenleiste {
   display: flex;
   flex-direction: column;
-  padding: 18px 12px 14px;
-  border-right: 1px solid var(--rand);
-  background: linear-gradient(180deg, rgb(255 138 30 / 0.07), transparent 38%), rgb(10 8 6 / 0.72);
+  min-height: 0;
+  padding: 14px 10px 10px;
+  border-radius: 22px;
+  background: var(--seitenleiste);
 }
 
 .marke {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 4px 8px 20px;
-  color: var(--akzent);
+  justify-content: center;
+  padding: 0 0 14px;
 }
 
-.marke strong {
+.markenbild {
   display: block;
-  font-size: 17px;
-  letter-spacing: 0.01em;
-  color: var(--text);
+  width: 100%;
+  height: auto;
+  /* Die weißen Reifen brauchen auf hellem Glas eine leichte Kontur. */
+  filter: drop-shadow(0 1px 1.5px rgb(60 30 5 / 0.28));
 }
 
-.marke span {
-  font-size: 12px;
+[data-theme='dunkel'] .markenbild {
+  filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.45));
+}
+
+.markenlogo {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--invers);
+  color: var(--akzent);
+  box-shadow: 0 6px 14px rgb(0 0 0 / 0.18);
+}
+
+.menuetitel {
+  margin: 0 0 6px;
+  padding: 0 12px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
   color: var(--text-3);
 }
 
@@ -114,50 +273,62 @@ textarea {
   list-style: none;
 }
 
-.seitenleiste li button {
+.seitenleiste li button,
+.einstellungsknopf {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 9px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 13px;
   background: none;
   color: var(--text-2);
+  font-weight: 550;
   text-align: left;
   cursor: pointer;
 }
 
-.seitenleiste li button span {
-  flex: 1;
-}
-
-.seitenleiste li button small {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-3);
-}
-
-.seitenleiste li button:hover {
+.seitenleiste li button:hover,
+.einstellungsknopf:hover {
   background: var(--akzent-hauch);
   color: var(--text);
 }
 
 .seitenleiste li button.aktiv {
-  border-color: rgb(255 138 30 / 0.28);
-  background: var(--akzent-weich);
-  color: var(--akzent-hell);
-  font-weight: 600;
+  background: var(--nav-aktiv);
+  color: var(--nav-aktiv-text);
+  font-weight: 650;
+  box-shadow: var(--nav-aktiv-schatten);
 }
 
-.seitenleiste li button.aktiv small {
-  color: var(--akzent-hell);
+.seitenleiste li button.aktiv svg {
+  color: var(--nav-aktiv-icon);
 }
 
-.seitenleiste-fuss {
-  margin: auto 8px 0;
-  font-size: 12px;
-  color: var(--text-3);
+/* Zahnrad unten links */
+.einstellungsknopf {
+  margin-top: auto;
+  height: 46px;
+  padding: 0 6px;
+}
+
+.zahnrad {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--glas-rand);
+  border-radius: 50%;
+  background: var(--karte);
+  color: var(--text-2);
+}
+
+.einstellungsknopf:hover .zahnrad,
+.einstellungsknopf.aktiv .zahnrad {
+  color: var(--akzent-text);
 }
 
 .inhalt {
@@ -165,22 +336,36 @@ textarea {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 16px 20px 14px;
-  gap: 12px;
+  gap: 14px;
+  padding: 18px 20px 16px;
+  border-radius: 26px;
+  background: var(--glas);
 }
 
 .kopfleiste {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
 }
 
+.gruss {
+  margin: 0 0 2px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
 .kopfleiste h1 {
   margin: 0;
-  font-size: 22px;
+  font-size: 30px;
   font-weight: 650;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.titelzahl {
+  font-weight: 500;
+  color: var(--text-3);
 }
 
 .zustand {
@@ -197,7 +382,7 @@ textarea {
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  gap: 10px;
+  gap: 12px;
 }
 
 /* ---------- Knöpfe und Eingaben ---------- */
@@ -207,20 +392,21 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  height: 34px;
-  padding: 0 13px;
-  border: 1px solid var(--rand-stark);
-  border-radius: var(--radius);
-  background: var(--flaeche-3);
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--glas-rand);
+  border-radius: 999px;
+  background: var(--karte);
   color: var(--text);
-  font-weight: 550;
+  font-weight: 600;
   white-space: nowrap;
+  box-shadow: var(--karte-schatten);
   cursor: pointer;
 }
 
 .knopf:hover:not(:disabled) {
   border-color: var(--akzent);
-  color: var(--akzent-hell);
+  color: var(--akzent-text);
 }
 
 .knopf:disabled {
@@ -230,41 +416,47 @@ textarea {
 
 .knopf.primaer {
   border-color: transparent;
-  background: linear-gradient(180deg, #ff9d3d, var(--akzent-tief));
+  background: var(--akzent-verlauf);
   color: var(--auf-akzent);
   font-weight: 650;
-  box-shadow: 0 6px 18px rgb(255 122 10 / 0.22);
+  box-shadow:
+    0 8px 20px rgb(255 122 10 / 0.25),
+    inset 0 1px 0 rgb(255 255 255 / 0.35);
 }
 
 .knopf.primaer:hover:not(:disabled) {
   color: var(--auf-akzent);
-  filter: brightness(1.08);
+  filter: brightness(1.06);
 }
 
 .knopf.leise {
   border-color: transparent;
   background: none;
   color: var(--text-2);
+  box-shadow: none;
 }
 
 .knopf.gefahr {
-  border-color: rgb(255 117 102 / 0.4);
+  border-color: var(--rot-weich);
   background: none;
   color: var(--rot);
+  box-shadow: none;
 }
 
 .knopf.gefahr:hover:not(:disabled) {
   border-color: var(--rot);
-  background: rgb(255 117 102 / 0.1);
+  background: var(--rot-weich);
   color: var(--rot);
 }
 
 .knopf.nur-icon {
-  width: 34px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border-color: transparent;
-  background: none;
+  background: var(--karte);
   color: var(--text-2);
+  box-shadow: none;
 }
 
 .knopfgruppe {
@@ -275,28 +467,41 @@ textarea {
 input,
 select,
 textarea {
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--rand-stark);
-  border-radius: var(--radius);
-  background: rgb(0 0 0 / 0.35);
+  height: 36px;
   min-width: 0;
+  padding: 0 12px;
+  border: 1px solid var(--eingabe-rand);
+  border-radius: var(--radius);
+  background: var(--eingabe);
 }
 
 textarea {
   height: auto;
-  padding: 8px 10px;
+  padding: 8px 12px;
   resize: vertical;
 }
 
-input::placeholder {
+/* Nur zur Ansicht: ohne Rahmen, damit es nicht wie ein Eingabefeld wirkt. */
+input[readonly],
+input:disabled {
+  border-color: transparent;
+  background: var(--akzent-hauch);
+  color: var(--text-2);
+}
+
+input:disabled {
+  opacity: 0.6;
+}
+
+input::placeholder,
+textarea::placeholder {
   color: var(--text-3);
 }
 
 input:hover,
 select:hover,
 textarea:hover {
-  border-color: #5a4735;
+  border-color: var(--linie-stark);
 }
 
 input:focus-visible,
@@ -308,7 +513,124 @@ textarea:focus-visible {
 }
 
 select option {
-  background: #1a1510;
+  background: var(--zeile);
+  color: var(--text);
+}
+
+/* ---------- Kennzahlen ---------- */
+
+.kennzahlen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.kennzahl {
+  /* Die Schriftgröße des Werts richtet sich nach der Kartenbreite (cqi). */
+  container-type: inline-size;
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  padding: 12px 14px 11px;
+  border: 1px solid var(--karte-rand);
+  border-radius: 18px;
+  background: var(--karte);
+  box-shadow: var(--karte-schatten);
+}
+
+.kennzahl-kopf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.kennzahl-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--akzent-weich);
+  color: var(--akzent-text);
+}
+
+.kennzahl-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.kennzahl-titel {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kennzahl-kopf .chip {
+  margin-left: auto;
+}
+
+.kennzahl-wert {
+  overflow: hidden;
+  margin-top: 9px;
+  font-size: clamp(15px, 10.5cqi, 21px);
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kennzahl-unter {
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kennzahl.akzent {
+  border-color: transparent;
+  background: var(--akzent-verlauf);
+  color: var(--auf-akzent);
+  box-shadow:
+    0 12px 28px rgb(255 122 10 / 0.24),
+    inset 0 1px 0 rgb(255 255 255 / 0.35);
+}
+
+.kennzahl.akzent .kennzahl-icon {
+  background: rgb(255 255 255 / 0.32);
+  color: var(--auf-akzent);
+}
+
+.kennzahl.akzent .kennzahl-titel,
+.kennzahl.akzent .kennzahl-unter {
+  color: rgb(42 20 3 / 0.72);
+}
+
+.chip {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.chip.gut {
+  background: var(--gut-weich);
+  color: var(--gut);
+}
+
+.chip.warn {
+  background: var(--akzent-weich);
+  color: var(--akzent-text);
 }
 
 /* ---------- Filterleiste ---------- */
@@ -320,24 +642,29 @@ select option {
   gap: 8px 12px;
 }
 
+.filterleiste select,
+.filterleiste input[type='date'] {
+  border-radius: 999px;
+}
+
 .suchfeld {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: 1 1 260px;
   max-width: 420px;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--rand-stark);
-  border-radius: var(--radius);
-  background: rgb(0 0 0 / 0.35);
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--eingabe-rand);
+  border-radius: 999px;
+  background: var(--eingabe);
   color: var(--text-3);
 }
 
 .suchfeld:focus-within {
   border-color: var(--akzent);
   box-shadow: 0 0 0 3px var(--akzent-weich);
-  color: var(--akzent);
+  color: var(--akzent-text);
 }
 
 .suchfeld input {
@@ -360,17 +687,17 @@ select option {
 
 .umschalter {
   display: inline-flex;
-  padding: 2px;
-  border: 1px solid var(--rand-stark);
-  border-radius: var(--radius);
-  background: rgb(0 0 0 / 0.35);
+  padding: 3px;
+  border: 1px solid var(--eingabe-rand);
+  border-radius: 999px;
+  background: var(--eingabe);
 }
 
 .umschalter button {
-  height: 28px;
-  padding: 0 11px;
+  height: 30px;
+  padding: 0 13px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 999px;
   background: none;
   color: var(--text-2);
   white-space: nowrap;
@@ -382,9 +709,10 @@ select option {
 }
 
 .umschalter button.aktiv {
-  background: var(--akzent);
-  color: var(--auf-akzent);
+  background: var(--invers);
+  color: var(--auf-invers);
   font-weight: 650;
+  box-shadow: 0 4px 10px rgb(0 0 0 / 0.14);
 }
 
 /* ---------- Tabelle ---------- */
@@ -393,9 +721,10 @@ select option {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  border: 1px solid var(--rand);
-  border-radius: 10px;
-  background: var(--flaeche);
+  border: 1px solid var(--karte-rand);
+  border-radius: 18px;
+  background: var(--zeile);
+  box-shadow: var(--karte-schatten);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -414,15 +743,15 @@ select option {
 }
 
 .kopfzeile {
-  --zeile-bg: #1d1711;
-  height: 38px;
-  border-bottom: 1px solid var(--rand-stark);
+  --zeile-bg: var(--kopf);
+  height: 40px;
+  border-bottom: 1px solid var(--linie-stark);
 }
 
 .filterzeile {
-  --zeile-bg: #17120e;
-  height: 34px;
-  border-bottom: 1px solid var(--rand-stark);
+  --zeile-bg: var(--filterkopf);
+  height: 36px;
+  border-bottom: 1px solid var(--linie-stark);
 }
 
 .zelle {
@@ -433,7 +762,7 @@ select option {
   min-width: 0;
   padding: 0 10px;
   border: 0;
-  border-right: 1px solid rgb(255 255 255 / 0.035);
+  border-right: 1px solid var(--linie);
   background: var(--zeile-bg);
   color: inherit;
   text-align: left;
@@ -462,7 +791,7 @@ select option {
 
 .kopfzeile button.zelle:not(:disabled):hover,
 .kopfzeile .zelle.sortiert {
-  color: var(--akzent-hell);
+  color: var(--akzent-text);
 }
 
 .sortierpfeil {
@@ -476,10 +805,10 @@ select option {
 .filterzeile input {
   width: 100%;
   height: 26px;
-  padding: 0 6px;
+  padding: 0 7px;
   border-color: transparent;
-  border-radius: 5px;
-  background: rgb(0 0 0 / 0.3);
+  border-radius: 8px;
+  background: var(--eingabe);
   font-size: 12px;
 }
 
@@ -493,7 +822,8 @@ select option {
 }
 
 .filterzeile input::placeholder {
-  color: #5d5246;
+  color: var(--text-3);
+  opacity: 0.7;
 }
 
 .tabellenkoerper {
@@ -502,18 +832,18 @@ select option {
 }
 
 .zeile {
-  --zeile-bg: var(--flaeche);
+  --zeile-bg: var(--zeile);
   position: absolute;
   left: 0;
-  border-bottom: 1px solid rgb(255 255 255 / 0.03);
+  border-bottom: 1px solid var(--linie);
 }
 
 .zeile.ungerade {
-  --zeile-bg: var(--flaeche-2);
+  --zeile-bg: var(--zeile-2);
 }
 
 .zeile:hover {
-  --zeile-bg: #241c14;
+  --zeile-bg: var(--zeile-hover);
 }
 
 .zeile.speichert {
@@ -535,7 +865,7 @@ select option {
 
 .fest-kunde {
   left: 40px;
-  border-right: 1px solid var(--rand-stark);
+  border-right: 1px solid var(--linie-stark);
 }
 
 .zelle.berechnet {
@@ -544,9 +874,13 @@ select option {
 
 /* Die Spalte "VK gesamt" ist wie in Excel farbig hinterlegt. */
 .zelle.hervor {
-  background: color-mix(in srgb, var(--akzent) 11%, var(--zeile-bg));
-  color: #ffd9b0;
-  font-weight: 600;
+  background: color-mix(in srgb, var(--akzent) 10%, var(--zeile-bg));
+  color: var(--akzent-text);
+  font-weight: 650;
+}
+
+.kopfzeile .zelle.hervor {
+  color: var(--akzent-text);
 }
 
 .zelle.editierbar {
@@ -562,8 +896,8 @@ select option {
   height: 28px;
   padding: 0 7px;
   border: 1px solid var(--akzent);
-  border-radius: 5px;
-  background: #0d0a07;
+  border-radius: 7px;
+  background: var(--zeile);
   box-shadow: 0 0 0 3px var(--akzent-weich);
 }
 
@@ -573,7 +907,7 @@ select option {
 
 .zelleneingabe.ungueltig {
   border-color: var(--rot);
-  box-shadow: 0 0 0 3px rgb(255 117 102 / 0.2);
+  box-shadow: 0 0 0 3px var(--rot-weich);
 }
 
 .zeilenknopf {
@@ -582,7 +916,7 @@ select option {
   width: 28px;
   height: 26px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: none;
   color: var(--text-3);
   cursor: pointer;
@@ -590,7 +924,7 @@ select option {
 
 .zeile:hover .zeilenknopf,
 .zeilenknopf:focus-visible {
-  color: var(--akzent);
+  color: var(--akzent-text);
 }
 
 .zeilenknopf:hover {
@@ -611,7 +945,7 @@ select option {
 }
 
 .kundenlink:hover {
-  color: var(--akzent-hell);
+  color: var(--akzent-text);
   text-decoration: underline;
 }
 
@@ -619,11 +953,11 @@ select option {
   display: grid;
   flex: none;
   place-items: center;
-  color: var(--akzent);
+  color: var(--akzent-text);
 }
 
 .artikellink:hover {
-  color: var(--akzent-hell);
+  color: var(--akzent);
 }
 
 .handmarke {
@@ -638,22 +972,23 @@ select option {
 
 .bez {
   display: inline-block;
-  min-width: 24px;
-  padding: 1px 7px;
+  min-width: 26px;
+  padding: 1px 8px;
   border-radius: 999px;
   font-size: 12px;
+  font-weight: 650;
   line-height: 1.5;
   text-align: center;
 }
 
 .bez.bezahlt {
-  color: var(--text-3);
+  background: var(--gut-weich);
+  color: var(--gut);
 }
 
 .bez.offen {
-  background: var(--akzent);
+  background: var(--akzent-verlauf);
   color: var(--auf-akzent);
-  font-weight: 700;
 }
 
 .tabelle-leer {
@@ -664,73 +999,40 @@ select option {
   text-align: center;
 }
 
-/* ---------- Summen ---------- */
-
-.summenleiste,
-.kennzahlen {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.summe {
-  display: grid;
-  gap: 1px;
-  min-width: 118px;
-  padding: 7px 12px;
-  border: 1px solid var(--rand);
-  border-radius: var(--radius);
-  background: var(--flaeche);
-}
-
-.summe span {
-  font-size: 11.5px;
-  color: var(--text-3);
-}
-
-.summe strong {
-  font-size: 15px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-
-.summe small {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--text-3);
-}
-
-.summe.hervor {
-  border-color: rgb(255 138 30 / 0.35);
-  background: var(--akzent-weich);
-}
-
-.summe.hervor strong,
-.summe.offen strong {
-  color: var(--akzent-hell);
-}
-
 /* ---------- Dialoge ---------- */
 
 .dialog {
-  width: min(480px, calc(100vw - 32px));
+  width: min(500px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
   padding: 0;
-  border: 1px solid var(--rand-stark);
-  border-radius: 14px;
-  background: linear-gradient(180deg, rgb(255 138 30 / 0.07), transparent 140px), #14100c;
+  border: 1px solid var(--glas-rand);
+  border-radius: 24px;
+  background: var(--glas-stark);
   color: var(--text);
-  box-shadow: var(--schatten);
+  box-shadow:
+    var(--schatten),
+    inset 0 1px 0 var(--glas-glanz);
+  -webkit-backdrop-filter: blur(30px) saturate(1.4);
+  backdrop-filter: blur(30px) saturate(1.4);
   overflow: auto;
 }
 
 .dialog.breit {
-  width: min(760px, calc(100vw - 32px));
+  width: min(780px, calc(100vw - 32px));
+}
+
+.dialog.auftragsdialog {
+  width: min(1000px, calc(100vw - 32px));
+}
+
+.dialog.einstellungsdialog {
+  width: min(620px, calc(100vw - 32px));
 }
 
 .dialog::backdrop {
-  background: rgb(0 0 0 / 0.66);
-  backdrop-filter: blur(2px);
+  background: var(--abdunkeln);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
 }
 
 .dialogkopf {
@@ -738,13 +1040,14 @@ select option {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 20px 4px;
+  padding: 20px 22px 4px;
 }
 
 .dialogkopf h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 650;
+  letter-spacing: -0.01em;
 }
 
 .dialogkopf p {
@@ -756,7 +1059,64 @@ select option {
 .formular {
   display: grid;
   gap: 14px;
-  padding: 12px 20px 18px;
+  padding: 12px 22px 20px;
+}
+
+/* Formulare in Gruppen: jede Gruppe ist eine eigene Karte mit Titel. */
+.formspalten {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.formspalte {
+  display: grid;
+  gap: 12px;
+}
+
+.formgruppe {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 13px 16px 16px;
+  border: 1px solid var(--linie-stark);
+  border-radius: 18px;
+  background: var(--karte);
+  box-shadow: var(--karte-schatten);
+}
+
+.gruppentitel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.gruppentitel svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--akzent-text);
+}
+
+.gruppentitel small {
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-3);
+}
+
+.gruppentext {
+  margin: 0;
+  color: var(--text-2);
 }
 
 .raster {
@@ -790,7 +1150,7 @@ select option {
 .feld > span,
 .feld > label {
   font-size: 12.5px;
-  font-weight: 550;
+  font-weight: 600;
   color: var(--text-2);
 }
 
@@ -801,7 +1161,7 @@ select option {
 }
 
 .feldhinweis.neu {
-  color: var(--akzent-hell);
+  color: var(--akzent-text);
 }
 
 .feldhinweis.rechts {
@@ -814,17 +1174,19 @@ select option {
 
 .vorschlaege {
   position: absolute;
-  top: 62px;
+  top: 64px;
   right: 0;
   left: 0;
   z-index: 10;
   margin: 0;
-  padding: 4px;
-  border: 1px solid var(--rand-stark);
-  border-radius: var(--radius);
-  background: #1b1510;
+  padding: 5px;
+  border: 1px solid var(--glas-rand);
+  border-radius: 14px;
+  background: var(--glas-stark);
   box-shadow: var(--schatten);
   list-style: none;
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
 }
 
 .vorschlaege button {
@@ -832,9 +1194,9 @@ select option {
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  padding: 7px 9px;
+  padding: 7px 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 9px;
   background: none;
   text-align: left;
   cursor: pointer;
@@ -843,7 +1205,7 @@ select option {
 .vorschlaege button:hover,
 .vorschlaege li[aria-selected='true'] button {
   background: var(--akzent-weich);
-  color: var(--akzent-hell);
+  color: var(--akzent-text);
 }
 
 .vorschlaege small {
@@ -853,17 +1215,15 @@ select option {
 .vorschau {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 1px;
+  gap: 8px;
   margin: 0;
-  border: 1px solid var(--rand);
-  border-radius: var(--radius);
-  background: var(--rand);
-  overflow: hidden;
 }
 
 .vorschau div {
-  padding: 8px 12px;
-  background: #110d0a;
+  padding: 9px 12px;
+  border: 1px solid var(--eingabe-rand);
+  border-radius: 14px;
+  background: var(--eingabe);
 }
 
 .vorschau dt {
@@ -879,11 +1239,13 @@ select option {
 }
 
 .vorschau .hervor {
-  background: color-mix(in srgb, var(--akzent) 16%, #110d0a);
+  border-color: transparent;
+  background: var(--akzent-verlauf);
+  color: var(--auf-akzent);
 }
 
-.vorschau .hervor dd {
-  color: var(--akzent-hell);
+.vorschau .hervor dt {
+  color: rgb(42 20 3 / 0.72);
 }
 
 .bezwahl {
@@ -899,9 +1261,9 @@ select option {
 .fehlermeldung {
   margin: 0;
   padding: 9px 12px;
-  border: 1px solid rgb(255 117 102 / 0.4);
+  border: 1px solid var(--rot-weich);
   border-radius: var(--radius);
-  background: rgb(255 117 102 / 0.09);
+  background: var(--rot-weich);
   color: var(--rot);
 }
 
@@ -911,6 +1273,223 @@ select option {
   justify-content: space-between;
   gap: 12px;
   margin-top: 2px;
+}
+
+/* ---------- Einstellungen ---------- */
+
+.kennzahlwahl {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.kennzahlwahl legend {
+  margin-bottom: 7px;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.kennzahlwahl-optionen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.auswahlpille {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px 0 10px;
+  border: 1px solid var(--eingabe-rand);
+  border-radius: 999px;
+  background: var(--eingabe);
+  color: var(--text-3);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.auswahlpille:hover {
+  border-color: color-mix(in srgb, var(--akzent) 55%, transparent);
+  color: var(--text);
+}
+
+.auswahlpille input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--akzent);
+  cursor: pointer;
+}
+
+.auswahlpille:has(input:checked) {
+  border-color: var(--akzent);
+  background: var(--akzent-weich);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.auswahlpille:has(input:focus-visible) {
+  outline: 2px solid var(--akzent);
+  outline-offset: 2px;
+}
+
+.auswahlpille input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.themewahl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.themekarte {
+  position: relative;
+  display: grid;
+  gap: 9px;
+  padding: 8px 8px 10px;
+  border: 2px solid var(--linie-stark);
+  border-radius: 18px;
+  background: var(--karte);
+  cursor: pointer;
+}
+
+.themekarte:hover {
+  border-color: color-mix(in srgb, var(--akzent) 55%, transparent);
+}
+
+.themekarte:has(input:checked) {
+  border-color: var(--akzent);
+  box-shadow: 0 0 0 4px var(--akzent-weich);
+}
+
+.themekarte:has(input:focus-visible) {
+  outline: 2px solid var(--akzent);
+  outline-offset: 3px;
+}
+
+/* Das Optionsfeld bleibt bedienbar (Pfeiltasten), ist aber unsichtbar. */
+.themekarte input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.themetext {
+  display: grid;
+  padding: 0 4px;
+}
+
+.themetext strong {
+  font-weight: 650;
+}
+
+.themetext small {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.themekarte:has(input:checked) .themetext strong::after {
+  content: ' ✓';
+  color: var(--akzent-text);
+}
+
+.themevorschau {
+  display: grid;
+  grid-template-columns: 26% 1fr;
+  gap: 6px;
+  height: 112px;
+  padding: 7px;
+  border-radius: 12px;
+  background: var(--hintergrund);
+  overflow: hidden;
+}
+
+.tv-seite,
+.tv-haupt {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid var(--glas-rand);
+  border-radius: 9px;
+}
+
+.tv-seite {
+  background: var(--seitenleiste);
+}
+
+.tv-haupt {
+  background: var(--glas);
+}
+
+.tv-logo {
+  width: 12px;
+  height: 12px;
+  margin-bottom: 3px;
+  border-radius: 4px;
+  background: var(--invers);
+}
+
+.tv-nav {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--linie-stark);
+}
+
+.tv-nav.aktiv {
+  background: var(--nav-aktiv);
+}
+
+.tv-zahnrad {
+  width: 10px;
+  height: 10px;
+  margin-top: auto;
+  border: 2px solid var(--text-3);
+  border-radius: 50%;
+}
+
+.tv-titel {
+  width: 46%;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--text);
+  opacity: 0.85;
+}
+
+.tv-karten {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.tv-karte {
+  height: 20px;
+  border: 1px solid var(--karte-rand);
+  border-radius: 5px;
+  background: var(--karte);
+}
+
+.tv-karte.akzent {
+  border-color: transparent;
+  background: var(--akzent-verlauf);
+}
+
+.tv-tabelle {
+  flex: 1;
+  border-radius: 5px;
+  background: repeating-linear-gradient(180deg, var(--zeile) 0 6px, var(--zeile-2) 6px 12px);
 }
 
 /* ---------- Kunden ---------- */
@@ -925,9 +1504,10 @@ select option {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid var(--rand);
-  border-radius: 10px;
-  background: var(--flaeche);
+  border: 1px solid var(--karte-rand);
+  border-radius: 20px;
+  background: var(--karte);
+  box-shadow: var(--karte-schatten);
   overflow: hidden;
 }
 
@@ -935,7 +1515,7 @@ select option {
   display: grid;
   gap: 8px;
   padding: 10px;
-  border-bottom: 1px solid var(--rand);
+  border-bottom: 1px solid var(--linie);
 }
 
 .kundenliste-kopf .suchfeld {
@@ -948,39 +1528,41 @@ select option {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding: 0 4px;
   font-size: 12.5px;
   color: var(--text-3);
 }
 
 .kundenliste-zeile select {
-  height: 28px;
-  padding: 0 6px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
   font-size: 12.5px;
 }
 
 .kundenliste ul {
   flex: 1;
   margin: 0;
-  padding: 4px;
+  padding: 5px;
   overflow: auto;
   list-style: none;
 }
 
 .kundenliste li button {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0 8px;
+  gap: 0 10px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 7px 9px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 13px;
   background: none;
   text-align: left;
   cursor: pointer;
   /* Zeilen außerhalb des Bildschirms muss der Browser nicht zeichnen. */
   content-visibility: auto;
-  contain-intrinsic-size: auto 48px;
+  contain-intrinsic-size: auto 52px;
 }
 
 .kundenliste li button:hover {
@@ -988,8 +1570,14 @@ select option {
 }
 
 .kundenliste li button.aktiv {
-  border-color: rgb(255 138 30 / 0.3);
-  background: var(--akzent-weich);
+  border-color: var(--karte-rand);
+  background: var(--nav-aktiv);
+  color: var(--nav-aktiv-text);
+  box-shadow: var(--nav-aktiv-schatten);
+}
+
+.kundenliste .avatar {
+  grid-row: 1 / span 2;
 }
 
 .kundenname {
@@ -999,19 +1587,23 @@ select option {
   white-space: nowrap;
 }
 
-.kundenliste li button.aktiv .kundenname {
-  color: var(--akzent-hell);
-}
-
 .kundeninfo {
-  grid-column: 1;
+  grid-column: 2;
+  overflow: hidden;
   font-size: 12px;
   color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kundenliste li button.aktiv .kundeninfo {
+  color: inherit;
+  opacity: 0.7;
 }
 
 .kundenliste .bez {
   grid-row: 1 / span 2;
-  grid-column: 2;
+  grid-column: 3;
 }
 
 .kundenliste-leer {
@@ -1020,18 +1612,39 @@ select option {
   text-align: center;
 }
 
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
+}
+
+.avatar.gross {
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  font-size: 18px;
+}
+
 .kundendetail {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  gap: 10px;
+  gap: 12px;
 }
 
 .kundendetail.leer {
   place-content: center;
-  border: 1px dashed var(--rand-stark);
-  border-radius: 10px;
+  border: 1px dashed var(--linie-stark);
+  border-radius: 20px;
   color: var(--text-3);
   text-align: center;
 }
@@ -1041,21 +1654,31 @@ select option {
   margin: 0 auto;
 }
 
+/* Neben der Kundenliste ist weniger Platz: fünf schmalere Karten in einer Reihe. */
+.kundendetail .kennzahlen {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+
 .kundenkopf {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+  align-items: center;
+  gap: 14px;
+}
+
+.kundenkopf-text {
+  flex: 1;
+  min-width: 0;
 }
 
 .kundenkopf h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 650;
+  letter-spacing: -0.01em;
 }
 
 .kundenkopf p {
-  margin: 3px 0 0;
+  margin: 2px 0 0;
   color: var(--text-2);
 }
 
@@ -1063,7 +1686,7 @@ select option {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--akzent-hell);
+  color: var(--akzent-text);
   text-decoration: none;
 }
 
@@ -1084,46 +1707,93 @@ select option {
 
 .meldung {
   position: fixed;
-  bottom: 22px;
+  bottom: 24px;
   left: 50%;
   z-index: 100;
-  padding: 10px 16px;
-  border: 1px solid rgb(255 138 30 / 0.4);
+  padding: 10px 18px;
+  border: 1px solid var(--glas-rand);
   border-radius: 999px;
-  background: #1d150d;
-  color: var(--akzent-hell);
-  font-weight: 600;
+  background: var(--glas-stark);
+  color: var(--akzent-text);
+  font-weight: 650;
   box-shadow: var(--schatten);
   transform: translateX(-50%);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
 }
 
 .meldung.fehler {
-  border-color: rgb(255 117 102 / 0.5);
   color: var(--rot);
 }
 
-@media (max-width: 900px) {
+/* ---------- Anpassungen ---------- */
+
+@media (max-width: 1000px) {
   .app {
-    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-columns: 70px minmax(0, 1fr);
   }
-  .marke div,
+
+  .markenbild,
+  .menuetitel,
   .seitenleiste li button span,
-  .seitenleiste li button small,
-  .seitenleiste-fuss {
+  .einstellungsknopf > span:last-child {
     display: none;
   }
+
+  .marke {
+    padding-inline: 0;
+  }
+
+  .markenlogo {
+    display: grid;
+  }
+
+  .seitenleiste li button,
+  .einstellungsknopf {
+    justify-content: center;
+    padding: 0;
+  }
+
   .kundenansicht {
-    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-columns: 250px minmax(0, 1fr);
+  }
+
+  .formspalten {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Wer im System weniger Transparenz eingestellt hat, bekommt deckende Flächen. */
+@media (prefers-reduced-transparency: reduce) {
+  .seitenleiste,
+  .inhalt,
+  .dialog,
+  .vorschlaege,
+  .meldung {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--glas-stark);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .knopf,
   .seitenleiste li button,
-  .umschalter button {
+  .einstellungsknopf,
+  .umschalter button,
+  .themekarte {
     transition:
-      background-color 0.12s,
-      border-color 0.12s,
-      color 0.12s;
+      background-color 0.15s,
+      border-color 0.15s,
+      color 0.15s,
+      box-shadow 0.15s;
+  }
+
+  .einstellungsknopf:hover .zahnrad svg {
+    transform: rotate(45deg);
+  }
+
+  .zahnrad svg {
+    transition: transform 0.35s ease;
   }
 }
