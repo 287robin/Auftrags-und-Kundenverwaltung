@@ -28,7 +28,13 @@ Dateneingabe zu ergänzen.
 
 - Tabelle mit allen Spalten der Excel-Vorlage, fixierter Kundenspalte und
   flüssigem Scrollen auch bei mehreren tausend Zeilen
-- Bearbeiten direkt in der Zelle per Doppelklick oder im Dialog
+- Bearbeiten direkt in der Zelle per Doppelklick oder im Dialog; Tab springt
+  wie in Excel in die nächste Zelle der Zeile
+- Unter den Aufträgen stehen wie in Excel immer fünf freie Zeilen. Ein Klick
+  in eine Zelle genügt, um einen neuen Auftrag Spalte für Spalte einzutippen;
+  Formeln wie `inkl.EK` rechnen dabei schon mit. Sobald der Kunde eingetragen
+  ist, wird der Auftrag angelegt – ein unbekannter Name legt den Kunden neu an.
+  In der Kundenansicht steht der Kunde fest, dort zählt schon der erste Eintrag
 - Volltextsuche, Zeitraum, Bezahlstatus und Bestellquelle als Filter
 - Filterzeile je Spalte: Text, Zahlenvergleiche (`>100`, `<=50`), Bereiche
   (`100-200`) und `leer`
@@ -42,10 +48,15 @@ Dateneingabe zu ergänzen.
   Breitenverhältnis – und rechnen live mit denselben Formeln
 - Artikel werden beim Tippen aus den bisherigen Aufträgen vorgeschlagen,
   mit Häufigkeit und letztem Verkauf; Auswahl auch per Pfeiltasten
-- Bezahlung in vier Stufen: `0b` offen · `0bg` offen – bekommen ·
-  `0bgb` offen – bekommen und bezahlt · `x` bezahlt. In der Tabelle ist
-  „offen – bekommen“ grün markiert, alle anderen weiß. Alles außer `x`
-  zählt wie bisher als offen.
+- Bezahlung in Stufen, ab Werk wie in Excel: `0b` offen · `0bg` offen –
+  bekommen · `0bgb` offen – bekommen und bezahlt · `x` bezahlt. In der
+  Tabelle ist „offen – bekommen“ grün markiert, alle anderen weiß; nur `x`
+  zählt als bezahlt.
+- Über das Zahnrad bei „Bezahlung“ im Auftragsdialog lassen sich die Stufen
+  einstellen: Bezeichnung, Text in der Liste, Farbe, Reihenfolge und ob eine
+  Stufe als bezahlt zählt. Auch das Kürzel ist änderbar; es wird dann in
+  allen Aufträgen dieser Stufe mitgeändert. Neue Stufen kommen hinzu,
+  unbenutzte können weg; Stufen, die schon in Aufträgen stehen, bleiben.
 
 **Kunden**
 
@@ -77,8 +88,9 @@ Dateneingabe zu ergänzen.
 | Makro: Brutto-VK ändern setzt Netto-VK (÷ 1,2)    | `verknuepfePreise()`, gerundet wie VBA `Round` (,5 zur geraden Zahl) |
 | Makro: leeres Datum wird mit heute gefüllt        | Vorbelegung bei neuem Auftrag und beim Bearbeiten leerer Zellen    |
 | Von Hand überschriebener Gesamtpreis              | eigenes Feld, in der Tabelle mit Punkt markiert                    |
-| Grüne Markierung in der Spalte `bez.`             | „offen – bekommen“ grün, übrige Stufen weiß; Filter „Offen“        |
+| Grüne Markierung in der Spalte `bez.`             | Farbe je Bezahlstufe, einstellbar; Filter „Offen“                  |
 | Autofilter                                        | Filterleiste und Filterzeile je Spalte                             |
+| Leere Zeilen unter der Liste für neue Aufträge    | fünf freie Zeilen, die beim Eintragen immer nachrücken             |
 
 Der Import rechnet jede Zeile mit diesen Regeln nach und vergleicht das
 Ergebnis mit den in der Datei gespeicherten Formelergebnissen. Erst wenn
@@ -99,7 +111,7 @@ shared/   Rechenregeln und Datentypen – von Server, Import und Oberfläche gen
 server/   HTTP-Server, Datenbankschema, Datenzugriff mit Eingabeprüfung
 src/      Oberfläche; filter.ts und format.ts sind reine Logik ohne React
 tools/    Excel-Import und Demo-Daten
-tests/    Tests für Rechenregeln, Filter und Sortierung
+tests/    Tests für Rechenregeln, Bezahlstufen, Filter und Sortierung
 ```
 
 Einige bewusste Entscheidungen:
@@ -138,7 +150,9 @@ Der Import erwartet den Aufbau der ursprünglichen Tabelle (siehe Kopf von
 und überschreibt vorhandene Daten nur mit `--ersetzen` – nach einer
 automatischen Sicherung.
 
-Danach genügt unter Windows ein Doppelklick auf `start.bat`. Alternativ:
+Danach genügt unter Windows ein Doppelklick auf `start.bat`. Läuft das
+Programm schon, öffnet sich nur das Fenster; läuft noch ein älterer Stand
+(etwa nach einem Update), wird er automatisch abgelöst. Alternativ:
 
 ```bash
 npm run build

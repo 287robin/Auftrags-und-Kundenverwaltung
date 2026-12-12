@@ -1,6 +1,8 @@
-// Lesen und Schreiben von Kunden und Aufträgen inklusive Eingabeprüfung.
+// Lesen und Schreiben von Kunden, Aufträgen und Einstellungen inklusive Eingabeprüfung.
 
 import type { DatabaseSync } from 'node:sqlite';
+import { STANDARD_BEZAHLSTUFEN, kuerzelSchluessel, pruefeBezahlstufen } from '../shared/bezahlung.ts';
+import type { Bezahlstufe } from '../shared/bezahlung.ts';
 import { namensSchluessel } from '../shared/calc.ts';
 import type { Auftrag, AuftragEingabe, Daten, Kunde, KundeEingabe } from '../shared/types.ts';
 
@@ -113,7 +115,98 @@ export function ladeDaten(db: DatabaseSync): Daten {
   return {
     kunden: (db.prepare('SELECT * FROM kunden ORDER BY name_schluessel').all() as Zeile[]).map(alsKunde),
     auftraege: (db.prepare('SELECT * FROM auftraege ORDER BY position').all() as Zeile[]).map(alsAuftrag),
+    bezahlstufen: ladeBezahlstufen(db),
   };
+}
+
+// ---------- Bezahlstufen ----------
+
+const SCHLUESSEL_BEZAHLSTUFEN = 'bezahlstufen';
+
+export function ladeBezahlstufen(db: DatabaseSync): Bezahlstufe[] {
+  const z = db.prepare('SELECT wert FROM einstellungen WHERE schluessel = ?').get(SCHLUESSEL_BEZAHLSTUFEN) as
+    | { wert: string }
+    | undefined;
+  if (!z) return STANDARD_BEZAHLSTUFEN;
+  try {
+    return pruefeBezahlstufen(JSON.parse(z.wert));
+  } catch {
+    // Beschädigter Eintrag: lieber mit dem Ausgangsstand weiterarbeiten als gar nicht.
+    return STANDARD_BEZAHLSTUFEN;
+  }
+}
+
+/**
+ * Speichert geänderte Stufen. Bekommt eine Stufe ein neues Kürzel (erkennbar
+ * an "vorher"), erhalten alle Aufträge mit dem alten Kürzel das neue – in einem
+ * Schritt, sodass auch zwei Kürzel getauscht werden können. Eine Stufe, die
+ * noch in Aufträgen steht, darf dagegen nicht verschwinden, sonst wüssten diese
+ * Aufträge nicht mehr, ob sie bezahlt sind.
+ */
+export function speichereBezahlstufen(
+  db: DatabaseSync,
+  eingabe: unknown,
+): { stufen: Bezahlstufe[]; umbenannt: number } {
+  let stufen: Bezahlstufe[];
+  try {
+    stufen = pruefeBezahlstufen(eingabe);
+  } catch (fehler) {
+    throw new EingabeFehler(fehler instanceof Error ? fehler.message : 'Ungültige Stufen.');
+  }
+  const bisher = ladeBezahlstufen(db);
+  const bisherSchluessel = new Set(bisher.map((s) => kuerzelSchluessel(s.kuerzel)));
+
+  // Schlüssel des bisherigen Kürzels → neues Kürzel
+  const umbenennen = new Map<string, string>();
+  const zugeordnet = new Set<string>();
+  (eingabe as { vorher?: unknown }[]).forEach((e, i) => {
+    const vorher = typeof e?.vorher === 'string' ? kuerzelSchluessel(e.vorher) : '';
+    if (!vorher || !bisherSchluessel.has(vorher)) return;
+    if (zugeordnet.has(vorher)) throw new EingabeFehler('Eine bisherige Stufe ist mehrfach zugeordnet.');
+    zugeordnet.add(vorher);
+    if (vorher !== kuerzelSchluessel(stufen[i].kuerzel)) umbenennen.set(vorher, stufen[i].kuerzel);
+  });
+
+  const neueSchluessel = new Set(stufen.map((s) => kuerzelSchluessel(s.kuerzel)));
+  const verwendet = new Map<string, number>();
+  for (const { bez, n } of db.prepare('SELECT bez, count(*) AS n FROM auftraege GROUP BY bez').all() as {
+    bez: string;
+    n: number;
+  }[]) {
+    const k = kuerzelSchluessel(bez);
+    if (k) verwendet.set(k, (verwendet.get(k) ?? 0) + n);
+  }
+  for (const alt of bisher) {
+    const k = kuerzelSchluessel(alt.kuerzel);
+    const anzahl = verwendet.get(k) ?? 0;
+    if (anzahl > 0 && !neueSchluessel.has(k) && !umbenennen.has(k)) {
+      throw new EingabeFehler(
+        `Die Stufe „${alt.kuerzel}“ steht noch in ${anzahl} ${anzahl === 1 ? 'Auftrag' : 'Aufträgen'} und kann nicht entfernt werden.`,
+      );
+    }
+  }
+
+  let umbenannt = 0;
+  db.exec('BEGIN');
+  try {
+    if (umbenennen.size > 0) {
+      const aendere = db.prepare('UPDATE auftraege SET bez = ? WHERE id = ?');
+      for (const { id, bez } of db.prepare('SELECT id, bez FROM auftraege').all() as { id: number; bez: string }[]) {
+        const neu = umbenennen.get(kuerzelSchluessel(bez));
+        if (neu === undefined) continue;
+        aendere.run(neu, id);
+        umbenannt += 1;
+      }
+    }
+    db.prepare(
+      'INSERT INTO einstellungen (schluessel, wert) VALUES (?, ?) ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert',
+    ).run(SCHLUESSEL_BEZAHLSTUFEN, JSON.stringify(stufen));
+    db.exec('COMMIT');
+  } catch (fehler) {
+    db.exec('ROLLBACK');
+    throw fehler;
+  }
+  return { stufen, umbenannt };
 }
 
 function ladeKunde(db: DatabaseSync, id: number): Kunde {

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { STANDARD_BEZAHLSTUFEN, findeStufe } from '../shared/bezahlung.ts';
 import { berechne } from '../shared/calc.ts';
 import type { Auftrag } from '../shared/types.ts';
 import {
@@ -9,6 +10,7 @@ import {
   bestellWerte,
   filtere,
   istStandardSortierung,
+  offenAufteilung,
   passendeArtikel,
   passtZurSpalte,
   sortiere,
@@ -42,7 +44,7 @@ function zeile(kunde: string, teil: Partial<Auftrag>): Zeile {
     notiz: '',
     ...teil,
   };
-  return { a, kunde, b: berechne(a) };
+  return { a, kunde, b: berechne(a), stufe: findeStufe(STANDARD_BEZAHLSTUFEN, a.bez) };
 }
 
 const ZEILEN: Zeile[] = [
@@ -169,7 +171,12 @@ test('Bezahlstufen: zählen als offen und sind in der Filterzeile auffindbar', (
   ];
   const s = summiere(zeilen);
   assert.equal(s.offenAnzahl, 3);
-  assert.equal(s.bekommenAnzahl, 2);
+  assert.deepEqual(s.offenJeStufe, [
+    ['offen', 1],
+    ['bekommen', 1],
+    ['bek. + bez.', 1],
+  ]);
+  assert.equal(offenAufteilung(s), '1 offen · 1 bekommen · 1 bek. + bez.');
   const bez = spalte('bez');
   assert.deepEqual(
     zeilen.filter((z) => passtZurSpalte(bez, z, 'bekommen')).map((z) => z.kunde),
@@ -179,4 +186,21 @@ test('Bezahlstufen: zählen als offen und sind in der Filterzeile auffindbar', (
     zeilen.filter((z) => passtZurSpalte(bez, z, '0b')).map((z) => z.kunde),
     ['A', 'B', 'C'],
   );
+});
+
+test('Eigene Bezahlstufen: was als bezahlt markiert ist, zählt nicht als offen', () => {
+  const stufen = [
+    ...STANDARD_BEZAHLSTUFEN,
+    { kuerzel: 'ü', titel: 'überwiesen', kurz: 'überwiesen', farbe: '#9dc3e6', bezahlt: true },
+  ];
+  const zeilen = [zeile('A', { bez: 'ü' }), zeile('B', { bez: '0b' }), zeile('C', { bez: 'später' })].map((z) => ({
+    ...z,
+    stufe: findeStufe(stufen, z.a.bez),
+  }));
+  const s = summiere(zeilen);
+  assert.equal(s.offenAnzahl, 2);
+  // Unbekannte Einträge bleiben wie in Excel offen und erscheinen mit ihrem Text.
+  assert.equal(offenAufteilung(s), '1 offen · 1 später');
+  const offen = filtere(zeilen, SPALTEN, { ...LEERER_FILTER, bez: 'offen' }).map((z) => z.kunde);
+  assert.deepEqual(offen, ['B', 'C']);
 });

@@ -1,21 +1,42 @@
 // Auftragstabelle mit Sortierung, Filterzeile und Bearbeitung direkt in der Zelle.
 // Es werden nur die sichtbaren Zeilen gerendert, damit auch mehrere tausend
-// Aufträge flüssig scrollen.
+// Aufträge flüssig scrollen. Unten stehen wie in Excel einige freie Zeilen, in
+// die sich ein neuer Auftrag direkt eintippen lässt.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { bezahlstufe, heute, verknuepfePreise } from '../../shared/calc.ts';
+import { findeStufe } from '../../shared/bezahlung.ts';
+import type { Bezahlstufe } from '../../shared/bezahlung.ts';
+import { berechne, heute, verknuepfePreise } from '../../shared/calc.ts';
 import type { Auftrag, AuftragEingabe } from '../../shared/types.ts';
 import type { Sortierung } from '../filter.ts';
 import { STANDARD_SORTIERUNG, istStandardSortierung } from '../filter.ts';
 import { fuerEingabe, leseZahl } from '../format.ts';
+import { LEERER_AUFTRAG } from '../spalten.ts';
 import type { Spalte, Zeile } from '../spalten.ts';
-import { IconLink, IconStift } from './Icons.tsx';
+import { BezMarke } from './BezMarke.tsx';
+import { IconLink, IconSchliessen, IconStift } from './Icons.tsx';
 
 const ZEILENHOEHE = 34;
 const AKTION_BREITE = 40;
 /** Zusätzlich gerenderte Zeilen ober- und unterhalb des sichtbaren Bereichs. */
 const PUFFER = 10;
+/** So viele freie Zeilen stehen immer unter den Aufträgen. */
+const FREIE_ZEILEN = 5;
+
+/** Weiter mit Tab (1), Umschalt+Tab (-1) oder fertig mit Enter bzw. Klick daneben (0) */
+type Richtung = 1 | -1 | 0;
+
+/** Eingabe einer Zelle; kundeName gibt es nur in freien Zeilen (Spalte Privat). */
+type Aenderung = Partial<AuftragEingabe> & { kundeName?: string };
+
+export interface FreieZeilen {
+  bezahlstufen: Bezahlstufe[];
+  /** Vorschläge beim Eintippen des Kunden */
+  kundenNamen: string[];
+  /** Legt den Auftrag an; null, wenn das nicht geklappt hat (die Meldung zeigt die App). */
+  onAnlegen: (werte: Partial<AuftragEingabe>, kundeName: string) => Promise<Auftrag | null>;
+}
 
 interface Props {
   zeilen: Zeile[];
@@ -27,11 +48,36 @@ interface Props {
   onOeffnen: (a: Auftrag) => void;
   onKunde?: (kundeId: number) => void;
   onAendern: (a: Auftrag, aenderung: Partial<AuftragEingabe>) => Promise<void>;
+  /** Freie Zeilen am Ende, in die ein neuer Auftrag direkt eingetragen wird */
+  freieZeilen?: FreieZeilen;
   leerText: string;
 }
 
+/** Noch nicht angelegter Auftrag in einer freien Zeile */
+interface Entwurf {
+  /** Negativ, damit er sich nie mit der Nummer eines Auftrags überschneidet */
+  id: number;
+  werte: Partial<AuftragEingabe>;
+  kunde: string;
+  speichert: boolean;
+}
+
+let naechsteEntwurfId = -1;
+const neuerEntwurf = (): Entwurf => ({ id: naechsteEntwurfId--, werte: {}, kunde: '', speichert: false });
+
+function hatEintraege(e: Entwurf): boolean {
+  return e.kunde !== '' || Object.values(e.werte).some((w) => w != null && w !== '');
+}
+
+/** Ein Entwurf als Tabellenzeile, damit Formeln wie inkl.EK schon beim Eintippen rechnen. */
+function entwurfsZeile(e: Entwurf, bezahlstufen: Bezahlstufe[]): Zeile {
+  const a: Auftrag = { ...LEERER_AUFTRAG, ...e.werte, id: e.id, kundeId: 0, position: 0 };
+  return { a, kunde: e.kunde, b: berechne(a), stufe: findeStufe(bezahlstufen, a.bez) };
+}
+
 /** Übersetzt die Eingabe einer Zelle in die zu speichernde Änderung; undefined = ungültig. */
-function alsAenderung(spalte: Spalte, text: string): Partial<AuftragEingabe> | undefined {
+function alsAenderung(spalte: Spalte, text: string): Aenderung | undefined {
+  if (spalte.id === 'kunde') return { kundeName: text.trim().replace(/\s+/g, ' ') };
   const feld = spalte.feld!;
   if (feld === 'datum') return { datum: text || null };
   if (spalte.art !== 'zahl') return { [feld]: text.trim() };
@@ -42,35 +88,52 @@ function alsAenderung(spalte: Spalte, text: string): Partial<AuftragEingabe> | u
   return { [feld]: zahl };
 }
 
-function startwert(spalte: Spalte, a: Auftrag): string {
+function startwert(spalte: Spalte, zeile: Zeile): string {
+  if (spalte.id === 'kunde') return zeile.kunde;
   const feld = spalte.feld!;
   // Wie im Excel-Makro: Ein leeres Datum wird mit dem heutigen Tag vorbelegt.
-  if (feld === 'datum') return a.datum ?? heute();
-  const wert = a[feld];
+  if (feld === 'datum') return zeile.a.datum ?? heute();
+  const wert = zeile.a[feld];
   return typeof wert === 'number' || wert == null ? fuerEingabe(wert) : wert;
 }
 
 function Eingabezelle({
   spalte,
   zeile,
+  liste,
+  vorgabe,
+  onTippen,
   onFertig,
 }: {
   spalte: Spalte;
   zeile: Zeile;
-  onFertig: (aenderung: Partial<AuftragEingabe> | null) => void;
+  /** id einer datalist mit Vorschlägen */
+  liste?: string;
+  /** Schon getippter Text, der aus der freien Zeile mitgenommen wird */
+  vorgabe?: string;
+  onTippen?: (text: string) => void;
+  onFertig: (aenderung: Aenderung | null, richtung: Richtung) => void;
 }) {
-  const anfang = startwert(spalte, zeile.a);
-  const [text, setText] = useState(anfang);
+  const anfang = startwert(spalte, zeile);
+  const [text, setText] = useState(vorgabe ?? anfang);
+  const [getippt, setGetippt] = useState(vorgabe !== undefined);
   const [ungueltig, setUngueltig] = useState(false);
   const erledigt = useRef(false);
   const feld = useRef<HTMLInputElement>(null);
+  const mitVorgabe = useRef(vorgabe !== undefined);
 
   useEffect(() => {
     feld.current?.focus();
-    if (spalte.art !== 'datum') feld.current?.select();
+    // Mitgenommener Text bleibt stehen, damit weiteres Tippen ihn nicht ersetzt.
+    if (spalte.art !== 'datum' && !mitVorgabe.current) feld.current?.select();
   }, [spalte.art]);
 
-  function uebernehmen() {
+  // Ändert sich der Wert von außen (Brutto nach Netto), solange hier noch nichts getippt wurde.
+  useEffect(() => {
+    if (!getippt) setText(anfang);
+  }, [anfang, getippt]);
+
+  function uebernehmen(richtung: Richtung) {
     if (erledigt.current) return;
     // Ein vorbelegtes Datum (heute) gilt als Änderung, wenn vorher keines eingetragen war.
     const unveraendert = text === anfang && !(spalte.feld === 'datum' && zeile.a.datum == null);
@@ -80,14 +143,19 @@ function Eingabezelle({
       return;
     }
     erledigt.current = true;
-    onFertig(aenderung);
+    onFertig(aenderung, richtung);
   }
 
   function taste(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Enter') uebernehmen();
+    if (e.key === 'Enter') uebernehmen(0);
+    // Wie in Excel springt Tab in die nächste Zelle der Zeile.
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      uebernehmen(e.shiftKey ? -1 : 1);
+    }
     if (e.key === 'Escape') {
       erledigt.current = true;
-      onFertig(null);
+      onFertig(null, 0);
     }
   }
 
@@ -97,16 +165,19 @@ function Eingabezelle({
       className={`zelleneingabe${ungueltig ? ' ungueltig' : ''}`}
       type={spalte.art === 'datum' ? 'date' : 'text'}
       inputMode={spalte.art === 'zahl' ? 'decimal' : undefined}
+      list={liste}
       value={text}
-      placeholder={spalte.feld === 'vkGesamtManuell' ? 'automatisch' : undefined}
+      placeholder={spalte.feld === 'vkGesamtManuell' ? 'automatisch' : spalte.id === 'kunde' ? 'Name' : undefined}
       aria-label={spalte.titel}
       aria-invalid={ungueltig}
       onChange={(e) => {
         setText(e.target.value);
+        setGetippt(true);
         setUngueltig(false);
+        onTippen?.(e.target.value);
       }}
       onKeyDown={taste}
-      onBlur={uebernehmen}
+      onBlur={() => uebernehmen(0)}
     />
   );
 }
@@ -114,15 +185,7 @@ function Eingabezelle({
 function Zellinhalt({ spalte, zeile }: { spalte: Spalte; zeile: Zeile }) {
   const text = spalte.text(zeile);
   if (spalte.id === 'bez' && text) {
-    const stufe = bezahlstufe(zeile.a.bez);
-    // Unbekannte Einträge zeigen den Text selbst und zählen wie in Excel als offen.
-    return stufe ? (
-      <span className={`bez ${stufe.status}`} title={`${stufe.kuerzel} · ${stufe.titel}`}>
-        {stufe.kurz}
-      </span>
-    ) : (
-      <span className="bez">{zeile.a.bez}</span>
-    );
+    return <BezMarke stufe={zeile.stufe} text={zeile.a.bez} />;
   }
   if (spalte.id === 'artikel' && zeile.a.artikelLink) {
     return (
@@ -162,13 +225,22 @@ export function Tabelle({
   onOeffnen,
   onKunde,
   onAendern,
+  freieZeilen,
   leerText,
 }: Props) {
   const rahmen = useRef<HTMLDivElement>(null);
+  const kundenListe = useId();
   const [scrollTop, setScrollTop] = useState(0);
   const [hoehe, setHoehe] = useState(600);
   const [bearbeitung, setBearbeitung] = useState<{ id: number; spalteId: string } | null>(null);
   const [speichert, setSpeichert] = useState<number | null>(null);
+  const [entwuerfe, setEntwuerfe] = useState<Entwurf[]>(() => Array.from({ length: FREIE_ZEILEN }, neuerEntwurf));
+  // Während eine freie Zeile angelegt wird, darf weitergetippt werden: der Text
+  // wandert in die neue Auftragszeile, eine in der Zeit übernommene Eingabe wird
+  // danach gespeichert.
+  const legtAn = useRef(new Set<number>());
+  const getippt = useRef<{ id: number; spalteId: string; text: string } | null>(null);
+  const nachAnlegen = useRef(new Map<number, Aenderung>());
 
   useLayoutEffect(() => {
     const el = rahmen.current;
@@ -190,6 +262,9 @@ export function Tabelle({
     setScrollTop(el.scrollTop);
   }, [sortierung?.spalte, sortierung?.absteigend, unten ? zeilen.length : 0]);
 
+  // Ohne Spalte "Privat" (Kundenansicht) steht der Kunde schon fest.
+  const mitKunde = spalten.some((s) => s.id === 'kunde');
+  const freie = freieZeilen ? entwuerfe : [];
   const breite = AKTION_BREITE + spalten.reduce((summe, s) => summe + s.breite, 0);
   const erste = Math.max(0, Math.floor(scrollTop / ZEILENHOEHE) - PUFFER);
   const letzte = Math.min(zeilen.length, Math.ceil((scrollTop + hoehe) / ZEILENHOEHE) + PUFFER);
@@ -201,14 +276,68 @@ export function Tabelle({
     else onSortierung(STANDARD_SORTIERUNG);
   }
 
-  async function fertig(zeile: Zeile, aenderung: Partial<AuftragEingabe> | null) {
-    setBearbeitung(null);
+  const bearbeitbar = (s: Spalte, entwurf: boolean) => s.feld != null || (entwurf && s.id === 'kunde');
+
+  function naechsteSpalte(spalteId: string, richtung: Richtung, entwurf: boolean): string | null {
+    if (richtung === 0) return null;
+    const reihe = spalten.filter((s) => bearbeitbar(s, entwurf));
+    return reihe[reihe.findIndex((s) => s.id === spalteId) + richtung]?.id ?? null;
+  }
+
+  async function fertig(zeile: Zeile, spalte: Spalte, aenderung: Aenderung | null, richtung: Richtung) {
+    const weiter = naechsteSpalte(spalte.id, richtung, false);
+    setBearbeitung(weiter ? { id: zeile.a.id, spalteId: weiter } : null);
+    if (getippt.current?.id === zeile.a.id) getippt.current = null;
     if (!aenderung) return;
+    const { kundeName: _kundeName, ...werte } = aenderung;
     setSpeichert(zeile.a.id);
     try {
-      await onAendern(zeile.a, aenderung);
+      await onAendern(zeile.a, werte);
     } finally {
       setSpeichert(null);
+    }
+  }
+
+  function ersetzeEntwurf(id: number, neu: Entwurf) {
+    setEntwuerfe((alle) => alle.map((e) => (e.id === id ? neu : e)));
+  }
+
+  /**
+   * Eingabe in einer freien Zeile. Sobald feststeht, für welchen Kunden der
+   * Auftrag ist, wird er angelegt; alles bis dahin Eingetragene geht mit.
+   */
+  async function fertigEntwurf(e: Entwurf, spalte: Spalte, aenderung: Aenderung | null, richtung: Richtung) {
+    const weiter = naechsteSpalte(spalte.id, richtung, true);
+    setBearbeitung(weiter ? { id: e.id, spalteId: weiter } : null);
+    if (getippt.current?.id === e.id) getippt.current = null;
+    if (!aenderung || !freieZeilen) return;
+    if (legtAn.current.has(e.id)) {
+      nachAnlegen.current.set(e.id, aenderung);
+      return;
+    }
+    const { kundeName, ...werte } = aenderung;
+    const neu: Entwurf = { ...e, werte: { ...e.werte, ...werte }, kunde: kundeName ?? e.kunde };
+    const bereit = !mitKunde || neu.kunde !== '';
+    ersetzeEntwurf(e.id, { ...neu, speichert: bereit });
+    if (!bereit) return;
+
+    legtAn.current.add(e.id);
+    const auftrag = await freieZeilen.onAnlegen(neu.werte, neu.kunde);
+    legtAn.current.delete(e.id);
+    const danach = nachAnlegen.current.get(e.id);
+    nachAnlegen.current.delete(e.id);
+    if (!auftrag) {
+      ersetzeEntwurf(e.id, neu);
+      return;
+    }
+    // Aus der freien Zeile ist ein Auftrag geworden; unten kommt eine neue hinzu,
+    // damit immer gleich viele freie Zeilen da sind. Die Eingabe läuft im Auftrag weiter.
+    if (getippt.current?.id === e.id) getippt.current = { ...getippt.current, id: auftrag.id };
+    setEntwuerfe((alle) => [...alle.filter((x) => x.id !== e.id), neuerEntwurf()]);
+    setBearbeitung((b) => (b?.id === e.id ? { id: auftrag.id, spalteId: b.spalteId } : b));
+    if (danach) {
+      const { kundeName: _kundeName, ...nachtrag } = danach;
+      await onAendern(auftrag, nachtrag);
     }
   }
 
@@ -216,6 +345,117 @@ export function Tabelle({
     `zelle ${s.art}${s.berechnet ? ' berechnet' : ''}${s.hervorgehoben ? ' hervor' : ''}${
       s.id === 'kunde' ? ' fest-kunde' : ''
     }${extra}`;
+
+  function zeileAnzeigen(zeile: Zeile, index: number, entwurf: Entwurf | null) {
+    const id = zeile.a.id;
+    const leer = entwurf != null && !hatEintraege(entwurf);
+    // Die erste freie Zeile zeigt, wo man anfangen kann.
+    const hinweisSpalte = entwurf === freie[0] && leer ? (mitKunde ? 'kunde' : 'artikel') : null;
+    return (
+      <div
+        key={id}
+        role="row"
+        className={`zeile${index % 2 ? ' ungerade' : ''}${entwurf ? ' frei' : ''}${
+          speichert === id || entwurf?.speichert ? ' speichert' : ''
+        }`}
+        style={{ top: index * ZEILENHOEHE, height: ZEILENHOEHE }}
+      >
+        <div className="zelle fest-aktion" style={{ width: AKTION_BREITE }} role="cell">
+          {!entwurf ? (
+            <button
+              type="button"
+              className="zeilenknopf"
+              title="Auftrag bearbeiten"
+              aria-label={`Auftrag von ${zeile.kunde} bearbeiten`}
+              onClick={() => onOeffnen(zeile.a)}
+            >
+              <IconStift />
+            </button>
+          ) : (
+            !leer &&
+            !entwurf.speichert && (
+              <button
+                type="button"
+                className="zeilenknopf"
+                title="Eingaben in dieser Zeile verwerfen"
+                aria-label="Eingaben in dieser Zeile verwerfen"
+                onClick={() => ersetzeEntwurf(entwurf.id, neuerEntwurf())}
+              >
+                <IconSchliessen />
+              </button>
+            )
+          )}
+        </div>
+        {spalten.map((s) => {
+          const kann = bearbeitbar(s, entwurf != null);
+          if (kann && bearbeitung?.id === id && bearbeitung.spalteId === s.id) {
+            const mitgenommen = getippt.current?.id === id && getippt.current.spalteId === s.id;
+            return (
+              <div key={s.id} className={klassen(s, ' in-bearbeitung')} style={{ width: s.breite }} role="cell">
+                <Eingabezelle
+                  spalte={s}
+                  zeile={zeile}
+                  liste={s.id === 'kunde' ? kundenListe : undefined}
+                  vorgabe={mitgenommen && !entwurf ? getippt.current!.text : undefined}
+                  onTippen={entwurf ? (text) => (getippt.current = { id, spalteId: s.id, text }) : undefined}
+                  onFertig={(aenderung, richtung) =>
+                    void (entwurf ? fertigEntwurf(entwurf, s, aenderung, richtung) : fertig(zeile, s, aenderung, richtung))
+                  }
+                />
+              </div>
+            );
+          }
+          if (entwurf) {
+            // Freie Zeile: ein Klick genügt zum Eintragen, wie in einer leeren Excel-Zelle.
+            return (
+              <div
+                key={s.id}
+                role="cell"
+                className={klassen(s, kann ? ' editierbar' : '')}
+                style={{ width: s.breite }}
+                title={kann ? 'Klicken zum Eintragen' : undefined}
+                onClick={kann ? () => setBearbeitung({ id, spalteId: s.id }) : undefined}
+              >
+                {s.id === hinweisSpalte ? (
+                  <span className="platzhalter">Neuer Auftrag: hier eintippen</span>
+                ) : s.id === 'kunde' && !leer && !entwurf.kunde ? (
+                  <span className="platzhalter fehlt">Kunde eintragen</span>
+                ) : (
+                  <Zellinhalt spalte={s} zeile={zeile} />
+                )}
+              </div>
+            );
+          }
+          if (s.id === 'kunde') {
+            return (
+              <div key={s.id} className={klassen(s)} style={{ width: s.breite }} role="cell">
+                <button
+                  type="button"
+                  className="kundenlink"
+                  title={`${zeile.kunde} – alle Aufträge dieses Kunden anzeigen`}
+                  onClick={() => onKunde?.(zeile.a.kundeId)}
+                >
+                  {zeile.kunde}
+                </button>
+              </div>
+            );
+          }
+          return (
+            <div
+              key={s.id}
+              role="cell"
+              className={klassen(s, s.feld ? ' editierbar' : '')}
+              style={{ width: s.breite }}
+              title={s.feld ? `${s.text(zeile)}${s.text(zeile) ? ' – ' : ''}Doppelklick zum Ändern` : s.text(zeile)}
+              onDoubleClick={s.feld ? () => setBearbeitung({ id, spalteId: s.id }) : undefined}
+            >
+              <Zellinhalt spalte={s} zeile={zeile} />
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
 
   return (
     <div className="tabelle" ref={rahmen} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} role="table">
@@ -260,70 +500,25 @@ export function Tabelle({
         )}
       </div>
 
-      {zeilen.length === 0 ? (
-        <div className="tabelle-leer">{leerText}</div>
-      ) : (
-        <div className="tabellenkoerper" style={{ height: zeilen.length * ZEILENHOEHE, width: breite }} role="rowgroup">
-          {zeilen.slice(erste, letzte).map((zeile, i) => {
-            const index = erste + i;
-            return (
-              <div
-                key={zeile.a.id}
-                role="row"
-                className={`zeile${index % 2 ? ' ungerade' : ''}${speichert === zeile.a.id ? ' speichert' : ''}`}
-                style={{ top: index * ZEILENHOEHE, height: ZEILENHOEHE }}
-              >
-                <div className="zelle fest-aktion" style={{ width: AKTION_BREITE }} role="cell">
-                  <button
-                    type="button"
-                    className="zeilenknopf"
-                    title="Auftrag bearbeiten"
-                    aria-label={`Auftrag von ${zeile.kunde} bearbeiten`}
-                    onClick={() => onOeffnen(zeile.a)}
-                  >
-                    <IconStift />
-                  </button>
-                </div>
-                {spalten.map((s) => {
-                  const inBearbeitung = bearbeitung?.id === zeile.a.id && bearbeitung.spalteId === s.id;
-                  if (inBearbeitung) {
-                    return (
-                      <div key={s.id} className={klassen(s, ' in-bearbeitung')} style={{ width: s.breite }} role="cell">
-                        <Eingabezelle spalte={s} zeile={zeile} onFertig={(aenderung) => void fertig(zeile, aenderung)} />
-                      </div>
-                    );
-                  }
-                  if (s.id === 'kunde') {
-                    return (
-                      <div key={s.id} className={klassen(s)} style={{ width: s.breite }} role="cell">
-                        <button
-                          type="button"
-                          className="kundenlink"
-                          title={`${zeile.kunde} – alle Aufträge dieses Kunden anzeigen`}
-                          onClick={() => onKunde?.(zeile.a.kundeId)}
-                        >
-                          {zeile.kunde}
-                        </button>
-                      </div>
-                    );
-                  }
-                  return (
-                    <div
-                      key={s.id}
-                      role="cell"
-                      className={klassen(s, s.feld ? ' editierbar' : '')}
-                      style={{ width: s.breite }}
-                      title={s.feld ? `${s.text(zeile)}${s.text(zeile) ? ' – ' : ''}Doppelklick zum Ändern` : s.text(zeile)}
-                      onDoubleClick={s.feld ? () => setBearbeitung({ id: zeile.a.id, spalteId: s.id }) : undefined}
-                    >
-                      <Zellinhalt spalte={s} zeile={zeile} />
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
+      {zeilen.length === 0 && <div className="tabelle-leer">{leerText}</div>}
+      {zeilen.length + freie.length > 0 && (
+        <div
+          className="tabellenkoerper"
+          style={{ height: (zeilen.length + freie.length) * ZEILENHOEHE, width: breite }}
+          role="rowgroup"
+        >
+          {zeilen.slice(erste, letzte).map((zeile, i) => zeileAnzeigen(zeile, erste + i, null))}
+          {freieZeilen &&
+            freie.map((e, i) => zeileAnzeigen(entwurfsZeile(e, freieZeilen.bezahlstufen), zeilen.length + i, e))}
         </div>
+      )}
+
+      {freieZeilen && mitKunde && (
+        <datalist id={kundenListe}>
+          {freieZeilen.kundenNamen.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
       )}
     </div>
   );

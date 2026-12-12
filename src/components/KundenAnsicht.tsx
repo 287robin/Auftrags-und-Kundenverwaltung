@@ -1,8 +1,9 @@
 // Kundenliste mit Suche; rechts die Details und alle Aufträge des gewählten Kunden.
 
 import { useMemo, useState } from 'react';
+import type { Bezahlstufe } from '../../shared/bezahlung.ts';
 import type { Auftrag, AuftragEingabe, Kunde } from '../../shared/types.ts';
-import { sortiere, summiere, STANDARD_SORTIERUNG } from '../filter.ts';
+import { offenAufteilung, sortiere, summiere, STANDARD_SORTIERUNG } from '../filter.ts';
 import type { Summen } from '../filter.ts';
 import { datumDe, ganzzahl, geld, prozent } from '../format.ts';
 import { KENNZAHLEN } from '../kennzahlen.ts';
@@ -35,6 +36,9 @@ interface Props {
   onKundeBearbeiten: (k: Kunde) => void;
   onOeffnen: (a: Auftrag) => void;
   onAendern: (a: Auftrag, aenderung: Partial<AuftragEingabe>) => Promise<void>;
+  bezahlstufen: Bezahlstufe[];
+  /** Neuer Auftrag aus einer freien Zeile, immer für den gewählten Kunden */
+  onZeileAnlegen: (werte: Partial<AuftragEingabe>, kundeId: number) => Promise<Auftrag | null>;
 }
 
 type Reihenfolge = 'name' | 'letzter' | 'umsatz' | 'offen';
@@ -58,6 +62,8 @@ export function KundenAnsicht({
   onKundeBearbeiten,
   onOeffnen,
   onAendern,
+  bezahlstufen,
+  onZeileAnlegen,
 }: Props) {
   const [suche, setSuche] = useState('');
   const [reihenfolge, setReihenfolge] = useState<Reihenfolge>('name');
@@ -229,10 +235,9 @@ export function KundenAnsicht({
                   titel="Offen"
                   wert={geld(aktuell.summen.offen)}
                   unter={
-                    // Die Karte ist hier schmaler, daher die kurze Form, wenn Ware schon bekommen wurde.
-                    aktuell.summen.bekommenAnzahl > 0
-                      ? `${ganzzahl(aktuell.summen.offenAnzahl)} offen · ${ganzzahl(aktuell.summen.bekommenAnzahl)} bekommen`
-                      : `${ganzzahl(aktuell.summen.offenAnzahl)} nicht bezahlt`
+                    <span title={offenAufteilung(aktuell.summen)}>
+                      {ganzzahl(aktuell.summen.offenAnzahl)} nicht bezahlt
+                    </span>
                   }
                   chip={aktuell.summen.offenAnzahl > 0 ? { text: 'offen', ton: 'warn' } : undefined}
                 />
@@ -255,6 +260,11 @@ export function KundenAnsicht({
             spalten={KUNDEN_SPALTEN}
             onOeffnen={onOeffnen}
             onAendern={onAendern}
+            freieZeilen={{
+              bezahlstufen,
+              kundenNamen: [],
+              onAnlegen: (werte) => onZeileAnlegen(werte, aktuell.kunde.id),
+            }}
             leerText="Für diesen Kunden gibt es noch keine Aufträge."
           />
         </div>

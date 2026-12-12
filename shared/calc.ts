@@ -95,36 +95,6 @@ export function namensSchluessel(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-AT');
 }
 
-/** "x" bedeutet bezahlt; alles andere (z. B. "0b") gilt als offen. */
-export function istBezahlt(bez: string): boolean {
-  return bez.trim().toLowerCase() === 'x';
-}
-
-export type Bezahlstatus = 'offen' | 'bekommen' | 'bekommenBezahlt' | 'bezahlt';
-
-/**
- * Stufen der Spalte "bez.". Gespeichert wird weiter das Kürzel, wie bisher in
- * Excel: "0b" offen, "x" bezahlt. "0bg" kam in der Tabelle schon vor.
- * Alle Stufen außer "x" zählen als offen.
- */
-export const BEZAHLSTUFEN: { status: Bezahlstatus; kuerzel: string; titel: string; kurz: string }[] = [
-  { status: 'offen', kuerzel: '0b', titel: 'offen', kurz: 'offen' },
-  { status: 'bekommen', kuerzel: '0bg', titel: 'offen – bekommen', kurz: 'bekommen' },
-  { status: 'bekommenBezahlt', kuerzel: '0bgb', titel: 'offen – bekommen und bezahlt', kurz: 'bek. + bez.' },
-  { status: 'bezahlt', kuerzel: 'x', titel: 'bezahlt', kurz: 'bezahlt' },
-];
-
-/** Erkennt die Stufe am Kürzel, unabhängig von Groß- und Leerschreibung. Unbekannte Werte: null. */
-export function bezahlstatus(bez: string): Bezahlstatus | null {
-  const kuerzel = bez.replace(/\s+/g, '').toLowerCase();
-  return BEZAHLSTUFEN.find((s) => s.kuerzel === kuerzel)?.status ?? null;
-}
-
-export function bezahlstufe(bez: string) {
-  const status = bezahlstatus(bez);
-  return status ? BEZAHLSTUFEN.find((s) => s.status === status)! : null;
-}
-
 /** Heutiges Datum als JJJJ-MM-TT in lokaler Zeit. */
 export function heute(): string {
   const d = new Date();

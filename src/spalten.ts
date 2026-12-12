@@ -1,9 +1,9 @@
 // Spalten der Auftragstabelle. Reihenfolge und Überschriften entsprechen der
 // ursprünglichen Excel-Tabelle, damit sich niemand umgewöhnen muss.
 
-import { bezahlstufe } from '../shared/calc.ts';
+import type { Bezahlstufe } from '../shared/bezahlung.ts';
 import type { Berechnet } from '../shared/calc.ts';
-import type { Auftrag } from '../shared/types.ts';
+import type { Auftrag, AuftragEingabe } from '../shared/types.ts';
 import { anzahl, datumDe, dezimal, geld } from './format.ts';
 
 /** Ein Auftrag mit Kundenname und allen berechneten Werten – eine Tabellenzeile. */
@@ -11,7 +11,27 @@ export interface Zeile {
   a: Auftrag;
   kunde: string;
   b: Berechnet;
+  /** Bezahlstufe zum Eintrag in "bez."; null, wenn das Kürzel keiner Stufe entspricht. */
+  stufe: Bezahlstufe | null;
 }
+
+/** Ein Auftrag ohne Eintragungen – Ausgangspunkt für freie Zeilen und neue Aufträge. */
+export const LEERER_AUFTRAG: Omit<AuftragEingabe, 'kundeId'> = {
+  datum: null,
+  stk: null,
+  artikel: '',
+  artikelLink: null,
+  ekNetto: null,
+  vkNetto: null,
+  vkBrutto: null,
+  vkGesamtManuell: null,
+  bez: '',
+  tel: '',
+  bestellung: '',
+  tel2: '',
+  lager: '',
+  notiz: '',
+};
 
 export type SpaltenArt = 'text' | 'datum' | 'zahl';
 
@@ -136,12 +156,9 @@ export const SPALTEN: Spalte[] = [
     hervorgehoben: true,
   },
   {
-    ...textSpalte('bez', 'bez.', 112, 'Bezahlung: 0b offen · 0bg offen – bekommen · 0bgb offen – bekommen und bezahlt · x bezahlt'),
+    ...textSpalte('bez', 'bez.', 112, 'Bezahlung – die Stufen lassen sich im Auftragsdialog einstellen'),
     // Kürzel und Bezeichnung, damit die Filterzeile sowohl "0b" als auch "bekommen" findet.
-    text: (z) => {
-      const stufe = bezahlstufe(z.a.bez);
-      return stufe ? `${stufe.kuerzel} ${stufe.titel}` : z.a.bez;
-    },
+    text: (z) => (z.stufe ? `${z.stufe.kuerzel} ${z.stufe.titel}` : z.a.bez),
   },
   {
     id: 'ekGesamt',

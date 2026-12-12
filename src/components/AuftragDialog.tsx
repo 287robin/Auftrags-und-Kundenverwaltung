@@ -3,14 +3,17 @@
 // Netto- und Bruttopreis gegenseitig nach wie das Makro.
 
 import { useMemo, useState } from 'react';
-import type { FormEvent } from 'react';
-import { BEZAHLSTUFEN, berechne, bezahlstatus, heute, namensSchluessel, verknuepfePreise } from '../../shared/calc.ts';
+import type { CSSProperties, FormEvent } from 'react';
+import { findeStufe, kuerzelSchluessel } from '../../shared/bezahlung.ts';
+import type { Bezahlstufe, StufeMitVorher } from '../../shared/bezahlung.ts';
+import { berechne, heute, namensSchluessel, verknuepfePreise } from '../../shared/calc.ts';
 import type { Auftrag, AuftragEingabe, Kunde, KundeEingabe } from '../../shared/types.ts';
 import { passendeArtikel } from '../filter.ts';
 import type { Artikelwert } from '../filter.ts';
 import { datumDe, dezimal, fuerEingabe, geld, leseZahl } from '../format.ts';
 import { Dialog } from './Dialog.tsx';
-import { IconEuro, IconKunden, IconPaket, IconStapel, IconStift, IconUhr } from './Icons.tsx';
+import { BezahlstufenDialog } from './BezahlstufenDialog.tsx';
+import { IconEuro, IconKunden, IconPaket, IconStapel, IconStift, IconUhr, IconZahnrad } from './Icons.tsx';
 import { Vorschlagsfeld } from './Vorschlagsfeld.tsx';
 
 interface Props {
@@ -22,6 +25,11 @@ interface Props {
   /** Bereits verwendete Artikel für die Vorschläge beim Tippen */
   artikelListe: Artikelwert[];
   bestellVorschlaege: string[];
+  /** Einstellbare Stufen der Spalte "bez." */
+  bezahlstufen: Bezahlstufe[];
+  /** Wie oft jedes Kürzel in Aufträgen vorkommt (für die Stufen-Einstellungen) */
+  bezVerwendung: Map<string, number>;
+  onBezahlstufenSpeichern: (stufen: StufeMitVorher[]) => Promise<void>;
   onSpeichern: (id: number | null, eingabe: AuftragEingabe, neuerKunde?: KundeEingabe) => Promise<void>;
   onLoeschen: (a: Auftrag) => Promise<void>;
   onSchliessen: () => void;
@@ -68,7 +76,8 @@ function Formelzelle(props: { spalte: string; titel: string; formel: string; wer
   );
 }
 
-function anfangswerte(a?: Auftrag): Formular {
+/** Neue Aufträge beginnen mit der obersten Bezahlstufe. */
+function anfangswerte(a: Auftrag | undefined, startBez: string): Formular {
   return {
     // Wie im Excel-Makro wird das heutige Datum vorbelegt.
     datum: a ? (a.datum ?? '') : heute(),
@@ -79,7 +88,7 @@ function anfangswerte(a?: Auftrag): Formular {
     vkNetto: fuerEingabe(a?.vkNetto ?? null),
     vkBrutto: fuerEingabe(a?.vkBrutto ?? null),
     vkGesamtManuell: fuerEingabe(a?.vkGesamtManuell ?? null),
-    bez: a ? a.bez : '0b',
+    bez: a ? a.bez : startBez,
     tel: a?.tel ?? '',
     bestellung: a?.bestellung ?? '',
     tel2: a?.tel2 ?? '',
@@ -94,6 +103,9 @@ export function AuftragDialog({
   kunden,
   artikelListe,
   bestellVorschlaege,
+  bezahlstufen,
+  bezVerwendung,
+  onBezahlstufenSpeichern,
   onSpeichern,
   onLoeschen,
   onSchliessen,
@@ -101,7 +113,8 @@ export function AuftragDialog({
   const startKunde = kunden.find((k) => k.id === (auftrag?.kundeId ?? kundeId));
   const [kundeText, setKundeText] = useState(startKunde?.name ?? '');
   const [kundeTelefon, setKundeTelefon] = useState('');
-  const [f, setF] = useState<Formular>(() => anfangswerte(auftrag));
+  const [f, setF] = useState<Formular>(() => anfangswerte(auftrag, bezahlstufen[0]?.kuerzel ?? ''));
+  const [stufenEinstellen, setStufenEinstellen] = useState(false);
   const [fehler, setFehler] = useState('');
   const [speichert, setSpeichert] = useState(false);
   const [loeschenBestaetigen, setLoeschenBestaetigen] = useState(false);
@@ -135,7 +148,14 @@ export function AuftragDialog({
       })),
     [artikelListe, f.artikel],
   );
-  const stufe = bezahlstatus(f.bez);
+  const stufe = findeStufe(bezahlstufen, f.bez);
+
+  async function speichereStufen(stufen: StufeMitVorher[]) {
+    await onBezahlstufenSpeichern(stufen);
+    // Hat die gewählte Stufe ein neues Kürzel bekommen, gilt es auch hier.
+    const gewaehlt = stufen.find((s) => s.vorher && kuerzelSchluessel(s.vorher) === kuerzelSchluessel(f.bez));
+    if (gewaehlt) setze({ bez: gewaehlt.kuerzel });
+  }
 
   /**
    * Makro-Verhalten: Die Eingabe in H setzt J neu und umgekehrt. Ist die Eingabe
@@ -315,16 +335,35 @@ export function AuftragDialog({
 
           <div className="formspalte">
             <section className="formgruppe" aria-labelledby="gruppe-bezahlung">
-              <h3 className="gruppentitel" id="gruppe-bezahlung">
-                <IconUhr /> Bezahlung <small>bez.</small>
-              </h3>
+              <div className="gruppenkopf">
+                <h3 className="gruppentitel" id="gruppe-bezahlung">
+                  <IconUhr /> Bezahlung <small>bez.</small>
+                </h3>
+                <button
+                  type="button"
+                  className="knopf nur-icon klein"
+                  onClick={() => setStufenEinstellen(true)}
+                  aria-label="Bezahlstufen einstellen"
+                  title="Bezahlstufen einstellen: Text, Farbe, neue Stufen"
+                >
+                  <IconZahnrad />
+                </button>
+              </div>
               <div className="bezstufen" role="radiogroup" aria-labelledby="gruppe-bezahlung">
-                {BEZAHLSTUFEN.map((b) => (
-                  <label key={b.kuerzel} className={`bezstufe ${b.status}`}>
-                    <input type="radio" name="bez" checked={stufe === b.status} onChange={() => setze({ bez: b.kuerzel })} />
+                {bezahlstufen.map((b) => (
+                  <label
+                    key={b.kuerzel}
+                    className="bezstufe"
+                    style={{ '--stufe-farbe': b.farbe } as CSSProperties}
+                  >
+                    <input type="radio" name="bez" checked={stufe === b} onChange={() => setze({ bez: b.kuerzel })} />
                     <span className="bezstufe-text">
                       <strong>{b.titel}</strong>
-                      <small>{b.kuerzel}</small>
+                      <small>
+                        <i className="farbpunkt" aria-hidden="true" />
+                        {b.kuerzel}
+                        {b.bezahlt && ' · zählt als bezahlt'}
+                      </small>
                     </span>
                   </label>
                 ))}
@@ -458,6 +497,16 @@ export function AuftragDialog({
           </div>
         </footer>
       </form>
+
+      {/* Außerhalb des Formulars, weil Formulare nicht ineinander stehen dürfen. */}
+      {stufenEinstellen && (
+        <BezahlstufenDialog
+          stufen={bezahlstufen}
+          verwendung={bezVerwendung}
+          onSpeichern={speichereStufen}
+          onSchliessen={() => setStufenEinstellen(false)}
+        />
+      )}
     </Dialog>
   );
 }

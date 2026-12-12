@@ -139,6 +139,25 @@ export const IconStapel = () => (
 );
 
 /** Reifen als Logo. */
+export const IconHoch = () => (
+  <Icon groesse={14}>
+    <path d="m6 15 6-6 6 6" />
+  </Icon>
+);
+
+export const IconRunter = () => (
+  <Icon groesse={14}>
+    <path d="m6 9 6 6 6-6" />
+  </Icon>
+);
+
+export const IconMuell = () => (
+  <Icon groesse={14}>
+    <path d="M4 7h16M10 11v6M14 11v6" />
+    <path d="M6 7l1 13h10l1-13M9 7V4h6v3" />
+  </Icon>
+);
+
 export const Logo = ({ groesse = 30 }: { groesse?: number }) => (
   <svg width={groesse} height={groesse} viewBox="0 0 32 32" aria-hidden="true">
     <circle cx="16" cy="16" r="12.5" fill="none" stroke="currentColor" strokeWidth="5" />

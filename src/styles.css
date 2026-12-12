@@ -60,8 +60,6 @@
   --gut-weich: rgb(23 160 90 / 0.13);
   --rot: #c3311e;
   --rot-weich: rgb(210 60 40 / 0.09);
-  /* Grün wie die Markierung in der Excel-Tabelle */
-  --bez-gruen: #92d050;
   --abdunkeln: rgb(60 30 5 / 0.22);
 }
 
@@ -119,7 +117,6 @@
   --gut-weich: rgb(95 211 148 / 0.12);
   --rot: #ff7566;
   --rot-weich: rgb(255 117 102 / 0.1);
-  --bez-gruen: #92d050;
   --abdunkeln: rgb(0 0 0 / 0.6);
 }
 
@@ -855,6 +852,29 @@ select option {
   opacity: 0.6;
 }
 
+/* Freie Zeilen am Ende wie leere Excel-Zeilen: ein Klick genügt zum Eintragen. */
+.zeile.frei .zelle.editierbar {
+  cursor: text;
+}
+
+.zeile.frei .zelle.editierbar:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--akzent) 50%, transparent);
+}
+
+.platzhalter {
+  overflow: hidden;
+  color: var(--text-3);
+  font-style: italic;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.platzhalter.fehlt {
+  color: var(--akzent-text);
+  font-style: normal;
+  font-weight: 600;
+}
+
 .fest-aktion,
 .fest-kunde {
   position: sticky;
@@ -975,7 +995,7 @@ select option {
   vertical-align: middle;
 }
 
-/* Spalte bez.: "offen – bekommen" grün, alle anderen Stufen weiß */
+/* Spalte bez.: Farbe und Text kommen aus den Bezahlstufen (Standard: "offen – bekommen" grün, Rest weiß) */
 .bez {
   display: inline-block;
   min-width: 26px;
@@ -988,12 +1008,6 @@ select option {
   font-weight: 650;
   line-height: 1.5;
   text-align: center;
-}
-
-.bez.bekommen {
-  background: var(--bez-gruen);
-  box-shadow: none;
-  color: #1b3a08;
 }
 
 /* Hinweis in der Kundenliste, dass noch etwas offen ist */
@@ -1044,6 +1058,10 @@ select option {
 
 .dialog.einstellungsdialog {
   width: min(620px, calc(100vw - 32px));
+}
+
+.dialog.stufendialog {
+  width: min(720px, calc(100vw - 32px));
 }
 
 .dialog::backdrop {
@@ -1336,7 +1354,32 @@ select option {
   }
 }
 
-/* Bezahlstufen als 2 × 2 Auswahl; "offen – bekommen" mit grünem Rand wie in der Tabelle. */
+/* Kopf einer Gruppe mit kleinem Knopf rechts (z. B. Zahnrad bei Bezahlung) */
+.gruppenkopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -6px -8px -4px 0;
+}
+
+.knopf.nur-icon.klein {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: none;
+}
+
+.knopf.nur-icon.klein:hover:not(:disabled) {
+  background: var(--akzent-weich);
+}
+
+.knopf.nur-icon.klein svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Bezahlstufen als Auswahl in zwei Spalten; der Punkt zeigt die Farbe aus den Einstellungen. */
 .bezstufen {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1345,6 +1388,7 @@ select option {
 
 .bezstufe {
   --stufe: var(--akzent);
+  --stufe-farbe: #fff;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -1356,18 +1400,8 @@ select option {
   cursor: pointer;
 }
 
-.bezstufe.bekommen {
-  --stufe: var(--bez-gruen);
-  padding-left: 9px;
-  border-left: 4px solid var(--bez-gruen);
-}
-
 .bezstufe:hover {
   border-color: color-mix(in srgb, var(--stufe) 55%, transparent);
-}
-
-.bezstufe.bekommen:hover {
-  border-left-color: var(--bez-gruen);
 }
 
 .bezstufe:has(input:checked) {
@@ -1407,8 +1441,140 @@ select option {
 }
 
 .bezstufe-text small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   font-size: 11.5px;
   color: var(--text-3);
+}
+
+.farbpunkt {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--stufe-farbe);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.22);
+}
+
+/* ---------- Bezahlstufen einstellen ---------- */
+
+.stufenliste {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stufenkarte {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--linie-stark);
+  border-radius: 16px;
+  background: var(--karte);
+}
+
+.stufenkopf {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+}
+
+.stufenkopf .bez {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stufenhinweis {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.stufenhinweis.wichtig {
+  color: var(--akzent-text);
+  font-weight: 600;
+}
+
+.stufenaktionen {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.stufenfelder {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.stufenbezahlt {
+  height: 38px;
+  white-space: nowrap;
+}
+
+.farbwahl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.farbfeld {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
+  cursor: pointer;
+}
+
+.farbfeld[aria-pressed='true'] {
+  outline: 2px solid var(--akzent);
+  outline-offset: 2px;
+}
+
+.farbfeld:focus-visible,
+.farbfeld:has(input:focus-visible) {
+  outline: 2px solid var(--akzent);
+  outline-offset: 2px;
+}
+
+/* Eigene Farbe: das Farbfeld des Browsers liegt unsichtbar über dem Kreis. */
+.farbfeld.eigene {
+  background: conic-gradient(#f8696b, #ffeb84, #92d050, #9dc3e6, #cdb4f0, #f8696b);
+  color: #1d1d1b;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.farbfeld.eigene input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.knopf.hinzufuegen {
+  justify-self: start;
+}
+
+@media (max-width: 640px) {
+  .stufenfelder {
+    grid-template-columns: 80px minmax(0, 1fr);
+  }
 }
 
 .fehlermeldung {

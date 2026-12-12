@@ -54,6 +54,12 @@ CREATE TABLE IF NOT EXISTS auftraege (
   geaendert_am       TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+-- Einstellungen, die für alle gelten (z. B. die Bezahlstufen), als JSON.
+CREATE TABLE IF NOT EXISTS einstellungen (
+  schluessel TEXT PRIMARY KEY,
+  wert       TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS auftraege_kunde ON auftraege (kunde_id);
 CREATE INDEX IF NOT EXISTS auftraege_position ON auftraege (position);
 `;

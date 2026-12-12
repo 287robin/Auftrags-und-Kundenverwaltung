@@ -8,6 +8,7 @@ import {
   bestellWerte,
   filtere,
   istFilterAktiv,
+  offenAufteilung,
   sortiere,
   summiere,
 } from '../filter.ts';
@@ -20,6 +21,7 @@ import type { Zeile } from '../spalten.ts';
 import { IconEuro, IconPaket, IconSchliessen, IconStapel, IconSuche, IconTrend, IconUhr } from './Icons.tsx';
 import { Kennzahl } from './Kennzahl.tsx';
 import { Tabelle } from './Tabelle.tsx';
+import type { FreieZeilen } from './Tabelle.tsx';
 
 interface Props {
   zeilen: Zeile[];
@@ -28,6 +30,8 @@ interface Props {
   onOeffnen: (a: Auftrag) => void;
   onKunde: (kundeId: number) => void;
   onAendern: (a: Auftrag, aenderung: Partial<AuftragEingabe>) => Promise<void>;
+  /** Freie Zeilen unter der Tabelle für neue Aufträge */
+  freieZeilen: FreieZeilen;
 }
 
 const BEZ_AUSWAHL: { wert: BezFilter; titel: string }[] = [
@@ -36,7 +40,7 @@ const BEZ_AUSWAHL: { wert: BezFilter; titel: string }[] = [
   { wert: 'bezahlt', titel: 'Bezahlt' },
 ];
 
-export function AuftraegeAnsicht({ zeilen, ausgeblendet, onOeffnen, onKunde, onAendern }: Props) {
+export function AuftraegeAnsicht({ zeilen, ausgeblendet, onOeffnen, onKunde, onAendern, freieZeilen }: Props) {
   const [filter, setFilter] = useState<Filter>(LEERER_FILTER);
   const [sortierung, setSortierung] = useState<Sortierung>(STANDARD_SORTIERUNG);
   // Beim Tippen bleibt das Eingabefeld flüssig, die Tabelle zieht kurz danach nach.
@@ -100,9 +104,7 @@ export function AuftraegeAnsicht({ zeilen, ausgeblendet, onOeffnen, onKunde, onA
               icon={<IconUhr />}
               titel="Offen"
               wert={geld(summen.offen)}
-              unter={`${ganzzahl(summen.offenAnzahl)} nicht bezahlt${
-                summen.bekommenAnzahl > 0 ? ` · ${ganzzahl(summen.bekommenAnzahl)} bekommen` : ''
-              }`}
+              unter={<span title={offenAufteilung(summen)}>{ganzzahl(summen.offenAnzahl)} nicht bezahlt</span>}
               chip={summen.offenAnzahl > 0 ? { text: 'offen', ton: 'warn' } : { text: 'alles bezahlt', ton: 'gut' }}
             />
           )}
@@ -189,6 +191,7 @@ export function AuftraegeAnsicht({ zeilen, ausgeblendet, onOeffnen, onKunde, onA
         onOeffnen={onOeffnen}
         onKunde={onKunde}
         onAendern={onAendern}
+        freieZeilen={freieZeilen}
         leerText={aktiv ? 'Keine Aufträge passen zu diesen Filtern.' : 'Noch keine Aufträge vorhanden.'}
       />
 

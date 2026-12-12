@@ -2,9 +2,10 @@
 // Er lauscht nur auf 127.0.0.1, die Daten sind also nicht im Netzwerk erreichbar.
 
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, normalize, sep } from 'node:path';
 import { DB_PFAD, PROJEKT_ORDNER, oeffneDb, sichereDb } from './db.ts';
 import {
@@ -15,6 +16,7 @@ import {
   legeAuftragAn,
   legeKundeAn,
   loescheAuftrag,
+  speichereBezahlstufen,
 } from './repo.ts';
 
 const PORT = Number(process.env.PORT ?? 5180);
@@ -24,6 +26,27 @@ const MAX_ANFRAGE_BYTES = 1_000_000;
 const ADRESSE = `http://localhost:${PORT}`;
 /** Mit --oeffnen (so startet start.bat) wird die Oberfläche gleich im Browser geöffnet. */
 const BROWSER_OEFFNEN = process.argv.includes('--oeffnen');
+
+/**
+ * Kennung des Programmstands: ändert sich, sobald sich Server oder Rechenregeln
+ * ändern. Daran erkennt ein neuer Start, ob der laufende Server veraltet ist.
+ */
+const VERSION = (() => {
+  const hash = createHash('sha256');
+  for (const ordner of ['server', 'shared']) {
+    for (const datei of readdirSync(join(PROJEKT_ORDNER, ordner)).filter((f) => f.endsWith('.ts')).sort()) {
+      hash.update(`${ordner}/${datei}\0`).update(readFileSync(join(PROJEKT_ORDNER, ordner, datei)));
+    }
+  }
+  return hash.digest('hex').slice(0, 12);
+})();
+
+/**
+ * Eigener Kopf für die Bitte, Platz zu machen. Browser müssen dafür erst eine
+ * CORS-Vorabfrage stellen, die dieser Server nicht beantwortet – eine fremde
+ * Webseite kann das Programm also nicht beenden.
+ */
+const NEUSTART_KOPF = 'x-auftragsverwaltung-neustart';
 
 function oeffneBrowser(): void {
   if (process.platform !== 'win32') return;
@@ -74,6 +97,17 @@ async function behandleApi(req: IncomingMessage, res: ServerResponse, pfad: stri
   if (id !== undefined && !Number.isInteger(id)) throw new EingabeFehler('Nicht gefunden.', 404);
 
   if (bereich === 'daten' && methode === 'GET') return sendeJson(res, 200, ladeDaten(db));
+
+  if (bereich === 'version' && methode === 'GET') return sendeJson(res, 200, { version: VERSION });
+  if (bereich === 'beenden' && methode === 'POST' && req.headers[NEUSTART_KOPF] === '1') {
+    console.log('Ein neuerer Stand des Programms übernimmt. Dieses Fenster schließt sich.');
+    res.once('finish', beende);
+    return sendeJson(res, 200, { ok: true });
+  }
+
+  if (bereich === 'bezahlstufen' && methode === 'PUT' && id === undefined) {
+    return sendeJson(res, 200, speichereBezahlstufen(db, (await leseJson(req)).stufen));
+  }
 
   if (bereich === 'kunden') {
     if (methode === 'POST' && id === undefined) return sendeJson(res, 201, legeKundeAn(db, await leseJson(req)));
@@ -132,21 +166,68 @@ const server = createServer((req, res) => {
   });
 });
 
+async function laufendeVersion(): Promise<string | null> {
+  try {
+    const antwort = await fetch(`http://${HOST}:${PORT}/api/version`);
+    return antwort.ok ? ((await antwort.json()) as { version: string }).version : null;
+  } catch {
+    return null;
+  }
+}
+
+async function portFrei(): Promise<boolean> {
+  return fetch(`http://${HOST}:${PORT}/api/version`).then(
+    () => false,
+    () => true,
+  );
+}
+
+/**
+ * Der Port ist belegt. Läuft dort derselbe Programmstand, wird nur das Fenster
+ * geöffnet (zweiter Start per Doppelklick). Läuft ein älterer Stand, wird er
+ * abgelöst, damit nach einem Update nicht unbemerkt der alte Server antwortet.
+ */
+let abgeloest = false;
+async function portBelegt(): Promise<void> {
+  const version = await laufendeVersion();
+  if (version === VERSION) {
+    console.log(`Das Programm läuft bereits auf ${ADRESSE}.`);
+    if (BROWSER_OEFFNEN) oeffneBrowser();
+    db.close();
+    process.exit(0);
+  }
+  if (version === null || abgeloest) {
+    console.error(
+      `Auf ${ADRESSE} läuft schon ein Programm, das sich nicht ablösen lässt ` +
+        '(z. B. ein älteres Auftragsverwaltung-Fenster). Bitte dieses schließen und neu starten.',
+    );
+    db.close();
+    process.exit(1);
+  }
+  console.log('Ein älterer Stand des Programms läuft noch und wird abgelöst ...');
+  await fetch(`http://${HOST}:${PORT}/api/beenden`, { method: 'POST', headers: { [NEUSTART_KOPF]: '1' } }).catch(
+    () => null,
+  );
+  for (let versuch = 0; versuch < 50 && !(await portFrei()); versuch++) {
+    await new Promise((weiter) => setTimeout(weiter, 100));
+  }
+  abgeloest = true;
+  server.listen(PORT, HOST);
+}
+
 server.on('error', (fehler: NodeJS.ErrnoException) => {
   if (fehler.code !== 'EADDRINUSE') throw fehler;
-  // Zweiter Start per Doppelklick: Das Programm läuft schon, also nur das Fenster öffnen.
-  console.log(`Das Programm läuft bereits auf ${ADRESSE}.`);
-  if (BROWSER_OEFFNEN) oeffneBrowser();
-  db.close();
-  process.exit(0);
+  void portBelegt();
 });
 
-server.listen(PORT, HOST, () => {
+server.on('listening', () => {
   console.log(`Auftragsverwaltung läuft auf ${ADRESSE}`);
   console.log(`Datenbank: ${DB_PFAD}`);
   console.log('Dieses Fenster offen lassen, solange das Programm benutzt wird.');
   if (BROWSER_OEFFNEN) oeffneBrowser();
 });
+
+server.listen(PORT, HOST);
 
 function beende(): void {
   server.close();

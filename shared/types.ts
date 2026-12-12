@@ -1,5 +1,7 @@
 // Gemeinsame Datentypen für Server und Oberfläche.
 
+import type { Bezahlstufe } from './bezahlung.ts';
+
 export interface Kunde {
   id: number;
   name: string;
@@ -46,4 +48,6 @@ export interface KundeEingabe {
 export interface Daten {
   kunden: Kunde[];
   auftraege: Auftrag[];
+  /** Einstellbare Stufen der Spalte "bez." */
+  bezahlstufen: Bezahlstufe[];
 }

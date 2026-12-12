@@ -1,7 +1,6 @@
 // Filtern, Sortieren und Summieren der Auftragstabelle. Bewusst ohne React,
 // damit die Logik für sich getestet werden kann.
 
-import { bezahlstatus, istBezahlt } from '../shared/calc.ts';
 import { leseZahl } from './format.ts';
 import type { Spalte, Zeile } from './spalten.ts';
 
@@ -103,7 +102,7 @@ export function filtere(zeilen: Zeile[], spalten: Spalte[], f: Filter): Zeile[] 
   return zeilen.filter((z) => {
     if (f.von && (!z.a.datum || z.a.datum < f.von)) return false;
     if (f.bis && (!z.a.datum || z.a.datum > f.bis)) return false;
-    if (f.bez !== 'alle' && istBezahlt(z.a.bez) !== (f.bez === 'bezahlt')) return false;
+    if (f.bez !== 'alle' && (z.stufe?.bezahlt ?? false) !== (f.bez === 'bezahlt')) return false;
     if (bestellung && klein(z.a.bestellung.trim()) !== bestellung) return false;
     for (const [spalte, eingabe] of spaltenFilter) if (!passtZurSpalte(spalte, z, eingabe)) return false;
     if (woerter.length) {
@@ -146,8 +145,8 @@ export interface Summen {
   /** Summe "VK gesamt inkl." der noch nicht bezahlten Aufträge. */
   offen: number;
   offenAnzahl: number;
-  /** Davon Aufträge, deren Ware schon bekommen wurde (0bg oder 0bgb). */
-  bekommenAnzahl: number;
+  /** Offene Aufträge je Stufe (Kurztext der Stufe → Anzahl), häufigste zuerst */
+  offenJeStufe: [string, number][];
 }
 
 export function summiere(zeilen: Zeile[]): Summen {
@@ -160,22 +159,30 @@ export function summiere(zeilen: Zeile[]): Summen {
     db: 0,
     offen: 0,
     offenAnzahl: 0,
-    bekommenAnzahl: 0,
+    offenJeStufe: [],
   };
+  const jeStufe = new Map<string, number>();
   for (const z of zeilen) {
     s.stk += z.a.stk ?? 0;
     s.vkGesamt += z.b.vkGesamt ?? 0;
     s.ekGesamt += z.b.ekGesamt ?? 0;
     s.vkGesamtNetto += z.b.vkGesamtNetto ?? 0;
     s.db += z.b.db ?? 0;
-    if (!istBezahlt(z.a.bez)) {
+    // Wie in Excel: Was nicht als bezahlt markiert ist, gilt als offen.
+    if (!z.stufe?.bezahlt) {
       s.offen += z.b.vkGesamt ?? 0;
       s.offenAnzahl += 1;
-      const status = bezahlstatus(z.a.bez);
-      if (status === 'bekommen' || status === 'bekommenBezahlt') s.bekommenAnzahl += 1;
+      const name = z.stufe?.kurz ?? (z.a.bez.trim() || 'ohne Eintrag');
+      jeStufe.set(name, (jeStufe.get(name) ?? 0) + 1);
     }
   }
+  s.offenJeStufe = [...jeStufe].sort((x, y) => y[1] - x[1]);
   return s;
+}
+
+/** Aufteilung der offenen Aufträge als Text, z. B. "5 bekommen · 2 offen". */
+export function offenAufteilung(s: Summen): string {
+  return s.offenJeStufe.map(([name, n]) => `${n} ${name}`).join(' · ');
 }
 
 export interface Artikelwert {

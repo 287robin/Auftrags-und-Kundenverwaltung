@@ -32,7 +32,9 @@ export function Dialog({ titel, untertitel, breit, klasse, onSchliessen, childre
       className={['dialog', breit && 'breit', klasse].filter(Boolean).join(' ')}
       onCancel={(e) => {
         e.preventDefault();
-        onSchliessen();
+        // React reicht das Ereignis an umgebende Dialoge weiter; Esc soll nur den obersten schließen.
+        e.stopPropagation();
+        if (e.target === e.currentTarget) onSchliessen();
       }}
     >
       <header className="dialogkopf">

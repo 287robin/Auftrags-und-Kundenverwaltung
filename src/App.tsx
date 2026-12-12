@@ -3,7 +3,9 @@
 // nachgezogen, damit Tabelle und Summen sofort stimmen.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { berechne } from '../shared/calc.ts';
+import { findeStufe, kuerzelSchluessel } from '../shared/bezahlung.ts';
+import type { StufeMitVorher } from '../shared/bezahlung.ts';
+import { berechne, heute, namensSchluessel } from '../shared/calc.ts';
 import type { Auftrag, AuftragEingabe, Daten, Kunde, KundeEingabe } from '../shared/types.ts';
 import { api } from './api.ts';
 import logoBild from './assets/logo-demo.svg';
@@ -11,6 +13,7 @@ import { artikelWerte, bestellWerte } from './filter.ts';
 import { begruessung, datumLang, ganzzahl } from './format.ts';
 import { ladeAusgeblendet, mitSichtbarkeit, speichereAusgeblendet } from './kennzahlen.ts';
 import type { Ausgeblendet, Bereich } from './kennzahlen.ts';
+import { LEERER_AUFTRAG } from './spalten.ts';
 import type { Zeile } from './spalten.ts';
 import { aktuellesTheme, setzeTheme } from './theme.ts';
 import type { Theme } from './theme.ts';
@@ -87,10 +90,24 @@ export function App() {
   const zeilen = useMemo<Zeile[]>(() => {
     if (!daten) return [];
     const namen = new Map(daten.kunden.map((k) => [k.id, k.name]));
-    return daten.auftraege.map((a) => ({ a, kunde: namen.get(a.kundeId) ?? '(unbekannt)', b: berechne(a) }));
+    return daten.auftraege.map((a) => ({
+      a,
+      kunde: namen.get(a.kundeId) ?? '(unbekannt)',
+      b: berechne(a),
+      stufe: findeStufe(daten.bezahlstufen, a.bez),
+    }));
   }, [daten]);
   const bestellVorschlaege = useMemo(() => bestellWerte(zeilen).slice(0, 40).map((b) => b.wert), [zeilen]);
   const artikelListe = useMemo(() => artikelWerte(zeilen), [zeilen]);
+  const kundenNamen = useMemo(() => (daten?.kunden ?? []).map((k) => k.name), [daten?.kunden]);
+  const bezVerwendung = useMemo(() => {
+    const anzahl = new Map<string, number>();
+    for (const a of daten?.auftraege ?? []) {
+      const k = kuerzelSchluessel(a.bez);
+      if (k) anzahl.set(k, (anzahl.get(k) ?? 0) + 1);
+    }
+    return anzahl;
+  }, [daten]);
 
   function uebernimmAuftrag(a: Auftrag, neu: boolean) {
     setDaten((d) => d && { ...d, auftraege: neu ? [...d.auftraege, a] : d.auftraege.map((x) => (x.id === a.id ? a : x)) });
@@ -113,6 +130,50 @@ export function App() {
     setMeldung({ text: id == null ? 'Auftrag angelegt.' : 'Auftrag gespeichert.', fehler: false });
   }
 
+  /**
+   * Neuer Auftrag aus einer freien Zeile der Tabelle. kunde ist die Nummer eines
+   * Kunden oder ein eingetippter Name; ein unbekannter Name legt wie im
+   * Auftragsdialog einen neuen Kunden an.
+   */
+  async function legeZeileAn(werte: Partial<AuftragEingabe>, kunde: number | string): Promise<Auftrag | null> {
+    if (!daten) return null;
+    try {
+      let kundeId: number;
+      let neuerKunde: string | null = null;
+      if (typeof kunde === 'number') {
+        kundeId = kunde;
+      } else {
+        const schluessel = namensSchluessel(kunde);
+        const vorhanden = daten.kunden.find((k) => namensSchluessel(k.name) === schluessel);
+        if (vorhanden) {
+          kundeId = vorhanden.id;
+        } else {
+          const angelegt = await api.kundeAnlegen({ name: kunde, telefon: '', notiz: '' });
+          uebernimmKunde(angelegt, true);
+          kundeId = angelegt.id;
+          neuerKunde = angelegt.name;
+        }
+      }
+      // Wie im Auftragsdialog: heutiges Datum und oberste Bezahlstufe, solange nichts anderes eingetragen ist.
+      const auftrag = await api.auftragAnlegen({
+        ...LEERER_AUFTRAG,
+        datum: heute(),
+        bez: daten.bezahlstufen[0]?.kuerzel ?? '',
+        ...werte,
+        kundeId,
+      });
+      uebernimmAuftrag(auftrag, true);
+      setMeldung({
+        text: neuerKunde ? `Auftrag angelegt, neuer Kunde „${neuerKunde}“.` : 'Auftrag angelegt.',
+        fehler: false,
+      });
+      return auftrag;
+    } catch (grund) {
+      setMeldung({ text: grund instanceof Error ? grund.message : 'Anlegen fehlgeschlagen.', fehler: true });
+      return null;
+    }
+  }
+
   /** Änderung einer einzelnen Zelle direkt in der Tabelle. */
   async function aendereZelle(a: Auftrag, aenderung: Partial<AuftragEingabe>) {
     const { id, position: _position, ...bisher } = a;
@@ -127,6 +188,23 @@ export function App() {
     await api.auftragLoeschen(a.id);
     setDaten((d) => d && { ...d, auftraege: d.auftraege.filter((x) => x.id !== a.id) });
     setMeldung({ text: 'Auftrag gelöscht.', fehler: false });
+  }
+
+  async function speichereBezahlstufen(stufen: StufeMitVorher[]) {
+    const { stufen: gespeichert, umbenannt } = await api.bezahlstufenSpeichern(stufen);
+    if (umbenannt > 0) {
+      // Geänderte Kürzel stehen jetzt auch in den Aufträgen, daher alles frisch laden.
+      setDaten(await api.daten());
+    } else {
+      setDaten((d) => (d ? { ...d, bezahlstufen: gespeichert } : d));
+    }
+    setMeldung({
+      text:
+        umbenannt > 0
+          ? `Bezahlstufen gespeichert, Kürzel in ${ganzzahl(umbenannt)} ${umbenannt === 1 ? 'Auftrag' : 'Aufträgen'} geändert.`
+          : 'Bezahlstufen gespeichert.',
+      fehler: false,
+    });
   }
 
   // Neue Kunden entstehen beim Anlegen eines Auftrags; hier wird nur geändert.
@@ -221,6 +299,11 @@ export function App() {
             onOeffnen={(auftrag) => setDialog({ art: 'auftrag', auftrag })}
             onKunde={(kundeId) => zeige({ name: 'kunden', kundeId })}
             onAendern={aendereZelle}
+            freieZeilen={{
+              bezahlstufen: daten.bezahlstufen,
+              kundenNamen,
+              onAnlegen: (werte, kundeName) => legeZeileAn(werte, kundeName),
+            }}
           />
         ) : (
           <KundenAnsicht
@@ -233,6 +316,8 @@ export function App() {
             onKundeBearbeiten={(kunde) => setDialog({ art: 'kunde', kunde })}
             onOeffnen={(auftrag) => setDialog({ art: 'auftrag', auftrag })}
             onAendern={aendereZelle}
+            bezahlstufen={daten.bezahlstufen}
+            onZeileAnlegen={(werte, kundeId) => legeZeileAn(werte, kundeId)}
           />
         )}
       </main>
@@ -244,6 +329,9 @@ export function App() {
           kunden={daten.kunden}
           artikelListe={artikelListe}
           bestellVorschlaege={bestellVorschlaege}
+          bezahlstufen={daten.bezahlstufen}
+          bezVerwendung={bezVerwendung}
+          onBezahlstufenSpeichern={speichereBezahlstufen}
           onSpeichern={speichereAuftrag}
           onLoeschen={loescheAuftrag}
           onSchliessen={() => setDialog(null)}

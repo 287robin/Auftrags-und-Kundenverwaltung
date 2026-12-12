@@ -2,9 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   berechne,
-  bezahlstatus,
   bruttoAusNetto,
-  istBezahlt,
   namensSchluessel,
   nettoAusBrutto,
   runde2,
@@ -61,23 +59,6 @@ test('Kundennamen werden unabhängig von Schreibweise erkannt', () => {
   assert.equal(namensSchluessel('  Muster   Max '), namensSchluessel('muster max'));
   assert.equal(namensSchluessel('MÜLLER'), namensSchluessel('müller'));
   assert.notEqual(namensSchluessel('Huber'), namensSchluessel('Huber Bau'));
-});
-
-test('bez.: nur x gilt als bezahlt', () => {
-  assert.equal(istBezahlt('x'), true);
-  assert.equal(istBezahlt('X'), true);
-  assert.equal(istBezahlt('0b'), false);
-  assert.equal(istBezahlt(''), false);
-});
-
-test('bez.: Stufen werden am Kürzel erkannt, unbekannte Einträge bleiben offen', () => {
-  assert.equal(bezahlstatus('0b'), 'offen');
-  assert.equal(bezahlstatus(' 0BG '), 'bekommen');
-  assert.equal(bezahlstatus('0b g b'), 'bekommenBezahlt');
-  assert.equal(bezahlstatus('X'), 'bezahlt');
-  assert.equal(bezahlstatus('später'), null);
-  // Nur "x" zählt als bezahlt – auch "bekommen und bezahlt" ist für den Kunden noch offen.
-  assert.equal(istBezahlt('0bgb'), false);
 });
 
 test('Makro rundet wie VBA Round: genau ,5 geht zur geraden Zahl', () => {
