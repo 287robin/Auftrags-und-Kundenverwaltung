@@ -95,6 +95,28 @@ export interface Importergebnis {
   abweichungen: number;
 }
 
+/** Stand der Updates; nur das Programmfenster sucht und installiert sie. */
+export interface Updatestand {
+  zustand: 'bereit' | 'sucht' | 'aktuell' | 'verfuegbar' | 'laedt' | 'geladen' | 'fehler';
+  /** Version, die zum Herunterladen bereitsteht */
+  neueVersion: string | null;
+  /** Was neu ist (Text zur Version) */
+  notiz: string | null;
+  /** Fortschritt beim Herunterladen, 0–100 */
+  prozent: number | null;
+  fehler: string | null;
+  /** ISO-Zeitpunkt der letzten Suche */
+  geprueft: string | null;
+}
+
+export interface Programminfo {
+  /** Läuft als eigenes Programmfenster (sonst im Browser) */
+  fenster: boolean;
+  version: string;
+  /** null: für diese Ausgabe sind keine Updates eingerichtet */
+  update: Updatestand | null;
+}
+
 export interface Daten {
   kunden: Kunde[];
   auftraege: Auftrag[];

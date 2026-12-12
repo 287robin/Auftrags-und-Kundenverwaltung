@@ -194,3 +194,18 @@ export const Logo = ({ groesse = 30 }: { groesse?: number }) => (
     </g>
   </svg>
 );
+
+export const IconAktualisieren = () => (
+  <Icon>
+    <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+    <path d="M21 3v6h-6" />
+  </Icon>
+);
+
+export const IconHerunterladen = () => (
+  <Icon>
+    <path d="M12 3v12" />
+    <path d="m7 10 5 5 5-5" />
+    <path d="M5 21h14" />
+  </Icon>
+);

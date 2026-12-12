@@ -2,6 +2,8 @@
 // Gespeichert werden die ausgeblendeten Karten: kommt später eine neue Karte dazu,
 // ist sie ohne weiteres Zutun sichtbar.
 
+import { ladeEintrag, speichereEintrag } from './speicher.ts';
+
 export type Bereich = 'auftraege' | 'kunde';
 
 export const KENNZAHLEN = {
@@ -32,7 +34,7 @@ export type Ausgeblendet = Record<Bereich, readonly string[]>;
 
 export const ALLE_SICHTBAR: Ausgeblendet = { auftraege: [], kunde: [] };
 
-const SPEICHER_SCHLUESSEL = 'auftragsverwaltung.kennzahlen';
+const SPEICHER_NAME = 'kennzahlen';
 
 /** Liest den gespeicherten Text. Unbekannte oder beschädigte Einträge werden ignoriert. */
 export function leseAusgeblendet(text: string | null): Ausgeblendet {
@@ -62,7 +64,7 @@ export function mitSichtbarkeit(a: Ausgeblendet, bereich: Bereich, id: string, s
 
 export function ladeAusgeblendet(): Ausgeblendet {
   try {
-    return leseAusgeblendet(localStorage.getItem(SPEICHER_SCHLUESSEL));
+    return leseAusgeblendet(ladeEintrag(SPEICHER_NAME));
   } catch {
     return ALLE_SICHTBAR;
   }
@@ -70,7 +72,7 @@ export function ladeAusgeblendet(): Ausgeblendet {
 
 export function speichereAusgeblendet(a: Ausgeblendet): void {
   try {
-    localStorage.setItem(SPEICHER_SCHLUESSEL, JSON.stringify(a));
+    speichereEintrag(SPEICHER_NAME, JSON.stringify(a));
   } catch {
     // Ohne Speicherzugriff gilt die Auswahl nur bis zum Neuladen.
   }

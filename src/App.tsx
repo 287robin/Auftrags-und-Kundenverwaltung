@@ -8,7 +8,7 @@ import type { StufeMitVorher } from '../shared/bezahlung.ts';
 import { berechne, heute, namensSchluessel } from '../shared/calc.ts';
 import type { Auftrag, AuftragEingabe, Daten, Kunde, KundeEingabe, Speicherort } from '../shared/types.ts';
 import { GEAENDERT, api } from './api.ts';
-import logoBild from './assets/logo-demo.svg';
+import demoLogo from './assets/logo-demo.svg';
 import { artikelWerte, bestellWerte, tabellenVorschlaege } from './filter.ts';
 import { begruessung, datumLang, ganzzahl } from './format.ts';
 import { ladeAusgeblendet, mitSichtbarkeit, speichereAusgeblendet } from './kennzahlen.ts';
@@ -22,6 +22,7 @@ import type { Theme } from './theme.ts';
 import { AuftraegeAnsicht } from './components/AuftraegeAnsicht.tsx';
 import { AuftragDialog } from './components/AuftragDialog.tsx';
 import { EinstellungenDialog } from './components/EinstellungenDialog.tsx';
+import { UpdateHinweis, useProgramm } from './components/Updates.tsx';
 import { IconKunden, IconListe, IconPlus, IconSpeichern, IconZahnrad, Logo } from './components/Icons.tsx';
 import { KundeDialog } from './components/KundeDialog.tsx';
 import { KundenAnsicht } from './components/KundenAnsicht.tsx';
@@ -56,7 +57,10 @@ export function App() {
   const [ausgeblendet, setAusgeblendet] = useState<Ausgeblendet>(ladeAusgeblendet);
   const [spaltenAnsicht, setSpaltenAnsicht] = useState<SpaltenAnsicht>(ladeSpaltenAnsicht);
   const [speicher, setSpeicher] = useState<Speicherort | null>(null);
+  /** Name und Logo des Betriebs; ohne eigene Marke gelten Demo-Logo und neutraler Name */
+  const [marke, setMarke] = useState<{ name: string; logo: boolean } | null>(null);
   const [speichert, setSpeichert] = useState(false);
+  const programm = useProgramm();
 
   function waehleTheme(neu: Theme) {
     setzeTheme(neu);
@@ -81,6 +85,16 @@ export function App() {
   useEffect(laden, [laden]);
 
   // Speicherstand: beim Start, regelmäßig (Auto-Save läuft im Programmfenster) und nach jeder Änderung.
+  useEffect(() => {
+    api.marke().then(
+      (m) => {
+        setMarke(m);
+        document.title = m.name;
+      },
+      () => setMarke({ name: document.title, logo: false }),
+    );
+  }, []);
+
   const ladeSpeicher = useCallback(() => {
     api.speicherort().then(setSpeicher, () => null);
   }, []);
@@ -302,7 +316,15 @@ export function App() {
     <div className="app">
       <nav className="seitenleiste" aria-label="Hauptmenü">
         <div className="marke">
-          <img className="markenbild" src={logoBild} alt="Auftragsverwaltung" width={640} height={187} />
+          {/* Bis die Marke bekannt ist, hält das leere Bild den Platz frei, damit nichts springt. */}
+          <img
+            className="markenbild"
+            src={marke ? (marke.logo ? '/api/marke/logo' : demoLogo) : undefined}
+            alt={marke?.name ?? ''}
+            width={640}
+            height={187}
+            style={marke ? undefined : { visibility: 'hidden' }}
+          />
           {/* In der schmalen Seitenleiste wäre das Logo zu klein; dort steht nur das Reifensymbol. */}
           <span className="markenlogo" aria-hidden="true">
             <Logo groesse={24} />
@@ -352,6 +374,7 @@ export function App() {
             </h1>
           </div>
           <div className="knopfgruppe">
+            <UpdateHinweis programm={programm} />
             {speicher && (
               <span className={`speicherstand${speicher.ungespeichert ? ' offen' : ''}`} role="status">
                 {speichert
@@ -461,6 +484,7 @@ export function App() {
             laden();
             ladeSpeicher();
           }}
+          programm={programm}
           onSchliessen={() => setDialog(null)}
         />
       )}

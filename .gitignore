@@ -1,6 +1,11 @@
 # Abhängigkeiten und Build
 node_modules/
 dist/
+dist-exe/
+programm-bau/
+
+# Name und Logo des eigenen Betriebs (siehe server/marke.ts)
+marke/
 
 # Lokale Daten: Kundendaten gehören nicht ins Repo
 data/

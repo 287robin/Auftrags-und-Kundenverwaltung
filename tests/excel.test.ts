@@ -56,6 +56,21 @@ test('Gespeicherte Excel-Datei lässt sich ohne Verlust wieder importieren', asy
   );
 });
 
+test('Datei einer früheren Version wird am Kennblatt erkannt, auch unter anderem Blattnamen', async () => {
+  const mappe = new ExcelJS.Workbook();
+  const puffer = await excelPuffer(ladeDaten(beispielDb()));
+  await mappe.xlsx.load(puffer.buffer.slice(puffer.byteOffset, puffer.byteOffset + puffer.byteLength) as ArrayBuffer);
+  const kennblatt = mappe.worksheets.find((b) => b.state !== 'visible');
+  assert.ok(kennblatt);
+  kennblatt.name = 'Alter Name';
+  const inhalt = await leseExcel(Buffer.from(await mappe.xlsx.writeBuffer()));
+  assert.equal(inhalt.ausProgramm, true);
+  assert.deepEqual(
+    inhalt.zeilen.map((z) => z.bez),
+    ['0b', 'x', '0bg'],
+  );
+});
+
 test('Eigene Bezahlstufen reisen in der gespeicherten Datei mit', async () => {
   const quelle = beispielDb();
   const stufen = STANDARD_BEZAHLSTUFEN.map((s) => ({ ...s, vorher: s.kuerzel }));

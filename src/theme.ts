@@ -8,8 +8,10 @@ export const THEMES: { wert: Theme; titel: string; beschreibung: string }[] = [
   { wert: 'dunkel', titel: 'Orange · Schwarz', beschreibung: 'Dunkles Glas, schont abends die Augen' },
 ];
 
-/** Derselbe Schlüssel wird im Skript in index.html gelesen, bevor React startet. */
-const SPEICHER_SCHLUESSEL = 'auftragsverwaltung.theme';
+import { speichereEintrag } from './speicher.ts';
+
+/** Derselbe Eintrag wird im Skript in index.html gelesen, bevor React startet. */
+const SPEICHER_NAME = 'theme';
 
 export function aktuellesTheme(): Theme {
   return document.documentElement.dataset.theme === 'hell' ? 'hell' : 'dunkel';
@@ -18,7 +20,7 @@ export function aktuellesTheme(): Theme {
 export function setzeTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
   try {
-    localStorage.setItem(SPEICHER_SCHLUESSEL, theme);
+    speichereEintrag(SPEICHER_NAME, theme);
   } catch {
     // Ohne Speicherzugriff gilt die Auswahl nur bis zum Neuladen.
   }

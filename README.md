@@ -1,9 +1,11 @@
 # Auftrags- und Kundenverwaltung
 
-Lokales Programm für einen Reifenhandel, das eine über Jahre gewachsene
-Excel-Tabelle mit Makros ablöst. Aufträge und Kunden werden in einer
-Weboberfläche gepflegt, die Daten bleiben in einer SQLite-Datei in einem
-frei wählbaren Ordner auf dem eigenen Rechner.
+Lokales Programm für einen kleinen Handelsbetrieb, das eine über Jahre
+gewachsene Excel-Tabelle mit Makros ablöst. Die Beispieldaten zeigen einen
+Reifenhandel. Aufträge und Kunden werden in einem eigenen Programmfenster
+(Windows, mit Installer und Updates) oder im Browser gepflegt, die Daten
+bleiben in einer SQLite-Datei in einem frei wählbaren Ordner auf dem eigenen
+Rechner.
 
 ![Auftragsansicht im hellen Farbschema mit Kennzahlen, Filtern und Tabelle](docs/auftraege.png)
 
@@ -110,26 +112,6 @@ Dateneingabe zu ergänzen.
 
 ![Kundenansicht im dunklen Farbschema](docs/kunden.png)
 
-## Von Excel übernommen
-
-| Excel                                             | Im Programm                                                        |
-| ------------------------------------------------- | ------------------------------------------------------------------ |
-| Formel `inkl.EK` = Netto EK × 1,2                 | `berechne()` in [`shared/calc.ts`](shared/calc.ts)                 |
-| Formeln Gesamtpreise (Stk. × Preis)               | `berechne()`                                                       |
-| Formel `DB` = \|M − N\| (ohne Rundung)            | `berechne()`                                                       |
-| Makro: Netto-VK ändern setzt Brutto-VK (× 1,2)    | `verknuepfePreise()` – in Zelle und Dialog                         |
-| Makro: Brutto-VK ändern setzt Netto-VK (÷ 1,2)    | `verknuepfePreise()`, gerundet wie VBA `Round` (,5 zur geraden Zahl) |
-| Makro: leeres Datum wird mit heute gefüllt        | Vorbelegung bei neuem Auftrag und beim Bearbeiten leerer Zellen    |
-| Von Hand überschriebener Gesamtpreis              | eigenes Feld, in der Tabelle mit Punkt markiert                    |
-| Grüne Markierung in der Spalte `bez.`             | Farbe je Bezahlstufe, einstellbar; Filter „Offen“                  |
-| Kürzel `0b`, `0bg`, `0bgb` in der Spalte `bez.`   | beim Import übersetzt in `0`, `0b`, `0bb` – `kuerzelAusExcel()`    |
-| Autofilter                                        | Filterleiste und Filterzeile je Spalte                             |
-| Leere Zeilen unter der Liste für neue Aufträge    | fünf freie Zeilen, die beim Eintragen immer nachrücken             |
-
-Der Import rechnet jede Zeile mit diesen Regeln nach und vergleicht das
-Ergebnis mit den in der Datei gespeicherten Formelergebnissen. Erst wenn
-alles übereinstimmt, gilt die Übernahme als geprüft.
-
 ## Technik
 
 | Bereich    | Eingesetzt                                                              |
@@ -139,13 +121,16 @@ alles übereinstimmt, gilt die Übernahme als geprüft.
 | Datenbank  | SQLite über das eingebaute `node:sqlite`                                |
 | Tests      | `node:test`                                                             |
 | Excel      | `exceljs` für Import und Export                                         |
+| Programm   | Electron mit Installer (electron-builder, NSIS), gebündelt mit Rolldown |
+| Updates    | electron-updater über GitHub Releases, auch aus einem privaten Repo     |
 
 ```
 shared/   Rechenregeln und Datentypen – von Server, Import und Oberfläche genutzt
 server/   HTTP-Server, Datenbankschema, Datenzugriff mit Eingabeprüfung,
           Excel lesen und schreiben, Datenordner und Einstellungen
+programm/ Programmfenster (Electron): Fenster, Dialoge von Windows, Updates
 src/      Oberfläche; filter.ts und format.ts sind reine Logik ohne React
-tools/    Excel-Import für die Kommandozeile und Demo-Daten
+tools/    Excel-Import für die Kommandozeile, Demo-Daten, Bau des Installers
 tests/    Tests für Rechenregeln, Bezahlstufen, Filter, Sortierung und Excel
 ```
 
@@ -159,10 +144,17 @@ Einige bewusste Entscheidungen:
 - **Datenzugriff gekapselt.** Die Oberfläche spricht nur mit der REST-API,
   SQL steht ausschließlich in `server/repo.ts`. Ein späterer Wechsel auf
   eine zentrale Datenbank betrifft damit nur diese Datei.
+- **Ein Server, zwei Wege.** `server/server.ts` startet den Server; aus der
+  Kommandozeile läuft er auf Port 5180 für den Browser, im Programmfenster
+  im selben Prozess auf einem freien Port. Das Fenster lädt die Oberfläche
+  über die feste Adresse `app://programm/` und reicht jede Anfrage weiter –
+  so bleiben die Einstellungen im `localStorage` über Neustarts erhalten.
 - **Daten bleiben lokal.** Der Server lauscht nur auf `127.0.0.1`, und
   Anfragen, die am Rechner etwas auslösen (Auswahlfenster, Import), brauchen
-  einen eigenen Header, den fremde Webseiten nicht senden dürfen. Der
-  Datenordner ist von Git ausgeschlossen.
+  einen eigenen Header, den fremde Webseiten nicht senden dürfen. Im
+  Programmfenster legt das Programm jeder Anfrage zusätzlich einen
+  zufälligen Zugangsschlüssel bei; andere Programme auf dem Rechner bekommen
+  keine Daten. Der Datenordner ist von Git ausgeschlossen.
 - **Sicherungen ohne Zutun.** Im Unterordner `Sicherungen` entsteht beim
   Start einmal täglich eine Kopie der Datenbank (30 Tage aufbewahrt), bei
   jedem Speichern eine weitere (die letzten 20) und vor jedem Import oder
@@ -197,13 +189,84 @@ Der Import erwartet den Aufbau der ursprünglichen Tabelle (siehe Kopf von
 automatischen Sicherung.
 
 Danach genügt unter Windows ein Doppelklick auf `start.bat`. Läuft das
-Programm schon, öffnet sich nur das Fenster; läuft noch ein älterer Stand
+Programm schon, öffnet sich nur der Browser; läuft noch ein älterer Stand
 (etwa nach einem Update), wird er automatisch abgelöst. Alternativ:
 
 ```bash
 npm run build
 npm start
 ```
+
+## Als Windows-Programm weitergeben
+
+```bash
+npm run programm
+```
+
+baut einen Installer nach `programm-bau/ausgabe/` (rund 110 MB). Er
+installiert das Programm mit einem Klick und ohne Administratorrechte, mit
+Verknüpfung auf dem Desktop und im Startmenü. Das Programm öffnet ein eigenes
+Fenster, ein Browser wird nicht gebraucht. Es enthält keine Daten: Beim
+ersten Start ist die Liste leer, und die bisherige Excel-Tabelle lässt sich in
+den Einstellungen importieren.
+
+- Datenordner beim ersten Start: `Dokumente\Auftragsverwaltung`, die
+  Einstellungen stehen in `%APPDATA%\Auftragsverwaltung`. Beides liegt
+  außerhalb des Programms und bleibt bei Updates und beim Deinstallieren
+  erhalten.
+- Beim Schließen mit ungespeicherten Änderungen fragt das Programm wie Excel,
+  ob gespeichert werden soll. Ein zweiter Start holt das offene Fenster nach
+  vorn; Größe, Lage und Zoom (Strg + Plus/Minus) merkt es sich.
+- Der Installer ist nicht signiert. Windows SmartScreen warnt deshalb beim
+  ersten Start; über „Weitere Informationen“ → „Trotzdem ausführen“ geht es
+  weiter.
+
+`npm run programm:start` bündelt nur und startet das Programmfenster direkt,
+ohne Installer.
+
+### Updates
+
+Neue Versionen kommen über GitHub Releases. `marke/update.json` nennt das
+Repo und einen Schlüssel, der dort nur lesen darf (Fine-grained Token mit
+„Contents: Read-only“ für dieses eine Repo):
+
+```json
+{ "repo": "besitzer/name", "schluessel": "github_pat_…" }
+```
+
+Der Schlüssel wird in das Programm gebaut; so kann es auch aus einem
+privaten Repo laden. Eine neue Version veröffentlichen:
+
+```bash
+npm version patch --no-git-tag-version
+npm run release -- "Was neu ist"
+```
+
+`release` baut den Installer und lädt ihn mit dem Zugang der GitHub-CLI
+(`gh auth login`) als Release hoch. Installierte Programme suchen kurz nach
+dem Start und dann alle vier Stunden danach. Die Kopfleiste zeigt dann
+„Update“: Ein Klick lädt es herunter, ein zweiter startet das Programm neu,
+ungespeicherte Änderungen werden vorher gespeichert. Unter Einstellungen →
+„Programm & Updates“ stehen die Version und die Suche von Hand. Ohne
+`update.json` bietet das Programm keine Updates an.
+
+## Eigener Name und eigenes Logo
+
+Das Repository enthält einen neutralen Namen, ein Demo-Logo und ein neutrales
+Programmsymbol. Ein Betrieb legt seine eigenen in den Ordner `marke/`, der
+von Git ausgeschlossen ist:
+
+```
+marke/marke.json   {"name": "Name des Betriebs"}
+marke/logo.svg     oder logo.png / logo.webp, etwa 640 × 187 Pixel
+marke/symbol.png   Programmsymbol, quadratisch, mindestens 256 × 256 Pixel
+marke/update.json  Zugang für Updates (siehe oben)
+```
+
+Der Name erscheint im Fenstertitel, im Startmenü, im Namen des Installers
+und in den Ordnern, die das Programm anlegt; das Logo oben in der
+Seitenleiste, das Symbol in der Taskleiste. `npm run programm` nimmt alles
+mit. Im Demo-Modus gelten immer Demo-Name und Demo-Logo.
 
 ## Entwicklung
 
@@ -218,5 +281,5 @@ npm run typecheck  # Typprüfung
 - Weitere Menüpunkte (z. B. Auswertungen, Lagerbestand)
 - Kunden zusammenführen, die in der alten Tabelle unterschiedlich
   geschrieben wurden
-- Als installierbares Desktop-Programm ausliefern
+- Installer signieren, damit der SmartScreen-Hinweis entfällt
 - Optional zentrale Datenbank für mehrere Arbeitsplätze

@@ -10,6 +10,7 @@ import type {
   Kunde,
   KundeEingabe,
   Ordnerpruefung,
+  Programminfo,
   Speicherergebnis,
   Speicherort,
 } from '../shared/types.ts';
@@ -79,6 +80,12 @@ export const api = {
   bezahlstufenSpeichern: (stufen: StufeMitVorher[]) =>
     anfrage<{ stufen: Bezahlstufe[]; umbenannt: number }>('bezahlstufen', 'PUT', { stufen }, aendernd),
 
+  /** Name des Betriebs und ob er ein eigenes Logo hat (sonst gilt das Demo-Logo) */
+  marke: () => anfrage<{ name: string; logo: boolean }>('marke'),
+  /** Version und Stand der Updates (Updates gibt es nur im Programmfenster) */
+  programm: () => anfrage<Programminfo>('programm'),
+  update: (schritt: 'suchen' | 'laden' | 'installieren') =>
+    anfrage<Programminfo>(`programm/update/${schritt}`, 'POST', undefined, { kopf: vomProgramm }),
   speicherort: () => anfrage<Speicherort>('speicherort'),
   /** Wartet auf laufende Änderungen und schreibt dann Sicherung und Excel-Datei. */
   speichern: async () => {

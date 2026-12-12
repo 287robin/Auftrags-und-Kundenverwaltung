@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 /** Name der Datenbank im Datenordner */
-export const DB_DATEI = 'auftragsverwaltung.db';
+export const DB_DATEI = 'auftraege.db';
 /** Unterordner des Datenordners für Sicherungskopien */
 export const SICHERUNGS_ORDNER = 'Sicherungen';
 
@@ -56,6 +56,39 @@ CREATE INDEX IF NOT EXISTS auftraege_kunde ON auftraege (kunde_id);
 CREATE INDEX IF NOT EXISTS auftraege_position ON auftraege (position);
 `;
 
+/** Enthält die Datei eine Datenbank dieses Programms? */
+function istAuftragsDb(pfad: string): boolean {
+  let probe: DatabaseSync | null = null;
+  try {
+    probe = new DatabaseSync(pfad, { readOnly: true });
+    return probe.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'auftraege'").get() != null;
+  } catch {
+    return false;
+  } finally {
+    probe?.close();
+  }
+}
+
+/**
+ * Pfad der Datenbank in einem Datenordner: DB_DATEI oder – angelegt von einer
+ * früheren Version unter anderem Namen – die einzige Auftragsdatenbank dort.
+ * So bleiben bestehende Daten nach einem Update ohne Umbenennen erhalten.
+ */
+export function dbDatei(ordner: string): string {
+  const standard = join(ordner, DB_DATEI);
+  if (existsSync(standard)) return standard;
+  let kandidaten: string[] = [];
+  try {
+    kandidaten = readdirSync(ordner)
+      .filter((f) => f.toLowerCase().endsWith('.db'))
+      .map((f) => join(ordner, f))
+      .filter(istAuftragsDb);
+  } catch {
+    // Ordner gibt es (noch) nicht
+  }
+  return kandidaten.length === 1 ? kandidaten[0] : standard;
+}
+
 /** Öffnet die Datenbank (legt sie samt Ordner an, wenn es sie noch nicht gibt). */
 export function oeffneDb(pfad: string): DatabaseSync {
   if (pfad !== ':memory:') mkdirSync(dirname(pfad), { recursive: true });
@@ -98,12 +131,12 @@ export function sichereDb(db: DatabaseSync, datenordner: string, art: 'tag' | 'g
   if (zaehleAuftraege(db) === 0) return null;
   const ordner = join(datenordner, SICHERUNGS_ORDNER);
   const stempel = art === 'tag' ? zeitstempel().slice(0, 10) : `${art}-${zeitstempel()}`;
-  const ziel = join(ordner, `auftragsverwaltung-${stempel}.db`);
+  const ziel = join(ordner, `auftraege-${stempel}.db`);
   if (existsSync(ziel)) return null;
   kopiereDb(db, ziel);
 
   const muster =
-    art === 'tag' ? /^auftragsverwaltung-\d{4}-\d{2}-\d{2}\.db$/ : art === 'gespeichert' ? /^auftragsverwaltung-gespeichert-.+\.db$/ : null;
+    art === 'tag' ? /^auftraege-\d{4}-\d{2}-\d{2}\.db$/ : art === 'gespeichert' ? /^auftraege-gespeichert-.+\.db$/ : null;
   if (muster) {
     const alle = readdirSync(ordner)
       .filter((f) => muster.test(f))

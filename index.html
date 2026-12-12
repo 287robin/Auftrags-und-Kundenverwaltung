@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <title>Auftragsverwaltung – Aufträge</title>
+    <title>Auftragsverwaltung</title>
     <script>
       // Farbschema vor dem ersten Zeichnen setzen, damit die Seite nicht kurz im falschen Schema aufblitzt.
       // Ohne gespeicherte Wahl gilt die Einstellung des Betriebssystems.
@@ -12,6 +12,10 @@
         var theme;
         try {
           theme = localStorage.getItem('auftragsverwaltung.theme');
+          // Eintrag einer früheren Version mit anderem Vorsatz (wie in src/speicher.ts)
+          for (var i = 0; theme == null && i < localStorage.length; i++) {
+            if (/^[^.]+\.theme$/.test(localStorage.key(i) || '')) theme = localStorage.getItem(localStorage.key(i));
+          }
         } catch (e) {}
         if (theme !== 'hell' && theme !== 'dunkel') {
           theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'hell' : 'dunkel';

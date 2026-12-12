@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Programmsymbol der neutralen Ausgabe (Reifen aus dem Demo-Logo). Ein Betrieb legt sein eigenes als marke/symbol.png ab. -->
+  <defs>
+    <linearGradient id="orange" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffa63d"/>
+      <stop offset="1" stop-color="#e8590c"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#161616"/>
+  <g transform="translate(128 128)">
+    <circle r="78" fill="none" stroke="url(#orange)" stroke-width="30"/>
+    <g stroke="#ffffff" stroke-opacity="0.5" stroke-width="6" stroke-linecap="round">
+      <path d="M0-93v11M0 82v11M-93 0h11M82 0h11M-66-66l8 8M58 58l8 8M-66 66l8-8M58-58l8-8"/>
+    </g>
+    <circle r="36" fill="none" stroke="url(#orange)" stroke-width="9"/>
+    <circle r="11" fill="url(#orange)"/>
+    <g fill="url(#orange)">
+      <circle cx="0" cy="-23" r="4.5"/>
+      <circle cx="0" cy="23" r="4.5"/>
+      <circle cx="-23" cy="0" r="4.5"/>
+      <circle cx="23" cy="0" r="4.5"/>
+    </g>
+  </g>
+</svg>

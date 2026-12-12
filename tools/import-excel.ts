@@ -7,8 +7,7 @@
 // Den Aufbau der Tabelle beschreibt server/excel.ts.
 
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { DB_DATEI, oeffneDb, sichereDb, zaehleAuftraege } from '../server/db.ts';
+import { dbDatei, oeffneDb, sichereDb, zaehleAuftraege } from '../server/db.ts';
 import { leseExcel, uebernimmExcel } from '../server/excel.ts';
 import { ladeKonfig, startOrdner } from '../server/ordner.ts';
 
@@ -25,7 +24,7 @@ async function main(): Promise<void> {
   const inhalt = await leseExcel(readFileSync(datei));
 
   const ordner = startOrdner(ladeKonfig());
-  const db = oeffneDb(join(ordner, DB_DATEI));
+  const db = oeffneDb(dbDatei(ordner));
   const vorhanden = zaehleAuftraege(db);
   if (vorhanden > 0 && !ersetzen) {
     console.error(

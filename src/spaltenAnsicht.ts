@@ -4,6 +4,7 @@
 
 import { SPALTEN } from './spalten.ts';
 import type { Spalte } from './spalten.ts';
+import { ladeEintrag, speichereEintrag } from './speicher.ts';
 
 /** Die beiden Tabellen: Aufträge-Übersicht und Aufträge eines Kunden */
 export type Tabellenbereich = 'auftraege' | 'kunde';
@@ -22,7 +23,7 @@ export const MAX_SPALTENNAME = 40;
 /** Ohne die Kundenspalte ließe sich in den freien Zeilen kein Kunde eintragen. */
 export const IMMER_SICHTBAR = new Set(['kunde']);
 
-const SPEICHER_SCHLUESSEL = 'auftragsverwaltung.spalten';
+const SPEICHER_NAME = 'spalten';
 const BEREICHE: Tabellenbereich[] = ['auftraege', 'kunde'];
 const URSPRUNG = new Map(SPALTEN.map((s) => [s.id, s.titel]));
 
@@ -95,7 +96,7 @@ export function wendeAn(
 
 export function ladeSpaltenAnsicht(): SpaltenAnsicht {
   try {
-    return leseSpaltenAnsicht(localStorage.getItem(SPEICHER_SCHLUESSEL));
+    return leseSpaltenAnsicht(ladeEintrag(SPEICHER_NAME));
   } catch {
     return STANDARD_SPALTENANSICHT;
   }
@@ -103,7 +104,7 @@ export function ladeSpaltenAnsicht(): SpaltenAnsicht {
 
 export function speichereSpaltenAnsicht(a: SpaltenAnsicht): void {
   try {
-    localStorage.setItem(SPEICHER_SCHLUESSEL, JSON.stringify(a));
+    speichereEintrag(SPEICHER_NAME, JSON.stringify(a));
   } catch {
     // Ohne Speicherzugriff gilt die Einstellung nur bis zum Neuladen.
   }

@@ -2345,3 +2345,14 @@ select option {
     transition: transform 0.35s ease;
   }
 }
+
+/* ---------- Updates (Programmfenster) ---------- */
+
+.updateknopf {
+  border-color: var(--akzent);
+  color: var(--akzent-text);
+}
+
+.updatenotiz {
+  white-space: pre-line;
+}

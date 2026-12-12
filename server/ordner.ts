@@ -1,25 +1,32 @@
 // Wo die Daten liegen und welche Einstellungen das Programm selbst hat.
 //
 // Das Programm läuft auf zwei Arten: aus dem Projektordner (npm start, start.bat)
-// oder als einzelne Datei "Auftragsverwaltung.exe". Als Exe liegen die Daten
-// standardmäßig unter Dokumente\Auftragsverwaltung, die Einstellungen unter
-// %APPDATA%\Auftragsverwaltung. Aus dem Projektordner bleibt es bei data\.
+// oder als installiertes Programm. Installiert liegen die Daten standardmäßig
+// unter Dokumente\<Programmname>, die Einstellungen unter %APPDATA%\<Programmname>
+// (Name aus server/marke.ts). Aus dem Projektordner bleibt es bei data\.
 // Der Datenordner lässt sich im Programm ändern.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { isSea } from 'node:sea';
 import { fileURLToPath } from 'node:url';
+import { PROGRAMMNAME } from './marke.ts';
 
-/** Läuft das Programm als "Auftragsverwaltung.exe"? */
-export const ALS_EXE = isSea();
+export { PROGRAMMNAME };
 
-/** Projektordner (nur beim Start aus dem Quellcode sinnvoll) */
+/**
+ * Läuft das Programm installiert? Das ist ein gepacktes Electron-Programm;
+ * beim Ausprobieren mit "electron <ordner>" setzt Electron process.defaultApp.
+ */
+export const INSTALLIERT =
+  process.versions.electron != null && !(process as { defaultApp?: boolean }).defaultApp;
+
+/**
+ * Projektordner beim Start aus dem Quellcode. Im installierten Programm ist es
+ * das Programmpaket selbst (dort liegen dist/ und marke/), beschrieben wird es nie.
+ */
 export const PROJEKT_ORDNER = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-
-export const PROGRAMMNAME = 'Auftragsverwaltung';
 
 /** Auto-Save-Abstände in Minuten, die zur Wahl stehen; 0 = aus */
 export const AUTOSAVE_STUFEN = [0, 5, 10, 15, 30, 60] as const;
@@ -43,7 +50,7 @@ export const FESTER_ORDNER: string | null = process.env.AUFTRAGSVERWALTUNG_DATEN
 
 export const KONFIG_PFAD = process.env.AUFTRAGSVERWALTUNG_KONFIG
   ? resolve(process.env.AUFTRAGSVERWALTUNG_KONFIG)
-  : ALS_EXE
+  : INSTALLIERT
     ? join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), PROGRAMMNAME, 'einstellungen.json')
     : join(PROJEKT_ORDNER, 'data', 'einstellungen.json');
 
@@ -88,11 +95,12 @@ function dokumenteOrdner(): string {
   return join(homedir(), 'Documents');
 }
 
-export function standardOrdner(): string {
-  return ALS_EXE ? join(dokumenteOrdner(), PROGRAMMNAME) : join(PROJEKT_ORDNER, 'data');
+/** @param dokumente Ordner "Dokumente", falls schon bekannt (das Programmfenster kennt ihn) */
+export function standardOrdner(dokumente?: string): string {
+  return INSTALLIERT ? join(dokumente ?? dokumenteOrdner(), PROGRAMMNAME) : join(PROJEKT_ORDNER, 'data');
 }
 
 /** Datenordner, mit dem das Programm startet */
-export function startOrdner(konfig: Konfig): string {
-  return FESTER_ORDNER ?? konfig.datenordner ?? standardOrdner();
+export function startOrdner(konfig: Konfig, dokumente?: string): string {
+  return FESTER_ORDNER ?? konfig.datenordner ?? standardOrdner(dokumente);
 }

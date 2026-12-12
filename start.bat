@@ -1,5 +1,5 @@
 @echo off
-rem Startet Auftragsverwaltung: baut die Oberflaeche, startet den lokalen Server
+rem Startet die Auftragsverwaltung: baut die Oberflaeche, startet den lokalen Server
 rem und oeffnet das Programm im Browser. Dieses Fenster offen lassen.
 title Auftragsverwaltung
 cd /d "%~dp0"

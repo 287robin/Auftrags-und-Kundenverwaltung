@@ -8,7 +8,9 @@ import type { Theme } from '../theme.ts';
 import { THEMES } from '../theme.ts';
 import { DatenEinstellungen } from './DatenEinstellungen.tsx';
 import { Dialog } from './Dialog.tsx';
-import { IconDatenbank, IconKontrast, IconTrend } from './Icons.tsx';
+import { IconAktualisieren, IconDatenbank, IconKontrast, IconTrend } from './Icons.tsx';
+import { ProgrammEinstellungen } from './Updates.tsx';
+import type { ProgrammZustand } from './Updates.tsx';
 
 interface Props {
   theme: Theme;
@@ -19,6 +21,7 @@ interface Props {
   onSpeicher: (s: Speicherort) => void;
   auftraege: number;
   onDatenNeu: () => void;
+  programm: ProgrammZustand;
   onSchliessen: () => void;
 }
 
@@ -54,6 +57,7 @@ export function EinstellungenDialog({
   onSpeicher,
   auftraege,
   onDatenNeu,
+  programm,
   onSchliessen,
 }: Props) {
   return (
@@ -118,6 +122,15 @@ export function EinstellungenDialog({
             onDatenNeu={onDatenNeu}
           />
         </section>
+
+        {programm.info?.fenster && (
+          <section className="formgruppe" aria-labelledby="titel-programm">
+            <h3 className="gruppentitel" id="titel-programm">
+              <IconAktualisieren /> Programm &amp; Updates
+            </h3>
+            <ProgrammEinstellungen programm={programm} />
+          </section>
+        )}
 
         <footer className="dialogfuss">
           <span />

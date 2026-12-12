@@ -18,10 +18,16 @@ import { findeStufe, kuerzelAusExcel, pruefeBezahlstufen, WEISS } from '../share
 import type { Bezahlstufe } from '../shared/bezahlung.ts';
 import { berechne, bruttoAusNetto, namensSchluessel, UST_FAKTOR } from '../shared/calc.ts';
 import type { Daten } from '../shared/types.ts';
+import { PROGRAMMNAME } from './marke.ts';
 import { speichereBezahlstufenDirekt } from './repo.ts';
 
-/** Name des ausgeblendeten Blatts, an dem eine vom Programm geschriebene Datei zu erkennen ist */
-const KENNBLATT = 'Auftragsverwaltung';
+/**
+ * Ausgeblendetes Blatt, an dem eine vom Programm geschriebene Datei zu erkennen
+ * ist. Erkannt wird am Text in A1, nicht am Blattnamen – der hing früher am
+ * Programmnamen.
+ */
+const KENNBLATT = 'Kennung';
+const KENNTEXT = 'Gespeichert von ';
 const KUNDENBLATT = 'Kunden';
 const STUFENBLATT = 'Bezahlstufen';
 
@@ -112,7 +118,9 @@ export async function leseExcel(daten: Buffer | ArrayBuffer): Promise<ExcelInhal
   }
   const blatt = mappe.worksheets[0];
   if (!blatt) throw new Error('Die Datei enthält kein Tabellenblatt.');
-  const ausProgramm = mappe.getWorksheet(KENNBLATT) != null;
+  const ausProgramm = mappe.worksheets.some(
+    (b) => b.state !== 'visible' && String(b.getCell('A1').value ?? '').startsWith(KENNTEXT),
+  );
   const hinweise: string[] = [];
 
   function alsZahl(zelle: ExcelJS.Cell): number | null {
@@ -370,7 +378,7 @@ function argb(farbe: string): string {
 /** Baut die Excel-Datei mit allen Aufträgen, Kunden und Bezahlstufen. */
 export async function excelPuffer(daten: Daten): Promise<Buffer> {
   const mappe = new ExcelJS.Workbook();
-  mappe.creator = 'Auftragsverwaltung';
+  mappe.creator = PROGRAMMNAME;
   mappe.created = new Date();
 
   const blatt = mappe.addWorksheet('Aufträge', { views: [{ state: 'frozen', ySplit: 1 }] });
@@ -443,7 +451,7 @@ export async function excelPuffer(daten: Daten): Promise<Buffer> {
 
   // Kennzeichen für den Import: Kürzel in "bez." sind die des Programms.
   const kennung = mappe.addWorksheet(KENNBLATT, { state: 'hidden' });
-  kennung.addRow(['Gespeichert von Auftragsverwaltung. Dieses Blatt nicht löschen, damit der Import alles erkennt.']);
+  kennung.addRow([`${KENNTEXT}${PROGRAMMNAME}. Dieses Blatt nicht löschen, damit der Import alles erkennt.`]);
 
   return Buffer.from(await mappe.xlsx.writeBuffer());
 }
