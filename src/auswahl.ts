@@ -3,7 +3,7 @@
 // die Auswahl werden je Spalte Summen gebildet, wie Excel sie unten in der
 // Statusleiste zeigt.
 
-import { anzahl, geld } from './format.ts';
+import { anzahl, dezimal, geld } from './format.ts';
 import type { Spalte, Zeile } from './spalten.ts';
 
 export type Auswahl = ReadonlySet<number>;
@@ -75,6 +75,7 @@ export function auswahlSummen(zeilen: readonly Zeile[], spalten: readonly Spalte
 
 /** Eine Summe so geschrieben wie die Werte ihrer Spalte */
 export function summeText(spalte: Spalte, wert: number): string {
+  if (spalte.eigen) return dezimal(wert);
   return spalte.id === 'stk' ? anzahl(wert) : geld(wert);
 }
 

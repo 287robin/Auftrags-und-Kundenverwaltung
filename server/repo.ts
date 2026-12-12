@@ -4,6 +4,16 @@ import type { DatabaseSync } from 'node:sqlite';
 import { STANDARD_BEZAHLSTUFEN, kuerzelSchluessel, pruefeBezahlstufen } from '../shared/bezahlung.ts';
 import type { Bezahlstufe } from '../shared/bezahlung.ts';
 import { namensSchluessel } from '../shared/calc.ts';
+import {
+  MAX_EIGENE_SPALTEN,
+  leseEigeneWerte,
+  neueEigeneSpaltenId,
+  pruefeEigeneArt,
+  pruefeEigeneSpalten,
+  pruefeEigeneWerte,
+  pruefeEigenenTitel,
+} from '../shared/eigeneSpalten.ts';
+import type { EigeneSpalte, EigeneWerte } from '../shared/eigeneSpalten.ts';
 import type { Auftrag, AuftragEingabe, Daten, Kunde, KundeEingabe } from '../shared/types.ts';
 
 /** Fehler, den der Benutzer durch eine andere Eingabe beheben kann. */
@@ -12,6 +22,15 @@ export class EingabeFehler extends Error {
   constructor(meldung: string, status = 400) {
     super(meldung);
     this.status = status;
+  }
+}
+
+/** Führt eine Prüfung aus und macht aus ihrem Fehler einen EingabeFehler. */
+function geprueft<T>(pruefung: () => T): T {
+  try {
+    return pruefung();
+  } catch (fehler) {
+    throw new EingabeFehler(fehler instanceof Error ? fehler.message : 'Ungültige Eingabe.');
   }
 }
 
@@ -46,6 +65,7 @@ function alsAuftrag(z: Zeile): Auftrag {
     tel2: z.tel2 as string,
     lager: z.lager as string,
     notiz: z.notiz as string,
+    eigene: leseEigeneWerte(z.eigene),
   };
 }
 
@@ -85,7 +105,11 @@ function pruefeKunde(eingabe: Partial<KundeEingabe>): KundeEingabe {
   return { name, telefon: text(eingabe.telefon, 100), notiz: text(eingabe.notiz, 2000) };
 }
 
-function pruefeAuftrag(db: DatabaseSync, e: Partial<AuftragEingabe>): AuftragEingabe {
+/**
+ * Prüft einen Auftrag. Fehlen die Werte der eigenen Spalten ganz (etwa von einer
+ * älteren Oberfläche), bleiben die bisherigen erhalten.
+ */
+function pruefeAuftrag(db: DatabaseSync, e: Partial<AuftragEingabe>, bisherEigene: EigeneWerte = {}): AuftragEingabe {
   const kundeId = zahl(e.kundeId, 'Kunde');
   if (kundeId == null || !db.prepare('SELECT 1 FROM kunden WHERE id = ?').get(kundeId)) {
     throw new EingabeFehler('Bitte einen Kunden auswählen.');
@@ -106,6 +130,8 @@ function pruefeAuftrag(db: DatabaseSync, e: Partial<AuftragEingabe>): AuftragEin
     tel2: text(e.tel2, 200),
     lager: text(e.lager, 200),
     notiz: text(e.notiz, 2000),
+    eigene:
+      e.eigene === undefined ? bisherEigene : geprueft(() => pruefeEigeneWerte(ladeEigeneSpalten(db), e.eigene)),
   };
 }
 
@@ -116,7 +142,93 @@ export function ladeDaten(db: DatabaseSync): Daten {
     kunden: (db.prepare('SELECT * FROM kunden ORDER BY name_schluessel').all() as Zeile[]).map(alsKunde),
     auftraege: (db.prepare('SELECT * FROM auftraege ORDER BY position').all() as Zeile[]).map(alsAuftrag),
     bezahlstufen: ladeBezahlstufen(db),
+    eigeneSpalten: ladeEigeneSpalten(db),
   };
+}
+
+// ---------- Eigene Spalten ----------
+
+const SCHLUESSEL_EIGENE_SPALTEN = 'eigene_spalten';
+
+export function ladeEigeneSpalten(db: DatabaseSync): EigeneSpalte[] {
+  const z = db.prepare('SELECT wert FROM einstellungen WHERE schluessel = ?').get(SCHLUESSEL_EIGENE_SPALTEN) as
+    | { wert: string }
+    | undefined;
+  if (!z) return [];
+  try {
+    return pruefeEigeneSpalten(JSON.parse(z.wert));
+  } catch {
+    return [];
+  }
+}
+
+/** Schreibt schon geprüfte Spalten (z. B. beim Import). */
+export function speichereEigeneSpaltenDirekt(db: DatabaseSync, spalten: EigeneSpalte[]): void {
+  db.prepare(
+    'INSERT INTO einstellungen (schluessel, wert) VALUES (?, ?) ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert',
+  ).run(SCHLUESSEL_EIGENE_SPALTEN, JSON.stringify(spalten));
+}
+
+export function legeEigeneSpalteAn(
+  db: DatabaseSync,
+  eingabe: { titel?: unknown; art?: unknown },
+): { spalte: EigeneSpalte; eigeneSpalten: EigeneSpalte[] } {
+  const bisher = ladeEigeneSpalten(db);
+  if (bisher.length >= MAX_EIGENE_SPALTEN) {
+    throw new EingabeFehler(`Höchstens ${MAX_EIGENE_SPALTEN} eigene Spalten sind möglich.`);
+  }
+  const spalte: EigeneSpalte = {
+    id: neueEigeneSpaltenId(bisher),
+    titel: geprueft(() => pruefeEigenenTitel(eingabe.titel)),
+    art: geprueft(() => pruefeEigeneArt(eingabe.art)),
+  };
+  const eigeneSpalten = [...bisher, spalte];
+  speichereEigeneSpaltenDirekt(db, eigeneSpalten);
+  return { spalte, eigeneSpalten };
+}
+
+function findeEigeneSpalte(db: DatabaseSync, id: string): EigeneSpalte[] {
+  const spalten = ladeEigeneSpalten(db);
+  if (!spalten.some((s) => s.id === id)) throw new EingabeFehler('Diese Spalte gibt es nicht mehr.', 404);
+  return spalten;
+}
+
+export function benenneEigeneSpalteUm(db: DatabaseSync, id: string, titel: unknown): { eigeneSpalten: EigeneSpalte[] } {
+  const neuerTitel = geprueft(() => pruefeEigenenTitel(titel));
+  const eigeneSpalten = findeEigeneSpalte(db, id).map((s) => (s.id === id ? { ...s, titel: neuerTitel } : s));
+  speichereEigeneSpaltenDirekt(db, eigeneSpalten);
+  return { eigeneSpalten };
+}
+
+/** Wie viele Aufträge in einer eigenen Spalte etwas eingetragen haben */
+export function zaehleEintraegeInSpalte(db: DatabaseSync, id: string): number {
+  return (
+    db.prepare('SELECT count(*) AS n FROM auftraege WHERE json_extract(eigene, ?) IS NOT NULL').get(jsonPfad(id)) as {
+      n: number;
+    }
+  ).n;
+}
+
+const jsonPfad = (id: string) => `$."${id}"`;
+
+/** Löscht eine eigene Spalte samt allen Einträgen darin. */
+export function loescheEigeneSpalte(
+  db: DatabaseSync,
+  id: string,
+): { eigeneSpalten: EigeneSpalte[]; geleert: number } {
+  const eigeneSpalten = findeEigeneSpalte(db, id).filter((s) => s.id !== id);
+  db.exec('BEGIN');
+  try {
+    const { changes } = db
+      .prepare('UPDATE auftraege SET eigene = json_remove(eigene, ?) WHERE json_extract(eigene, ?) IS NOT NULL')
+      .run(jsonPfad(id), jsonPfad(id));
+    speichereEigeneSpaltenDirekt(db, eigeneSpalten);
+    db.exec('COMMIT');
+    return { eigeneSpalten, geleert: Number(changes) };
+  } catch (fehler) {
+    db.exec('ROLLBACK');
+    throw fehler;
+  }
 }
 
 // ---------- Bezahlstufen ----------
@@ -296,6 +408,7 @@ const AUFTRAG_SPALTEN = [
   'tel2',
   'lager',
   'notiz',
+  'eigene',
 ] as const;
 
 function auftragWerte(a: AuftragEingabe): (string | number | null)[] {
@@ -315,6 +428,7 @@ function auftragWerte(a: AuftragEingabe): (string | number | null)[] {
     a.tel2,
     a.lager,
     a.notiz,
+    JSON.stringify(a.eigene),
   ];
 }
 
@@ -331,8 +445,8 @@ export function legeAuftragAn(db: DatabaseSync, eingabe: Partial<AuftragEingabe>
 }
 
 export function aendereAuftrag(db: DatabaseSync, id: number, eingabe: Partial<AuftragEingabe>): Auftrag {
-  ladeAuftrag(db, id);
-  const a = pruefeAuftrag(db, eingabe);
+  const bisher = ladeAuftrag(db, id);
+  const a = pruefeAuftrag(db, eingabe, bisher.eigene);
   const zuweisungen = AUFTRAG_SPALTEN.map((s) => `${s} = ?`).join(', ');
   db.prepare(
     `UPDATE auftraege SET ${zuweisungen}, geaendert_am = datetime('now', 'localtime') WHERE id = ?`,

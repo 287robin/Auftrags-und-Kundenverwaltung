@@ -9,14 +9,28 @@ import { createPortal } from 'react-dom';
 export function Eintrag({
   icon,
   taste,
+  gewaehlt,
   children,
   ...rest
-}: { icon?: ReactNode; /** Tastenkürzel, rechts angezeigt */ taste?: string } & ComponentProps<'button'>) {
+}: {
+  icon?: ReactNode;
+  /** Tastenkürzel, rechts angezeigt */
+  taste?: string;
+  /** Eintrag einer Auswahl (z. B. Ausrichtung): true oder false zeigt, ob er gilt. */
+  gewaehlt?: boolean;
+} & ComponentProps<'button'>) {
   return (
-    <button type="button" role="menuitem" tabIndex={-1} {...rest}>
+    <button
+      type="button"
+      role={gewaehlt === undefined ? 'menuitem' : 'menuitemradio'}
+      aria-checked={gewaehlt}
+      tabIndex={-1}
+      {...rest}
+    >
       <span className="menuesymbol">{icon}</span>
       <span>{children}</span>
       {taste && <kbd className="menuetaste">{taste}</kbd>}
+      {gewaehlt && <span className="menuehaken">✓</span>}
     </button>
   );
 }
@@ -48,7 +62,7 @@ export function Kontextmenue({ x, y, titel, onSchliessen, children }: Props) {
   });
 
   useEffect(() => {
-    menue.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+    menue.current?.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')?.focus();
   }, []);
 
   // Klick daneben, Scrollen oder Fensterwechsel schließt das Menü.
@@ -77,7 +91,7 @@ export function Kontextmenue({ x, y, titel, onSchliessen, children }: Props) {
     // In einem Eingabefeld im Menü gehören die Pfeiltasten dem Feld.
     if ((e.target as HTMLElement).closest('form') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
     e.preventDefault();
-    const eintraege = [...(menue.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])];
+    const eintraege = [...(menue.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? [])];
     const jetzt = eintraege.indexOf(document.activeElement as HTMLElement);
     const ziel =
       e.key === 'Home'

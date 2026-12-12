@@ -17,8 +17,8 @@ import type { Auftrag, AuftragEingabe } from '../../shared/types.ts';
 import type { Sortierung } from '../filter.ts';
 import { STANDARD_SORTIERUNG, istStandardSortierung } from '../filter.ts';
 import { fuerEingabe, leseZahl } from '../format.ts';
-import { IMMER_SICHTBAR, IMMER_VORN, verschiebe } from '../spaltenAnsicht.ts';
-import { LEERER_AUFTRAG } from '../spalten.ts';
+import { BREITE_MAX, BREITE_MIN, IMMER_SICHTBAR, IMMER_VORN, verschiebe } from '../spaltenAnsicht.ts';
+import { LEERER_AUFTRAG, istEditierbar, vereine } from '../spalten.ts';
 import type { Spalte, Vorschlaege, Zeile } from '../spalten.ts';
 import { Radzaehler, beobachteZoom, naechsterZoom, setzeZoom, zoomJetzt } from '../tabellenZoom.ts';
 import { BezMarke } from './BezMarke.tsx';
@@ -112,7 +112,12 @@ let naechsteEntwurfId = -1;
 const neuerEntwurf = (): Entwurf => ({ id: naechsteEntwurfId--, werte: {}, kunde: '', speichert: false });
 
 function hatEintraege(e: Entwurf): boolean {
-  return e.kunde !== '' || Object.values(e.werte).some((w) => w != null && w !== '');
+  const { eigene = {}, ...werte } = e.werte;
+  return (
+    e.kunde !== '' ||
+    Object.values(werte).some((w) => w != null && w !== '') ||
+    Object.values(eigene).some((w) => w !== '')
+  );
 }
 
 /** Ein Entwurf als Tabellenzeile, damit Formeln wie inkl.EK schon beim Eintippen rechnen. */
@@ -124,6 +129,12 @@ function entwurfsZeile(e: Entwurf, bezahlstufen: Bezahlstufe[]): Zeile {
 /** Übersetzt die Eingabe einer Zelle in die zu speichernde Änderung; undefined = ungültig. */
 function alsAenderung(spalte: Spalte, text: string): Aenderung | undefined {
   if (spalte.id === 'kunde') return { kundeName: text.trim().replace(/\s+/g, ' ') };
+  if (spalte.eigen) {
+    // "" leert die Zelle; die übrigen eigenen Spalten des Auftrags bleiben, wie sie sind.
+    if (spalte.art !== 'zahl') return { eigene: { [spalte.id]: text.trim() } };
+    const zahl = leseZahl(text);
+    return zahl === undefined ? undefined : { eigene: { [spalte.id]: zahl ?? '' } };
+  }
   const feld = spalte.feld!;
   if (feld === 'datum') return { datum: text || null };
   if (spalte.art !== 'zahl') return { [feld]: text.trim() };
@@ -136,6 +147,10 @@ function alsAenderung(spalte: Spalte, text: string): Aenderung | undefined {
 
 function startwert(spalte: Spalte, zeile: Zeile): string {
   if (spalte.id === 'kunde') return zeile.kunde;
+  if (spalte.eigen) {
+    const wert = zeile.a.eigene?.[spalte.id];
+    return typeof wert === 'number' ? fuerEingabe(wert) : (wert ?? '');
+  }
   const feld = spalte.feld!;
   // Wie im Excel-Makro: Ein leeres Datum wird mit dem heutigen Tag vorbelegt.
   if (feld === 'datum') return zeile.a.datum ?? heute();
@@ -285,15 +300,23 @@ export function Tabelle({
   const [verschiebung, setVerschiebung] = useState<{ id: string; vor: string | null; x: number; y: number } | null>(
     null,
   );
+  // Breite ziehen wie in Excel am rechten Rand der Überschrift. Während des
+  // Ziehens gilt die Breite nur hier; gespeichert wird beim Loslassen.
+  const [breiteLive, setBreiteLive] = useState<{ id: string; breite: number } | null>(null);
+  const breiteZiehen = useRef<{ id: string; x: number; breite: number; jetzt: number } | null>(null);
   const spalten = useMemo(() => {
-    if (!verschiebung) return spaltenEingang;
-    const nachId = new Map(spaltenEingang.map((s) => [s.id, s]));
-    return verschiebe(
-      spaltenEingang.map((s) => s.id),
-      verschiebung.id,
-      verschiebung.vor,
-    ).map((id) => nachId.get(id)!);
-  }, [spaltenEingang, verschiebung]);
+    let liste = spaltenEingang;
+    if (verschiebung) {
+      const nachId = new Map(liste.map((s) => [s.id, s]));
+      liste = verschiebe(
+        liste.map((s) => s.id),
+        verschiebung.id,
+        verschiebung.vor,
+      ).map((id) => nachId.get(id)!);
+    }
+    if (breiteLive) liste = liste.map((s) => (s.id === breiteLive.id ? { ...s, breite: breiteLive.breite } : s));
+    return liste;
+  }, [spaltenEingang, verschiebung, breiteLive]);
   const listenId = useId();
   /** id der datalist mit den Vorschlägen einer Spalte */
   const liste = (spalteId: string) => (vorschlaege[spalteId]?.length ? `${listenId}-${spalteId}` : undefined);
@@ -580,6 +603,32 @@ export function Tabelle({
 
   const schliesseVerschiebung = useCallback(() => setVerschiebung(null), []);
 
+  function greifeBreite(e: PointerEvent<HTMLSpanElement>, s: Spalte) {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    breiteZiehen.current = { id: s.id, x: e.clientX, breite: s.breite, jetzt: s.breite };
+    setBreiteLive({ id: s.id, breite: s.breite });
+  }
+
+  function ziehBreite(e: PointerEvent<HTMLSpanElement>) {
+    const b = breiteZiehen.current;
+    if (!b) return;
+    // Bei vergrößerter Tabelle ist ein Bildschirmpixel weniger als ein Tabellenpixel.
+    const neu = Math.round(Math.min(BREITE_MAX, Math.max(BREITE_MIN, b.breite + (e.clientX - b.x) / zoom)));
+    if (neu === b.jetzt) return;
+    b.jetzt = neu;
+    setBreiteLive({ id: b.id, breite: neu });
+  }
+
+  function lasseBreite() {
+    const b = breiteZiehen.current;
+    breiteZiehen.current = null;
+    if (!b) return;
+    if (b.jetzt !== b.breite) spaltenAktionen?.onBreite(b.id, b.jetzt);
+    setBreiteLive(null);
+  }
+
   function sortiereNach(spalteId: string) {
     if (!onSortierung) return;
     if (sortierung?.spalte !== spalteId) onSortierung({ spalte: spalteId, absteigend: false });
@@ -587,7 +636,7 @@ export function Tabelle({
     else onSortierung(STANDARD_SORTIERUNG);
   }
 
-  const bearbeitbar = (s: Spalte, entwurf: boolean) => s.feld != null || (entwurf && s.id === 'kunde');
+  const bearbeitbar = (s: Spalte, entwurf: boolean) => istEditierbar(s) || (entwurf && s.id === 'kunde');
 
   function naechsteSpalte(spalteId: string, richtung: Richtung, entwurf: boolean): string | null {
     if (richtung === 0) return null;
@@ -627,7 +676,7 @@ export function Tabelle({
       return;
     }
     const { kundeName, ...werte } = aenderung;
-    const neu: Entwurf = { ...e, werte: { ...e.werte, ...werte }, kunde: kundeName ?? e.kunde };
+    const neu: Entwurf = { ...e, werte: vereine(e.werte, werte), kunde: kundeName ?? e.kunde };
     const bereit = !mitKunde || neu.kunde !== '';
     ersetzeEntwurf(e.id, { ...neu, speichert: bereit });
     if (!bereit) return;
@@ -655,7 +704,7 @@ export function Tabelle({
   const klassen = (s: Spalte, extra = '') =>
     `zelle ${s.art}${s.berechnet ? ' berechnet' : ''}${s.hervorgehoben ? ' hervor' : ''}${
       s.id === 'kunde' ? ' fest-kunde' : ''
-    }${extra}`;
+    }${s.ausrichtung ? ` ausrichtung-${s.ausrichtung}` : ''}${extra}`;
 
   function zeileAnzeigen(zeile: Zeile, index: number, entwurf: Entwurf | null) {
     const id = zeile.a.id;
@@ -666,7 +715,7 @@ export function Tabelle({
       entwurf === freie[0] && leer
         ? mitKunde
           ? 'kunde'
-          : (spalten.find((s) => s.id === 'artikel') ?? spalten.find((s) => s.feld))?.id
+          : (spalten.find((s) => s.id === 'artikel') ?? spalten.find(istEditierbar))?.id
         : null;
     return (
       <div
@@ -771,10 +820,10 @@ export function Tabelle({
             <div
               key={s.id}
               role="cell"
-              className={klassen(s, s.feld ? ' editierbar' : '')}
+              className={klassen(s, istEditierbar(s) ? ' editierbar' : '')}
               style={{ width: s.breite }}
-              title={s.feld ? `${s.text(zeile)}${s.text(zeile) ? ' – ' : ''}Klicken zum Ändern` : s.text(zeile)}
-              onClick={s.feld ? () => !klickNachZiehen.current && setBearbeitung({ id, spalteId: s.id }) : undefined}
+              title={istEditierbar(s) ? `${s.text(zeile)}${s.text(zeile) ? ' – ' : ''}Klicken zum Ändern` : s.text(zeile)}
+              onClick={istEditierbar(s) ? () => !klickNachZiehen.current && setBearbeitung({ id, spalteId: s.id }) : undefined}
             >
               <Zellinhalt spalte={s} zeile={zeile} />
             </div>
@@ -839,6 +888,11 @@ export function Tabelle({
                 onDragStart={
                   ziehbar
                     ? (e) => {
+                        // Am Rand wird die Breite gezogen, nicht die Spalte verschoben.
+                        if (breiteZiehen.current) {
+                          e.preventDefault();
+                          return;
+                        }
                         e.dataTransfer.effectAllowed = 'move';
                         e.dataTransfer.setData('text/plain', s.titel);
                         setGezogen({ id: s.id, ziel: null });
@@ -856,6 +910,24 @@ export function Tabelle({
               >
                 <span className="zelltext">{s.titel}</span>
                 {aktiv && <span className="sortierpfeil">{sortierung.absteigend ? '▼' : '▲'}</span>}
+                {spaltenAktionen && (
+                  <span
+                    className={`spaltengriff${breiteLive?.id === s.id ? ' aktiv' : ''}`}
+                    aria-hidden="true"
+                    title="Ziehen: Breite ändern · Doppelklick: ursprüngliche Breite"
+                    // Kein Verschieben der Spalte und kein Sortieren beim Ziehen am Rand
+                    onMouseDown={(e) => e.preventDefault()}
+                    onPointerDown={(e) => greifeBreite(e, s)}
+                    onPointerMove={ziehBreite}
+                    onPointerUp={lasseBreite}
+                    onPointerCancel={lasseBreite}
+                    onClick={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      spaltenAktionen.onBreite(s.id, null);
+                    }}
+                  />
+                )}
               </button>
             );
           })}

@@ -2,15 +2,17 @@
 
 import { useMemo, useState } from 'react';
 import type { Bezahlstufe } from '../../shared/bezahlung.ts';
+import { istEigeneSpaltenId } from '../../shared/eigeneSpalten.ts';
+import type { EigeneSpalte } from '../../shared/eigeneSpalten.ts';
 import type { Auftrag, AuftragEingabe, Kunde } from '../../shared/types.ts';
 import { offenAufteilung, sortiere, summiere, STANDARD_SORTIERUNG } from '../filter.ts';
 import type { Summen } from '../filter.ts';
 import { datumDe, ganzzahl, geld, prozent } from '../format.ts';
 import { KENNZAHLEN } from '../kennzahlen.ts';
 import type { KennzahlId } from '../kennzahlen.ts';
-import { mitName, mitReihenfolge, mitSichtbarkeit, mitVerschiebung, wendeAn } from '../spaltenAnsicht.ts';
+import { mitAusrichtung, mitBreite, mitName, mitReihenfolge, mitSichtbarkeit, mitVerschiebung, wendeAn } from '../spaltenAnsicht.ts';
 import type { SpaltenAnsicht } from '../spaltenAnsicht.ts';
-import { KUNDEN_SPALTEN } from '../spalten.ts';
+import { KUNDEN_SPALTEN, mitEigenenSpalten } from '../spalten.ts';
 import type { Vorschlaege, Zeile } from '../spalten.ts';
 import { Avatar } from './Avatar.tsx';
 import {
@@ -26,6 +28,7 @@ import {
 } from './Icons.tsx';
 import { Kennzahl } from './Kennzahl.tsx';
 import { Tabelle } from './Tabelle.tsx';
+import type { EigeneSpaltenVerwaltung } from './SpaltenMenue.tsx';
 
 interface Props {
   kunden: Kunde[];
@@ -40,6 +43,9 @@ interface Props {
   onAendern: (a: Auftrag, aenderung: Partial<AuftragEingabe>) => Promise<void>;
   onLoeschen: (auftraege: Auftrag[]) => void;
   bezahlstufen: Bezahlstufe[];
+  /** Selbst angelegte Spalten, hinter den übrigen */
+  eigeneSpalten: EigeneSpalte[];
+  eigeneVerwaltung: EigeneSpaltenVerwaltung;
   /** Neuer Auftrag aus einer freien Zeile, immer für den gewählten Kunden */
   onZeileAnlegen: (werte: Partial<AuftragEingabe>, kundeId: number) => Promise<Auftrag | null>;
   /** Vorschläge beim Eintippen in der Tabelle, wie im Auftragsdialog */
@@ -72,6 +78,8 @@ export function KundenAnsicht({
   onAendern,
   onLoeschen,
   bezahlstufen,
+  eigeneSpalten,
+  eigeneVerwaltung,
   onZeileAnlegen,
   vorschlaege,
   spaltenAnsicht,
@@ -126,10 +134,11 @@ export function KundenAnsicht({
   }, [alle, suche, reihenfolge]);
 
   const aktuell = alle.find((k) => k.kunde.id === gewaehlt);
-  const spalten = useMemo(() => wendeAn(KUNDEN_SPALTEN, spaltenAnsicht, 'kunde'), [spaltenAnsicht]);
+  const alleSpalten = useMemo(() => mitEigenenSpalten(KUNDEN_SPALTEN, eigeneSpalten), [eigeneSpalten]);
+  const spalten = useMemo(() => wendeAn(alleSpalten, spaltenAnsicht, 'kunde'), [alleSpalten, spaltenAnsicht]);
   const eigeneZeilen = useMemo(
-    () => sortiere(gewaehlt == null ? [] : (zeilenJeKunde.get(gewaehlt) ?? []), KUNDEN_SPALTEN, STANDARD_SORTIERUNG),
-    [zeilenJeKunde, gewaehlt],
+    () => sortiere(gewaehlt == null ? [] : (zeilenJeKunde.get(gewaehlt) ?? []), alleSpalten, STANDARD_SORTIERUNG),
+    [zeilenJeKunde, gewaehlt, alleSpalten],
   );
 
   return (
@@ -273,11 +282,19 @@ export function KundenAnsicht({
             spalten={spalten.sichtbar}
             spaltenAktionen={{
               ausgeblendet: spalten.ausgeblendet,
-              onUmbenennen: (id, name) => onSpaltenAnsicht(mitName(spaltenAnsicht, id, name)),
+              onUmbenennen: (id, name) =>
+                istEigeneSpaltenId(id)
+                  ? eigeneVerwaltung.umbenennen(id, name ?? '')
+                  : onSpaltenAnsicht(mitName(spaltenAnsicht, id, name)),
               onSichtbar: (ids, zeigen) =>
                 onSpaltenAnsicht(ids.reduce((a, id) => mitSichtbarkeit(a, 'kunde', id, zeigen), spaltenAnsicht)),
               onVerschieben: (id, vor) =>
-                onSpaltenAnsicht(mitVerschiebung(spaltenAnsicht, 'kunde', KUNDEN_SPALTEN, id, vor)),
+                onSpaltenAnsicht(mitVerschiebung(spaltenAnsicht, 'kunde', alleSpalten, id, vor)),
+              onNeueSpalte: (nachId, titel, art) => eigeneVerwaltung.anlegen(titel, art, 'kunde', alleSpalten, nachId),
+              onSpalteLoeschen: eigeneVerwaltung.loeschen,
+              eintraegeIn: (id) => zeilen.filter((z) => z.a.eigene[id] !== undefined).length,
+              onBreite: (id, breite) => onSpaltenAnsicht(mitBreite(spaltenAnsicht, 'kunde', id, breite)),
+              onAusrichtung: (id, ausrichtung) => onSpaltenAnsicht(mitAusrichtung(spaltenAnsicht, id, ausrichtung)),
               onReihenfolgeZuruecksetzen:
                 spaltenAnsicht.reihenfolge.kunde.length > 0
                   ? () => onSpaltenAnsicht(mitReihenfolge(spaltenAnsicht, 'kunde', null))

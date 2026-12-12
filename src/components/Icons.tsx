@@ -138,6 +138,24 @@ export const IconStapel = () => (
   </Icon>
 );
 
+export const IconLinksbuendig = () => (
+  <Icon groesse={14}>
+    <path d="M4 6h16M4 12h10M4 18h13" />
+  </Icon>
+);
+
+export const IconZentriert = () => (
+  <Icon groesse={14}>
+    <path d="M4 6h16M7 12h10M5.5 18h13" />
+  </Icon>
+);
+
+export const IconRechtsbuendig = () => (
+  <Icon groesse={14}>
+    <path d="M4 6h16M10 12h10M7 18h13" />
+  </Icon>
+);
+
 export const IconHoch = () => (
   <Icon groesse={14}>
     <path d="m6 15 6-6 6 6" />

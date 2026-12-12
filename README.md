@@ -7,7 +7,7 @@ Reifenhandel. Aufträge und Kunden werden in einem eigenen Programmfenster
 bleiben in einer SQLite-Datei in einem frei wählbaren Ordner auf dem eigenen
 Rechner.
 
-![Auftragsansicht im hellen Farbschema mit eingeklappter Seitenleiste, Kennzahlen, Filtern und Tabelle; drei Zeilen sind über die Haken links ausgewählt, darunter ihre Summen](docs/auftraege.png)
+![Auftragsansicht im hellen Farbschema mit eingeklappter Seitenleiste, Kennzahlen, Filtern samt Knöpfen je Bezahlstufe und Tabelle; drei Zeilen sind über die Haken links ausgewählt, darunter ihre Summen](docs/auftraege.png)
 
 Die Screenshots zeigen frei erfundene Beispieldaten (`npm run demo`).
 
@@ -39,7 +39,9 @@ Dateneingabe zu ergänzen.
   Formeln wie `inkl.EK` rechnen dabei schon mit. Sobald der Kunde eingetragen
   ist, wird der Auftrag angelegt – ein unbekannter Name legt den Kunden neu an.
   In der Kundenansicht steht der Kunde fest, dort zählt schon der erste Eintrag
-- Volltextsuche, Zeitraum, Bezahlstatus und Bestellquelle als Filter
+- Volltextsuche, Zeitraum, Bezahlstatus und Bestellquelle als Filter. Neben
+  „Alle“, „Offen“ und „Bezahlt“ gibt es einen Knopf je Bezahlstufe, mit ihrer
+  Farbe. Filter und Sortierung gelten beim nächsten Öffnen wieder
 - Filterzeile je Spalte: Text, Zahlenvergleiche (`>100`, `<=50`), Bereiche
   (`100-200`) und `leer`
 - Zeilen auswählen über Haken links: Klick, Umschalt+Klick für einen
@@ -57,11 +59,19 @@ Dateneingabe zu ergänzen.
   Schritten von 10 % zwischen 50 und 200 %. Die Zeile unter der Maus bleibt
   dabei stehen; die Größe gilt für beide Tabellen und wird gemerkt
 - Rechtsklick auf eine Überschrift öffnet ein Menü: Spalte umbenennen,
-  sortieren, entfernen und entfernte Spalten wieder anzeigen (die Werte
-  bleiben dabei gespeichert). Spalten lassen sich per Ziehen an der
-  Überschrift verschieben; die Spalte steht dann zur Probe am neuen Platz,
-  übernommen wird nach einer kurzen Rückfrage. Namen gelten in beiden
-  Tabellen, Entfernen und Reihenfolge je Tabelle; gespeichert im Browser
+  sortieren, den Inhalt links, mittig oder rechts ausrichten, entfernen und
+  entfernte Spalten wieder anzeigen (die Werte bleiben dabei gespeichert).
+  Spalten lassen sich per Ziehen an der Überschrift verschieben; die Spalte
+  steht dann zur Probe am neuen Platz, übernommen wird nach einer kurzen
+  Rückfrage. Die Breite zieht man wie in Excel am rechten Rand der
+  Überschrift, ein Doppelklick dort stellt sie zurück. Namen und Ausrichtung
+  gelten in beiden Tabellen, Entfernen, Reihenfolge und Breite je Tabelle;
+  gespeichert im Browser
+- Eigene Spalten: „Neue Spalte rechts einfügen …“ im selben Menü legt eine
+  Spalte für Text, Zahlen oder ein Datum an. Sie lässt sich wie die übrigen
+  eintragen, filtern, sortieren und summieren, steht im Auftragsdialog unter
+  „Weitere Spalten“ und wird in `Aufträge.xlsx` ab Spalte U mitgespeichert.
+  Gelöscht wird sie samt Inhalt nur nach einer Rückfrage und mit Sicherung
 - Sortieren per Klick auf die Überschrift. Standard wie in Excel: nach
   Datum, die neuesten Aufträge unten; die Tabelle beginnt am Ende
 - Kennzahlen der aktuellen Auswahl über der Tabelle: Aufträge, Umsatz,
@@ -148,8 +158,8 @@ programm/ Programmfenster (Electron): Fenster, Dialoge von Windows, Updates
 src/      Oberfläche; filter.ts und format.ts sind reine Logik ohne React
 tools/    Excel-Import für die Kommandozeile, Demo-Daten, Bau des Installers
 tests/    Tests für Rechenregeln, Bezahlstufen, Filter, Sortierung, Excel,
-          Server-Zugang, Ordnerwechsel, Löschen mit Rückgängig,
-          Spaltenreihenfolge und Tabellenzoom
+          Server-Zugang, Ordnerwechsel, Löschen mit Rückgängig, eigene
+          Spalten, Spaltenansicht, gemerkte Filter und Tabellenzoom
 ```
 
 Einige bewusste Entscheidungen:

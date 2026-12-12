@@ -43,7 +43,9 @@ CREATE TABLE IF NOT EXISTS auftraege (
   lager              TEXT NOT NULL DEFAULT '',
   notiz              TEXT NOT NULL DEFAULT '',
   erstellt_am        TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
-  geaendert_am       TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  geaendert_am       TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  -- Werte der eigenen Spalten als JSON-Objekt { "eigen-…": Wert }
+  eigene             TEXT NOT NULL DEFAULT '{}'
 );
 
 -- Einstellungen, die für alle gelten (z. B. die Bezahlstufen), als JSON.
@@ -95,7 +97,19 @@ export function oeffneDb(pfad: string): DatabaseSync {
   const db = new DatabaseSync(pfad);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  ergaenzeSpalten(db);
   return db;
+}
+
+/**
+ * Bringt eine Datenbank einer früheren Version auf den heutigen Stand. Es kommen
+ * nur Spalten mit Vorgabewert dazu, ältere Versionen können sie also weiter öffnen.
+ */
+function ergaenzeSpalten(db: DatabaseSync): void {
+  const vorhanden = new Set(
+    (db.prepare('PRAGMA table_info(auftraege)').all() as { name: string }[]).map((s) => s.name),
+  );
+  if (!vorhanden.has('eigene')) db.exec("ALTER TABLE auftraege ADD COLUMN eigene TEXT NOT NULL DEFAULT '{}'");
 }
 
 export function zaehleAuftraege(db: DatabaseSync): number {

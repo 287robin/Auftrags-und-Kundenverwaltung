@@ -7,13 +7,14 @@ import type { CSSProperties, FormEvent } from 'react';
 import { findeStufe, kuerzelSchluessel } from '../../shared/bezahlung.ts';
 import type { Bezahlstufe, StufeMitVorher } from '../../shared/bezahlung.ts';
 import { berechne, heute, namensSchluessel, verknuepfePreise } from '../../shared/calc.ts';
+import type { EigeneSpalte, EigeneWerte } from '../../shared/eigeneSpalten.ts';
 import type { Auftrag, AuftragEingabe, Kunde, KundeEingabe } from '../../shared/types.ts';
 import { passendeArtikel } from '../filter.ts';
 import type { Artikelwert } from '../filter.ts';
 import { datumDe, dezimal, fuerEingabe, geld, leseZahl } from '../format.ts';
 import { Dialog } from './Dialog.tsx';
 import { BezahlstufenDialog } from './BezahlstufenDialog.tsx';
-import { IconEuro, IconKunden, IconPaket, IconStapel, IconStift, IconUhr, IconZahnrad } from './Icons.tsx';
+import { IconEuro, IconKunden, IconListe, IconPaket, IconStapel, IconStift, IconUhr, IconZahnrad } from './Icons.tsx';
 import { Vorschlagsfeld } from './Vorschlagsfeld.tsx';
 
 interface Props {
@@ -27,6 +28,8 @@ interface Props {
   bestellVorschlaege: string[];
   /** Einstellbare Stufen der Spalte "bez." */
   bezahlstufen: Bezahlstufe[];
+  /** Selbst angelegte Spalten; je ein Feld unter „Weitere Spalten“ */
+  eigeneSpalten: EigeneSpalte[];
   /** Wie oft jedes Kürzel in Aufträgen vorkommt (für die Stufen-Einstellungen) */
   bezVerwendung: Map<string, number>;
   onBezahlstufenSpeichern: (stufen: StufeMitVorher[]) => Promise<void>;
@@ -62,6 +65,8 @@ interface Formular {
   tel2: string;
   lager: string;
   notiz: string;
+  /** Eingaben der eigenen Spalten als Text, je id */
+  eigene: Record<string, string>;
 }
 
 /** Ergebnisfeld einer Excel-Formel (nur Anzeige). */
@@ -94,6 +99,9 @@ function anfangswerte(a: Auftrag | undefined, startBez: string): Formular {
     tel2: a?.tel2 ?? '',
     lager: a?.lager ?? '',
     notiz: a?.notiz ?? '',
+    eigene: Object.fromEntries(
+      Object.entries(a?.eigene ?? {}).map(([id, wert]) => [id, typeof wert === 'number' ? fuerEingabe(wert) : wert]),
+    ),
   };
 }
 
@@ -104,6 +112,7 @@ export function AuftragDialog({
   artikelListe,
   bestellVorschlaege,
   bezahlstufen,
+  eigeneSpalten,
   bezVerwendung,
   onBezahlstufenSpeichern,
   onSpeichern,
@@ -190,6 +199,17 @@ export function AuftragDialog({
     if (!name) return setFehler('Bitte einen Kunden eingeben.');
     const ungueltig = ZAHLENFELDER.find((feld) => zahlen[feld] === undefined);
     if (ungueltig) return setFehler(`${FELDNAMEN[ungueltig]}: „${f[ungueltig]}“ ist keine Zahl.`);
+    const eigene: EigeneWerte = {};
+    for (const s of eigeneSpalten) {
+      const text = (f.eigene[s.id] ?? '').trim();
+      if (s.art !== 'zahl') {
+        eigene[s.id] = text;
+        continue;
+      }
+      const zahl = leseZahl(text);
+      if (zahl === undefined) return setFehler(`${s.titel}: „${text}“ ist keine Zahl.`);
+      eigene[s.id] = zahl ?? '';
+    }
 
     const eingabe: AuftragEingabe = {
       kundeId: gewaehlterKunde?.id ?? -1,
@@ -207,6 +227,7 @@ export function AuftragDialog({
       tel2: f.tel2,
       lager: f.lager,
       notiz: f.notiz,
+      eigene,
     };
     setSpeichert(true);
     try {
@@ -331,6 +352,27 @@ export function AuftragDialog({
                 aria-labelledby="gruppe-notiz"
               />
             </section>
+
+            {eigeneSpalten.length > 0 && (
+              <section className="formgruppe" aria-labelledby="gruppe-eigene">
+                <h3 className="gruppentitel" id="gruppe-eigene">
+                  <IconListe /> Weitere Spalten <small>selbst angelegt</small>
+                </h3>
+                <div className="raster">
+                  {eigeneSpalten.map((s) => (
+                    <label key={s.id} className={`feld ${s.art === 'text' ? 'spanne-6' : 'spanne-3'}`}>
+                      <span>{s.titel}</span>
+                      <input
+                        type={s.art === 'datum' ? 'date' : 'text'}
+                        inputMode={s.art === 'zahl' ? 'decimal' : undefined}
+                        value={f.eigene[s.id] ?? ''}
+                        onChange={(e) => setze({ eigene: { ...f.eigene, [s.id]: e.target.value } })}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
 
           <div className="formspalte">

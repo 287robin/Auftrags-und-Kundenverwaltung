@@ -1,6 +1,7 @@
 // Gemeinsame Datentypen für Server und Oberfläche.
 
 import type { Bezahlstufe } from './bezahlung.ts';
+import type { EigeneSpalte, EigeneWerte } from './eigeneSpalten.ts';
 
 export interface Kunde {
   id: number;
@@ -34,6 +35,8 @@ export interface Auftrag {
   tel2: string; // R
   lager: string; // S
   notiz: string; // T
+  /** Werte der eigenen Spalten, je id der Spalte */
+  eigene: EigeneWerte;
 }
 
 /** Felder, die beim Anlegen oder Ändern eines Auftrags gesendet werden. */
@@ -122,4 +125,6 @@ export interface Daten {
   auftraege: Auftrag[];
   /** Einstellbare Stufen der Spalte "bez." */
   bezahlstufen: Bezahlstufe[];
+  /** Zusätzlich angelegte Spalten der Auftragstabelle */
+  eigeneSpalten: EigeneSpalte[];
 }

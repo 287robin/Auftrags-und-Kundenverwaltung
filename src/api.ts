@@ -2,6 +2,7 @@
 
 import { STANDARD_BEZAHLSTUFEN } from '../shared/bezahlung.ts';
 import type { Bezahlstufe, StufeMitVorher } from '../shared/bezahlung.ts';
+import type { EigeneSpalte, EigeneSpaltenArt } from '../shared/eigeneSpalten.ts';
 import type {
   Auftrag,
   AuftragEingabe,
@@ -66,8 +67,14 @@ const vomProgramm = { 'x-auftragsverwaltung': '1' };
 export const api = {
   daten: async (): Promise<Daten> => {
     const daten = await anfrage<Daten>('daten');
-    // Ein Serverfenster, das noch aus einer älteren Version läuft, kennt keine Bezahlstufen.
-    return { ...daten, bezahlstufen: daten.bezahlstufen ?? STANDARD_BEZAHLSTUFEN };
+    // Ein Serverfenster, das noch aus einer älteren Version läuft, kennt keine
+    // Bezahlstufen und keine eigenen Spalten.
+    return {
+      ...daten,
+      auftraege: daten.auftraege.map((a) => (a.eigene ? a : { ...a, eigene: {} })),
+      bezahlstufen: daten.bezahlstufen ?? STANDARD_BEZAHLSTUFEN,
+      eigeneSpalten: daten.eigeneSpalten ?? [],
+    };
   },
   kundeAnlegen: (k: KundeEingabe) => anfrage<Kunde>('kunden', 'POST', k, aendernd),
   kundeAendern: (id: number, k: KundeEingabe) => anfrage<Kunde>(`kunden/${id}`, 'PUT', k, aendernd),
@@ -81,6 +88,17 @@ export const api = {
   auftraegeWiederherstellen: () =>
     anfrage<{ auftraege: Auftrag[] }>('auftraege/wiederherstellen', 'POST', undefined, aendernd),
   /** umbenannt: Zahl der Aufträge, die wegen eines geänderten Kürzels angepasst wurden */
+  spalteAnlegen: (titel: string, art: EigeneSpaltenArt) =>
+    anfrage<{ spalte: EigeneSpalte; eigeneSpalten: EigeneSpalte[] }>('spalten', 'POST', { titel, art }, aendernd),
+  spalteUmbenennen: (id: string, titel: string) =>
+    anfrage<{ eigeneSpalten: EigeneSpalte[] }>(`spalten/${encodeURIComponent(id)}`, 'PUT', { titel }, aendernd),
+  spalteLoeschen: (id: string) =>
+    anfrage<{ eigeneSpalten: EigeneSpalte[]; geleert: number }>(
+      `spalten/${encodeURIComponent(id)}`,
+      'DELETE',
+      undefined,
+      aendernd,
+    ),
   bezahlstufenSpeichern: (stufen: StufeMitVorher[]) =>
     anfrage<{ stufen: Bezahlstufe[]; umbenannt: number }>('bezahlstufen', 'PUT', { stufen }, aendernd),
 

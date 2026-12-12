@@ -7,9 +7,10 @@
 //   K VK gesamt inkl. · L bez. · P Tel. · Q Bestellung · R Tel: · S Lager · T Notiz
 // Die Spalten G, M, N, O sind Formeln und werden im Programm neu berechnet.
 //
-// Export: Schreibt alle Aufträge im selben Aufbau samt Formeln, dazu Blätter
-// mit den Kunden und den Bezahlstufen. So lässt sich die Datei ohne das Programm
-// in Excel öffnen und wieder vollständig importieren.
+// Export: Schreibt alle Aufträge im selben Aufbau samt Formeln, eigene Spalten
+// ab U dahinter, dazu Blätter mit den Kunden, den Bezahlstufen und den eigenen
+// Spalten. So lässt sich die Datei ohne das Programm in Excel öffnen und wieder
+// vollständig importieren.
 
 import ExcelJS from 'exceljs';
 import type { DatabaseSync } from 'node:sqlite';
@@ -17,9 +18,11 @@ import { renameSync, rmSync, writeFileSync } from 'node:fs';
 import { findeStufe, kuerzelAusExcel, pruefeBezahlstufen, WEISS } from '../shared/bezahlung.ts';
 import type { Bezahlstufe } from '../shared/bezahlung.ts';
 import { berechne, bruttoAusNetto, namensSchluessel, UST_FAKTOR } from '../shared/calc.ts';
+import { EIGENE_SPALTEN_ARTEN, neueEigeneSpaltenId, pruefeEigeneSpalten } from '../shared/eigeneSpalten.ts';
+import type { EigeneSpalte, EigeneWerte } from '../shared/eigeneSpalten.ts';
 import type { Daten } from '../shared/types.ts';
 import { PROGRAMMNAME } from './marke.ts';
-import { speichereBezahlstufenDirekt } from './repo.ts';
+import { speichereBezahlstufenDirekt, speichereEigeneSpaltenDirekt } from './repo.ts';
 
 /**
  * Ausgeblendetes Blatt, an dem eine vom Programm geschriebene Datei zu erkennen
@@ -30,6 +33,9 @@ const KENNBLATT = 'Kennung';
 const KENNTEXT = 'Gespeichert von ';
 const KUNDENBLATT = 'Kunden';
 const STUFENBLATT = 'Bezahlstufen';
+const EIGENES_BLATT = 'Eigene Spalten';
+/** Spalte T (Notiz) ist die letzte der Excel-Tabelle; eigene Spalten folgen ab U. */
+const ERSTE_EIGENE = 21;
 
 export interface ImportZeile {
   excelZeile: number;
@@ -48,6 +54,7 @@ export interface ImportZeile {
   tel2: string;
   lager: string;
   notiz: string;
+  eigene: EigeneWerte;
 }
 
 interface ImportKunde {
@@ -63,6 +70,8 @@ export interface ExcelInhalt {
   kunden: Map<string, ImportKunde>;
   /** Nur in einer vom Programm geschriebenen Datei */
   bezahlstufen: Bezahlstufe[] | null;
+  /** Nur in einer vom Programm geschriebenen Datei mit eigenen Spalten */
+  eigeneSpalten: EigeneSpalte[] | null;
   /** Vom Programm geschrieben: Kürzel in "bez." sind schon die des Programms. */
   ausProgramm: boolean;
   hinweise: string[];
@@ -164,6 +173,37 @@ export async function leseExcel(daten: Buffer | ArrayBuffer): Promise<ExcelInhal
     return null;
   }
 
+  // Eigene Spalten stehen in einer vom Programm geschriebenen Datei ab U, ihre
+  // Namen und Arten im Blatt "Eigene Spalten". Die ids werden neu vergeben.
+  let eigeneSpalten: EigeneSpalte[] | null = null;
+  const eigenesBlatt = ausProgramm ? mappe.getWorksheet(EIGENES_BLATT) : undefined;
+  if (eigenesBlatt) {
+    const roh: EigeneSpalte[] = [];
+    for (let nr = 2; nr <= eigenesBlatt.rowCount; nr++) {
+      const z = eigenesBlatt.getRow(nr);
+      const titel = alsText(z.getCell(1));
+      if (!titel) continue;
+      const artText = alsText(z.getCell(2)).toLowerCase();
+      const art = EIGENE_SPALTEN_ARTEN.find((a) => a.titel.toLowerCase() === artText)?.wert ?? 'text';
+      roh.push({ id: neueEigeneSpaltenId(roh), titel, art });
+    }
+    try {
+      eigeneSpalten = pruefeEigeneSpalten(roh);
+    } catch (fehler) {
+      hinweise.push(`Blatt „${EIGENES_BLATT}“ nicht übernommen: ${fehler instanceof Error ? fehler.message : ''}`);
+    }
+  }
+
+  function eigeneWerte(z: ExcelJS.Row): EigeneWerte {
+    const werte: EigeneWerte = {};
+    eigeneSpalten?.forEach((s, i) => {
+      const zelle = z.getCell(ERSTE_EIGENE + i);
+      const wert = s.art === 'zahl' ? alsZahl(zelle) : s.art === 'datum' ? alsDatum(zelle) : alsText(zelle);
+      if (wert != null && wert !== '') werte[s.id] = wert;
+    });
+    return werte;
+  }
+
   const zeilen: ImportZeile[] = [];
   const abweichungen: string[] = [];
   const nurImProgramm: string[] = [];
@@ -198,6 +238,7 @@ export async function leseExcel(daten: Buffer | ArrayBuffer): Promise<ExcelInhal
       tel2: alsText(c('R')),
       lager: alsText(c('S')),
       notiz: alsText(c('T')),
+      eigene: eigeneWerte(z),
     };
     zeilen.push(zeile);
 
@@ -277,12 +318,13 @@ export async function leseExcel(daten: Buffer | ArrayBuffer): Promise<ExcelInhal
     }
   }
 
-  return { zeilen, kunden, bezahlstufen, ausProgramm, hinweise, abweichungen, nurImProgramm };
+  return { zeilen, kunden, bezahlstufen, eigeneSpalten, ausProgramm, hinweise, abweichungen, nurImProgramm };
 }
 
 /**
  * Ersetzt alle Kunden und Aufträge durch den Inhalt der Excel-Datei. Die
- * Bezahlstufen bleiben, wie sie sind – außer die Datei bringt eigene mit.
+ * Bezahlstufen und eigenen Spalten bleiben, wie sie sind – außer die Datei
+ * bringt welche mit.
  */
 export function uebernimmExcel(db: DatabaseSync, inhalt: ExcelInhalt): { auftraege: number; kunden: number } {
   db.exec('BEGIN');
@@ -299,8 +341,8 @@ export function uebernimmExcel(db: DatabaseSync, inhalt: ExcelInhalt): { auftrae
 
     const neuerAuftrag = db.prepare(
       `INSERT INTO auftraege (kunde_id, position, datum, stk, artikel, artikel_link, ek_netto, vk_netto,
-         vk_brutto, vk_gesamt_manuell, bez, tel, bestellung, tel2, lager, notiz)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         vk_brutto, vk_gesamt_manuell, bez, tel, bestellung, tel2, lager, notiz, eigene)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     inhalt.zeilen.forEach((z, i) => {
       neuerAuftrag.run(
@@ -320,9 +362,11 @@ export function uebernimmExcel(db: DatabaseSync, inhalt: ExcelInhalt): { auftrae
         z.tel2,
         z.lager,
         z.notiz,
+        JSON.stringify(z.eigene),
       );
     });
     if (inhalt.bezahlstufen) speichereBezahlstufenDirekt(db, inhalt.bezahlstufen);
+    if (inhalt.eigeneSpalten) speichereEigeneSpaltenDirekt(db, inhalt.eigeneSpalten);
     db.exec('COMMIT');
   } catch (fehler) {
     db.exec('ROLLBACK');
@@ -382,7 +426,15 @@ export async function excelPuffer(daten: Daten): Promise<Buffer> {
   mappe.created = new Date();
 
   const blatt = mappe.addWorksheet('Aufträge', { views: [{ state: 'frozen', ySplit: 1 }] });
-  blatt.columns = SPALTEN.map((s) => ({ header: s.titel, width: s.breite, style: s.format ? { numFmt: s.format } : {} }));
+  const eigene = daten.eigeneSpalten ?? [];
+  blatt.columns = [
+    ...SPALTEN,
+    ...eigene.map((s) => ({
+      titel: s.titel,
+      breite: s.art === 'text' ? 24 : 13,
+      format: s.art === 'datum' ? 'dd.mm.yyyy' : s.art === 'zahl' ? DEZIMAL : undefined,
+    })),
+  ].map((s) => ({ header: s.titel, width: s.breite, style: s.format ? { numFmt: s.format } : {} }));
   const kopf = blatt.getRow(1);
   kopf.font = { bold: true };
   kopf.getCell('K').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: K_FARBE } };
@@ -414,6 +466,11 @@ export async function excelPuffer(daten: Daten): Promise<Buffer> {
       a.tel2,
       a.lager,
       a.notiz,
+      ...eigene.map((s) => {
+        const wert = a.eigene?.[s.id];
+        if (wert == null) return null;
+        return s.art === 'datum' ? alsDatum(String(wert)) : wert;
+      }),
     ]);
     zeile.getCell('K').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: K_FARBE } };
     // bez. in der Farbe der Stufe, wie die Markierung im Programm
@@ -423,7 +480,8 @@ export async function excelPuffer(daten: Daten): Promise<Buffer> {
     }
     if (a.artikelLink) zeile.getCell('D').font = { color: { argb: 'FF0563C1' }, underline: true };
   });
-  blatt.autoFilter = { from: 'A1', to: `T${Math.max(1, daten.auftraege.length + 1)}` };
+  const letzte = blatt.getColumn(SPALTEN.length + eigene.length).letter;
+  blatt.autoFilter = { from: 'A1', to: `${letzte}${Math.max(1, daten.auftraege.length + 1)}` };
 
   const kunden = mappe.addWorksheet(KUNDENBLATT, { views: [{ state: 'frozen', ySplit: 1 }] });
   kunden.columns = [
@@ -447,6 +505,20 @@ export async function excelPuffer(daten: Daten): Promise<Buffer> {
   for (const s of daten.bezahlstufen) {
     const zeile = stufen.addRow([s.kuerzel, s.titel, s.kurz, s.farbe, s.bezahlt ? 'ja' : 'nein']);
     zeile.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(s.farbe) } };
+  }
+
+  if (eigene.length > 0) {
+    const eigenesBlatt = mappe.addWorksheet(EIGENES_BLATT);
+    eigenesBlatt.columns = [
+      { header: 'Name', width: 28 },
+      { header: 'Inhalt', width: 10 },
+      { header: 'Spalte im Blatt Aufträge', width: 24 },
+    ];
+    eigenesBlatt.getRow(1).font = { bold: true };
+    eigene.forEach((s, i) => {
+      const art = EIGENE_SPALTEN_ARTEN.find((a) => a.wert === s.art)?.titel ?? s.art;
+      eigenesBlatt.addRow([s.titel, art, blatt.getColumn(ERSTE_EIGENE + i).letter]);
+    });
   }
 
   // Kennzeichen für den Import: Kürzel in "bez." sind die des Programms.

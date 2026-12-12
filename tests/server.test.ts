@@ -98,3 +98,29 @@ test('Aufträge aus der Tabelle löschen und mit Rückgängig zurückholen', asy
   // Nur einmal: Danach gibt es nichts mehr zurückzunehmen.
   assert.equal((await post('/api/auftraege/wiederherstellen')).status, 409);
 });
+
+test('Eigene Spalten über die Schnittstelle anlegen, umbenennen und löschen', async () => {
+  const json = { ...mitZugang, 'Content-Type': 'application/json' };
+  const anfrage = (methode: string, pfad: string, inhalt?: unknown) =>
+    fetch(adresse(pfad), { method: methode, headers: json, body: inhalt === undefined ? undefined : JSON.stringify(inhalt) });
+
+  const angelegt = await anfrage('POST', '/api/spalten', { titel: 'Kennzeichen', art: 'text' });
+  assert.equal(angelegt.status, 201);
+  const { spalte } = (await angelegt.json()) as { spalte: { id: string } };
+  assert.match(spalte.id, /^eigen-[0-9a-z]+$/);
+
+  const kunde = (await (await anfrage('POST', '/api/kunden', { name: 'Spaltentest GmbH' })).json()) as { id: number };
+  const auftrag = (await (
+    await anfrage('POST', '/api/auftraege', { kundeId: kunde.id, eigene: { [spalte.id]: 'W-12345' } })
+  ).json()) as { eigene: Record<string, string> };
+  assert.deepEqual(auftrag.eigene, { [spalte.id]: 'W-12345' });
+
+  const umbenannt = await anfrage('PUT', `/api/spalten/${spalte.id}`, { titel: 'Kfz-Kennzeichen' });
+  assert.equal(umbenannt.status, 200);
+  assert.equal(((await umbenannt.json()) as { eigeneSpalten: { titel: string }[] }).eigeneSpalten[0].titel, 'Kfz-Kennzeichen');
+
+  const geloescht = await anfrage('DELETE', `/api/spalten/${spalte.id}`);
+  assert.deepEqual(await geloescht.json(), { eigeneSpalten: [], geleert: 1 });
+  assert.equal((await anfrage('DELETE', `/api/spalten/${spalte.id}`)).status, 404);
+  assert.equal((await anfrage('PATCH', '/api/spalten')).status, 404);
+});

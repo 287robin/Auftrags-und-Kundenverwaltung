@@ -12,10 +12,10 @@ import demoLogo from './assets/logo-demo.svg';
 import { artikelWerte, bestellWerte, tabellenVorschlaege } from './filter.ts';
 import { begruessung, datumLang, ganzzahl } from './format.ts';
 import { ladeAusgeblendet, mitSichtbarkeit, speichereAusgeblendet } from './kennzahlen.ts';
-import { ladeSpaltenAnsicht, speichereSpaltenAnsicht } from './spaltenAnsicht.ts';
+import { ladeSpaltenAnsicht, mitVerschiebung, ordne, speichereSpaltenAnsicht } from './spaltenAnsicht.ts';
 import type { SpaltenAnsicht } from './spaltenAnsicht.ts';
 import type { Ausgeblendet, Bereich } from './kennzahlen.ts';
-import { LEERER_AUFTRAG } from './spalten.ts';
+import { LEERER_AUFTRAG, eigeneSpalte, vereine } from './spalten.ts';
 import type { Zeile } from './spalten.ts';
 import { aktuellesTheme, setzeTheme } from './theme.ts';
 import type { Theme } from './theme.ts';
@@ -26,6 +26,7 @@ import { UpdateHinweis, useProgramm } from './components/Updates.tsx';
 import { IconKunden, IconListe, IconPlus, IconSpeichern, IconZahnrad } from './components/Icons.tsx';
 import { KundeDialog } from './components/KundeDialog.tsx';
 import { KundenAnsicht } from './components/KundenAnsicht.tsx';
+import type { EigeneSpaltenVerwaltung } from './components/SpaltenMenue.tsx';
 
 type Ansicht = { name: 'auftraege' } | { name: 'kunden'; kundeId: number | null };
 
@@ -80,6 +81,43 @@ export function App() {
     speichereSpaltenAnsicht(neu);
     setSpaltenAnsicht(neu);
   }
+
+  /** Eigene Spalten; Fehler gehen an das Menü, das sie anzeigt. */
+  const eigeneVerwaltung: EigeneSpaltenVerwaltung = {
+    anlegen: async (titel, art, bereich, spalten, nachId) => {
+      const { spalte, eigeneSpalten } = await api.spalteAnlegen(titel, art);
+      setDaten((d) => d && { ...d, eigeneSpalten });
+      // In dieser Tabelle gleich rechts neben die angeklickte Spalte, in der anderen ans Ende.
+      const reihe = ordne(spalten, spaltenAnsicht.reihenfolge[bereich]).map((s) => s.id);
+      const vor = reihe[reihe.indexOf(nachId) + 1] ?? null;
+      aendereSpaltenAnsicht(mitVerschiebung(spaltenAnsicht, bereich, [...spalten, eigeneSpalte(spalte)], spalte.id, vor));
+      setMeldung({ text: `Spalte „${spalte.titel}“ angelegt. Klick in eine Zelle, um etwas einzutragen.`, fehler: false });
+    },
+    umbenennen: async (id, titel) => {
+      const { eigeneSpalten } = await api.spalteUmbenennen(id, titel);
+      setDaten((d) => d && { ...d, eigeneSpalten });
+    },
+    loeschen: async (id) => {
+      const titel = daten?.eigeneSpalten.find((s) => s.id === id)?.titel ?? '';
+      const { eigeneSpalten, geleert } = await api.spalteLoeschen(id);
+      setDaten(
+        (d) =>
+          d && {
+            ...d,
+            eigeneSpalten,
+            auftraege: d.auftraege.map((a) => {
+              if (!(id in a.eigene)) return a;
+              const { [id]: _weg, ...eigene } = a.eigene;
+              return { ...a, eigene };
+            }),
+          },
+      );
+      setMeldung({
+        text: `Spalte „${titel}“ gelöscht${geleert > 0 ? ` (${ganzzahl(geleert)} ${geleert === 1 ? 'Eintrag' : 'Einträge'})` : ''}.`,
+        fehler: false,
+      });
+    },
+  };
 
   function schalteKennzahl(bereich: Bereich, id: string, sichtbar: boolean) {
     const neu = mitSichtbarkeit(ausgeblendet, bereich, id, sichtbar);
@@ -271,7 +309,7 @@ export function App() {
   async function aendereZelle(a: Auftrag, aenderung: Partial<AuftragEingabe>) {
     const { id, position: _position, ...bisher } = a;
     try {
-      uebernimmAuftrag(await api.auftragAendern(id, { ...bisher, ...aenderung }), false);
+      uebernimmAuftrag(await api.auftragAendern(id, vereine(bisher, aenderung)), false);
     } catch (grund) {
       setMeldung({ text: grund instanceof Error ? grund.message : 'Speichern fehlgeschlagen.', fehler: true });
     }
@@ -476,6 +514,9 @@ export function App() {
         ) : ansicht.name === 'auftraege' ? (
           <AuftraegeAnsicht
             zeilen={zeilen}
+            bezahlstufen={daten.bezahlstufen}
+            eigeneSpalten={daten.eigeneSpalten}
+            eigeneVerwaltung={eigeneVerwaltung}
             ausgeblendet={ausgeblendet.auftraege}
             spaltenAnsicht={spaltenAnsicht}
             onSpaltenAnsicht={aendereSpaltenAnsicht}
@@ -504,6 +545,8 @@ export function App() {
             onAendern={aendereZelle}
             onLoeschen={(auftraege) => void loescheAuftraege(auftraege)}
             bezahlstufen={daten.bezahlstufen}
+            eigeneSpalten={daten.eigeneSpalten}
+            eigeneVerwaltung={eigeneVerwaltung}
             onZeileAnlegen={(werte, kundeId) => legeZeileAn(werte, kundeId)}
             vorschlaege={vorschlaege}
           />
@@ -518,6 +561,7 @@ export function App() {
           artikelListe={artikelListe}
           bestellVorschlaege={bestellVorschlaege}
           bezahlstufen={daten.bezahlstufen}
+          eigeneSpalten={daten.eigeneSpalten}
           bezVerwendung={bezVerwendung}
           onBezahlstufenSpeichern={speichereBezahlstufen}
           onSpeichern={speichereAuftrag}

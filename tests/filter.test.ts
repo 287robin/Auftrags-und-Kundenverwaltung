@@ -10,10 +10,12 @@ import {
   bestellWerte,
   filtere,
   istStandardSortierung,
+  leseGemerkteAnsicht,
   offenAufteilung,
   passendeArtikel,
   passtZurSpalte,
   sortiere,
+  stufenFilter,
   summiere,
   tabellenVorschlaege,
 } from '../src/filter.ts';
@@ -28,6 +30,7 @@ function zeile(kunde: string, teil: Partial<Auftrag>): Zeile {
   const a: Auftrag = {
     id: laufendeNummer,
     kundeId: 1,
+    eigene: {},
     position: laufendeNummer,
     datum: '2026-01-01',
     stk: 4,
@@ -75,6 +78,17 @@ test('Suche: alle Wörter müssen vorkommen, Großschreibung egal', () => {
 test('Zeitraum schließt Aufträge ohne Datum aus', () => {
   const treffer = filtere(ZEILEN, SPALTEN, { ...LEERER_FILTER, von: '2025-01-01', bis: '2026-12-31' });
   assert.deepEqual(namen(treffer), ['Beispiel Erika#2', 'Huber Bau#3']);
+});
+
+test('bez.-Filter auf genau eine Bezahlstufe', () => {
+  const treffer = filtere(ZEILEN, SPALTEN, { ...LEERER_FILTER, bez: stufenFilter('0b') });
+  assert.deepEqual(
+    treffer.map((z) => z.kunde),
+    ZEILEN.filter((z) => z.a.bez === '0b').map((z) => z.kunde),
+  );
+  assert.ok(treffer.length > 0);
+  // Leere oder unbekannte Einträge gehören zu keiner Stufe.
+  assert.equal(filtere(ZEILEN, SPALTEN, { ...LEERER_FILTER, bez: stufenFilter('gibtsnicht') }).length, 0);
 });
 
 test('bez.-Filter: alles außer x gilt als offen', () => {
@@ -234,4 +248,19 @@ test('Vorschläge in der Tabelle: häufigste Werte je Spalte, Bezahlstufen mit B
   assert.deepEqual(v.bez?.[0], { wert: '0', info: 'offen' });
   assert.equal(v.bez?.length, STANDARD_BEZAHLSTUFEN.length);
   for (const preis of ['ekNetto', 'vkNetto', 'vkBrutto', 'vkGesamt', 'datum']) assert.equal(v[preis], undefined, preis);
+});
+
+test('Gemerkte Filter: lesen, was brauchbar ist, sonst Ausgangsstand', () => {
+  const gemerkt = {
+    filter: { suche: 'nexen', von: '2025-01-01', bis: 'gestern', bez: 'stufe:0b', bestellung: 'Lager', spalten: { stk: '>2', vkNetto: 5 } },
+    sortierung: { spalte: 'artikel', absteigend: true },
+  };
+  assert.deepEqual(leseGemerkteAnsicht(JSON.stringify(gemerkt)), {
+    filter: { suche: 'nexen', von: '2025-01-01', bis: '', bez: 'stufe:0b', bestellung: 'Lager', spalten: { stk: '>2' } },
+    sortierung: { spalte: 'artikel', absteigend: true },
+  });
+  const leer = { filter: LEERER_FILTER, sortierung: STANDARD_SORTIERUNG };
+  assert.deepEqual(leseGemerkteAnsicht(null), leer);
+  assert.deepEqual(leseGemerkteAnsicht('kein json'), leer);
+  assert.deepEqual(leseGemerkteAnsicht(JSON.stringify({ filter: { bez: 'irgendwas' }, sortierung: { spalte: 3 } })), leer);
 });

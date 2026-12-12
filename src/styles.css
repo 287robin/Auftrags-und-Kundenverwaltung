@@ -751,6 +751,29 @@ select option {
   color: var(--text);
 }
 
+.umschalter-trenner {
+  flex: none;
+  width: 1px;
+  margin: 5px 4px;
+  background: var(--eingabe-rand);
+}
+
+/* Ein Knopf je Bezahlstufe, mit der Farbe ihrer Markierung */
+.umschalter .stufenknopf {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+}
+
+.stufenpunkt {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.3);
+}
+
 .umschalter button.aktiv {
   background: var(--invers);
   color: var(--auf-invers);
@@ -825,6 +848,19 @@ select option {
   justify-content: flex-end;
 }
 
+/* Eigene Ausrichtung aus dem Rechtsklick-Menü der Überschrift */
+.zelle.ausrichtung-links {
+  justify-content: flex-start;
+}
+
+.zelle.ausrichtung-mitte {
+  justify-content: center;
+}
+
+.zelle.ausrichtung-rechts {
+  justify-content: flex-end;
+}
+
 .zelltext {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -845,6 +881,42 @@ select option {
 .kopfzeile button.zelle:not(:disabled):hover,
 .kopfzeile .zelle.sortiert {
   color: var(--akzent-text);
+}
+
+/* Griff am rechten Rand der Überschrift: Breite ziehen wie in Excel */
+.kopfzeile button.zelle {
+  position: relative;
+}
+
+/* Die Kundenspalte bleibt beim waagrechten Scrollen stehen. */
+.kopfzeile button.zelle.fest-kunde {
+  position: sticky;
+}
+
+.spaltengriff {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  bottom: 0;
+  z-index: 3;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.spaltengriff::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 4px;
+  width: 2px;
+  border-radius: 1px;
+}
+
+.spaltengriff:hover::after,
+.spaltengriff.aktiv::after {
+  background: var(--akzent);
 }
 
 /* Überschrift auf eine andere ziehen verschiebt die Spalte; die Linie zeigt, wo sie landet. */
@@ -882,7 +954,7 @@ select option {
   font-size: 13px;
 }
 
-.kontextmenue [role='menuitem'] {
+.kontextmenue [role^='menuitem'] {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -896,14 +968,14 @@ select option {
   cursor: pointer;
 }
 
-.kontextmenue [role='menuitem']:hover:not(:disabled),
-.kontextmenue [role='menuitem']:focus-visible {
+.kontextmenue [role^='menuitem']:hover:not(:disabled),
+.kontextmenue [role^='menuitem']:focus-visible {
   outline: none;
   background: var(--akzent-weich);
   color: var(--akzent-text);
 }
 
-.kontextmenue [role='menuitem']:disabled {
+.kontextmenue [role^='menuitem']:disabled {
   color: var(--text-3);
   cursor: default;
 }
@@ -959,6 +1031,59 @@ select option {
 .menueformular .knopf {
   height: 32px;
   padding: 0 12px;
+}
+
+.menueformular {
+  max-width: 300px;
+}
+
+/* Text, Zahl oder Datum für eine neue Spalte */
+.artwahl {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.artwahl legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.menueformular .artwahl label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.artwahl input {
+  accent-color: var(--akzent);
+}
+
+.menuefrage {
+  margin: 0;
+  color: var(--text);
+  font-weight: 650;
+}
+
+.menuetext {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.menuefehler {
+  margin: 0;
+  color: var(--rot);
+  font-size: 12.5px;
 }
 
 .sortierpfeil {
@@ -1223,8 +1348,8 @@ select option {
   box-shadow: inset 0 1px 0 var(--akzent), inset 0 -1px 0 var(--akzent);
 }
 
-.kontextmenue [role='menuitem'].gefahr:hover:not(:disabled),
-.kontextmenue [role='menuitem'].gefahr:focus-visible {
+.kontextmenue [role^='menuitem'].gefahr:hover:not(:disabled),
+.kontextmenue [role^='menuitem'].gefahr:focus-visible {
   color: var(--rot);
 }
 
@@ -2417,6 +2542,13 @@ select option {
 .menuetaste {
   margin-left: auto;
   padding-left: 18px;
+}
+
+.menuehaken {
+  margin-left: auto;
+  padding-left: 18px;
+  color: var(--akzent-text);
+  font-weight: 700;
 }
 
 /* ---------- Anpassungen ---------- */

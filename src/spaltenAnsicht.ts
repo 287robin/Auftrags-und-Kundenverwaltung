@@ -1,11 +1,16 @@
-// Eigene Spaltennamen, entfernte (ausgeblendete) Spalten und die Reihenfolge der
-// Spalten, einstellbar per Rechtsklick auf die Überschrift und durch Ziehen. Es
+// Eigene Spaltennamen, entfernte (ausgeblendete) Spalten, Reihenfolge und Breite
+// der Spalten, einstellbar per Rechtsklick auf die Überschrift und durch Ziehen. Es
 // geht nur um die Ansicht; gespeichert wird daher wie bei den Kennzahl-Karten
 // im Browser.
 
+import { istEigeneSpaltenId } from '../shared/eigeneSpalten.ts';
 import { SPALTEN } from './spalten.ts';
 import type { Spalte } from './spalten.ts';
 import { ladeEintrag, speichereEintrag } from './speicher.ts';
+
+/** Wie der Inhalt in den Zellen einer Spalte steht */
+export type Ausrichtung = 'links' | 'mitte' | 'rechts';
+const AUSRICHTUNGEN: readonly string[] = ['links', 'mitte', 'rechts'];
 
 /** Die beiden Tabellen: Aufträge-Übersicht und Aufträge eines Kunden */
 export type Tabellenbereich = 'auftraege' | 'kunde';
@@ -17,15 +22,23 @@ export interface SpaltenAnsicht {
   ausgeblendet: Record<Tabellenbereich, string[]>;
   /** Eigene Reihenfolge der Spalten je Tabelle; leer heißt ursprüngliche Reihenfolge. */
   reihenfolge: Record<Tabellenbereich, string[]>;
+  /** Von Hand gezogene Breiten in Pixeln je Tabelle; fehlt eine, gilt die ursprüngliche. */
+  breiten: Record<Tabellenbereich, Record<string, number>>;
+  /** Eigene Ausrichtung je Spalte, in beiden Tabellen; sonst Zahlen rechts, Text links. */
+  ausrichtung: Record<string, Ausrichtung>;
 }
 
 export const STANDARD_SPALTENANSICHT: SpaltenAnsicht = {
   namen: {},
   ausgeblendet: { auftraege: [], kunde: [] },
   reihenfolge: { auftraege: [], kunde: [] },
+  breiten: { auftraege: {}, kunde: {} },
+  ausrichtung: {},
 };
 
 export const MAX_SPALTENNAME = 40;
+export const BREITE_MIN = 40;
+export const BREITE_MAX = 800;
 
 /** Ohne die Kundenspalte ließe sich in den freien Zeilen kein Kunde eintragen. */
 export const IMMER_SICHTBAR = new Set(['kunde']);
@@ -36,6 +49,8 @@ export const IMMER_VORN = new Set(['kunde']);
 const SPEICHER_NAME = 'spalten';
 const BEREICHE: Tabellenbereich[] = ['auftraege', 'kunde'];
 const URSPRUNG = new Map(SPALTEN.map((s) => [s.id, s.titel]));
+/** Spalte der Excel-Tabelle oder selbst angelegte Spalte */
+const bekannt = (id: string) => URSPRUNG.has(id) || istEigeneSpaltenId(id);
 
 export function bereinigeName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').slice(0, MAX_SPALTENNAME).trim();
@@ -51,7 +66,7 @@ export function leseSpaltenAnsicht(text: string | null): SpaltenAnsicht {
     return STANDARD_SPALTENANSICHT;
   }
   if (typeof roh !== 'object' || roh === null) return STANDARD_SPALTENANSICHT;
-  const { namen, ausgeblendet, reihenfolge } = roh as { namen?: unknown; ausgeblendet?: unknown; reihenfolge?: unknown };
+  const { namen, ausgeblendet, reihenfolge, breiten, ausrichtung } = roh as Record<string, unknown>;
 
   let ergebnis = STANDARD_SPALTENANSICHT;
   if (typeof namen === 'object' && namen !== null) {
@@ -78,6 +93,22 @@ export function leseSpaltenAnsicht(text: string | null): SpaltenAnsicht {
       }
     }
   }
+  if (typeof breiten === 'object' && breiten !== null) {
+    for (const bereich of BEREICHE) {
+      const je: unknown = (breiten as Record<string, unknown>)[bereich];
+      if (typeof je !== 'object' || je === null) continue;
+      for (const [id, breite] of Object.entries(je)) {
+        if (typeof breite === 'number') ergebnis = mitBreite(ergebnis, bereich, id, breite);
+      }
+    }
+  }
+  if (typeof ausrichtung === 'object' && ausrichtung !== null) {
+    for (const [id, wert] of Object.entries(ausrichtung)) {
+      if (typeof wert === 'string' && AUSRICHTUNGEN.includes(wert)) {
+        ergebnis = mitAusrichtung(ergebnis, id, wert as Ausrichtung);
+      }
+    }
+  }
   return ergebnis;
 }
 
@@ -92,14 +123,33 @@ export function mitName(a: SpaltenAnsicht, id: string, name: string | null): Spa
 }
 
 export function mitSichtbarkeit(a: SpaltenAnsicht, bereich: Tabellenbereich, id: string, sichtbar: boolean): SpaltenAnsicht {
-  if (!URSPRUNG.has(id) || (!sichtbar && IMMER_SICHTBAR.has(id))) return a;
+  if (!bekannt(id) || (!sichtbar && IMMER_SICHTBAR.has(id))) return a;
   const ohne = a.ausgeblendet[bereich].filter((x) => x !== id);
   return { ...a, ausgeblendet: { ...a.ausgeblendet, [bereich]: sichtbar ? ohne : [...ohne, id] } };
 }
 
+/** Neue Breite einer Spalte in einer Tabelle; null stellt die ursprüngliche wieder her. */
+export function mitBreite(a: SpaltenAnsicht, bereich: Tabellenbereich, id: string, breite: number | null): SpaltenAnsicht {
+  if (!bekannt(id)) return a;
+  const { [id]: _bisher, ...je } = a.breiten[bereich];
+  if (breite != null && Number.isFinite(breite)) je[id] = Math.round(Math.min(BREITE_MAX, Math.max(BREITE_MIN, breite)));
+  return { ...a, breiten: { ...a.breiten, [bereich]: je } };
+}
+
+/** Ausrichtung der Spalte; null stellt die übliche wieder her (Zahlen rechts, Text links). */
+export function mitAusrichtung(a: SpaltenAnsicht, id: string, ausrichtung: Ausrichtung | null): SpaltenAnsicht {
+  if (!bekannt(id)) return a;
+  const { [id]: _bisher, ...je } = a.ausrichtung;
+  if (ausrichtung) je[id] = ausrichtung;
+  return { ...a, ausrichtung: je };
+}
+
+/** Die übliche Ausrichtung einer Spalte, wenn keine eigene eingestellt ist */
+export const standardAusrichtung = (s: Pick<Spalte, 'art'>): Ausrichtung => (s.art === 'zahl' ? 'rechts' : 'links');
+
 /** Neue Reihenfolge einer Tabelle; null stellt die ursprüngliche wieder her. */
 export function mitReihenfolge(a: SpaltenAnsicht, bereich: Tabellenbereich, ids: string[] | null): SpaltenAnsicht {
-  const liste = (ids ?? []).filter((id, i, alle) => URSPRUNG.has(id) && !IMMER_VORN.has(id) && alle.indexOf(id) === i);
+  const liste = (ids ?? []).filter((id, i, alle) => bekannt(id) && !IMMER_VORN.has(id) && alle.indexOf(id) === i);
   return { ...a, reihenfolge: { ...a.reihenfolge, [bereich]: liste } };
 }
 
@@ -156,8 +206,9 @@ export function mitVerschiebung(
 }
 
 /**
- * Wendet Namen, Reihenfolge und Ausblendungen auf die Spalten einer Tabelle an. Umbenannte
- * Spalten behalten ihren ursprünglichen Titel in urTitel und im Hinweis.
+ * Wendet Namen, Breiten, Reihenfolge und Ausblendungen auf die Spalten einer
+ * Tabelle an. Umbenannte Spalten behalten ihren ursprünglichen Titel in urTitel
+ * und im Hinweis, verbreiterte ihre ursprüngliche Breite in urBreite.
  */
 export function wendeAn(
   spalten: Spalte[],
@@ -165,10 +216,17 @@ export function wendeAn(
   bereich: Tabellenbereich,
 ): { sichtbar: Spalte[]; ausgeblendet: Spalte[] } {
   const benannt = spalten.map((s): Spalte => {
+    let neu = s;
     const name = a.namen[s.id];
-    if (!name) return s;
-    const hinweis = `ursprünglich „${s.titel}“${s.hinweis ? ` – ${s.hinweis}` : ''}`;
-    return { ...s, titel: name, urTitel: s.titel, hinweis };
+    if (name) {
+      const hinweis = `ursprünglich „${s.titel}“${s.hinweis ? ` – ${s.hinweis}` : ''}`;
+      neu = { ...neu, titel: name, urTitel: s.titel, hinweis };
+    }
+    const breite = a.breiten[bereich][s.id];
+    if (breite != null && breite !== s.breite) neu = { ...neu, breite, urBreite: s.breite };
+    const ausrichtung = a.ausrichtung[s.id];
+    if (ausrichtung && ausrichtung !== standardAusrichtung(s)) neu = { ...neu, ausrichtung };
+    return neu;
   });
   const geordnet = ordne(benannt, a.reihenfolge[bereich]);
   const aus = new Set(a.ausgeblendet[bereich]);

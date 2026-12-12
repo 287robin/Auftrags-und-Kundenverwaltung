@@ -3,6 +3,8 @@
 
 import type { Bezahlstufe } from '../shared/bezahlung.ts';
 import type { Berechnet } from '../shared/calc.ts';
+import { EIGENE_SPALTEN_ARTEN } from '../shared/eigeneSpalten.ts';
+import type { EigeneSpalte } from '../shared/eigeneSpalten.ts';
 import type { Auftrag, AuftragEingabe } from '../shared/types.ts';
 import { anzahl, datumDe, dezimal, geld } from './format.ts';
 
@@ -31,7 +33,18 @@ export const LEERER_AUFTRAG: Omit<AuftragEingabe, 'kundeId'> = {
   tel2: '',
   lager: '',
   notiz: '',
+  eigene: {},
 };
+
+/**
+ * Legt eine Änderung über bisherige Werte. Die eigenen Spalten werden dabei
+ * zusammengeführt, damit eine geänderte Zelle die anderen nicht leert.
+ */
+export function vereine<T extends Partial<AuftragEingabe>>(bisher: T, aenderung: Partial<AuftragEingabe>): T {
+  const neu = { ...bisher, ...aenderung };
+  if (aenderung.eigene) neu.eigene = { ...bisher.eigene, ...aenderung.eigene };
+  return neu;
+}
 
 export type SpaltenArt = 'text' | 'datum' | 'zahl';
 
@@ -68,6 +81,12 @@ export interface Spalte {
   berechnet?: boolean;
   /** Ursprünglicher Titel, wenn die Spalte umbenannt wurde */
   urTitel?: string;
+  /** Ursprüngliche Breite, wenn die Spalte breiter oder schmaler gezogen wurde */
+  urBreite?: number;
+  /** Eigene Ausrichtung des Inhalts; fehlt sie, stehen Zahlen rechts und Text links. */
+  ausrichtung?: 'links' | 'mitte' | 'rechts';
+  /** Selbst angelegte Spalte; ihre Werte stehen in a.eigene. */
+  eigen?: EigeneSpalte;
   hervorgehoben?: boolean;
 }
 
@@ -207,6 +226,38 @@ export const SPALTEN: Spalte[] = [
   textSpalte('lager', 'Lager', 130),
   textSpalte('notiz', 'Notiz', 180),
 ];
+
+/** In der Tabelle eintragbar: ein Feld des Auftrags oder eine eigene Spalte */
+export const istEditierbar = (s: Spalte): boolean => s.feld != null || s.eigen != null;
+
+/** Spalte der Tabelle zu einer selbst angelegten Spalte */
+export function eigeneSpalte(e: EigeneSpalte): Spalte {
+  const roh = (z: Zeile) => z.a.eigene?.[e.id];
+  const art = EIGENE_SPALTEN_ARTEN.find((a) => a.wert === e.art)?.titel ?? e.art;
+  return {
+    id: e.id,
+    titel: e.titel,
+    hinweis: `Eigene Spalte (${art})`,
+    breite: e.art === 'text' ? 160 : 110,
+    art: e.art,
+    eigen: e,
+    wert: (z) => {
+      const v = roh(z);
+      if (e.art === 'zahl') return typeof v === 'number' ? v : null;
+      return typeof v === 'string' ? v : e.art === 'text' ? '' : null;
+    },
+    text: (z) => {
+      const v = roh(z);
+      if (v == null) return '';
+      if (e.art === 'zahl') return typeof v === 'number' ? dezimal(v) : '';
+      return e.art === 'datum' ? datumDe(String(v)) : String(v);
+    },
+  };
+}
+
+/** Spalten einer Tabelle mit den eigenen Spalten dahinter */
+export const mitEigenenSpalten = (spalten: Spalte[], eigene: readonly EigeneSpalte[]): Spalte[] =>
+  eigene.length === 0 ? spalten : [...spalten, ...eigene.map(eigeneSpalte)];
 
 /** Schmale Auswahl für die Auftragsliste in der Kundenansicht. */
 export const KUNDEN_SPALTEN: Spalte[] = ['datum', 'stk', 'artikel', 'vkBrutto', 'vkGesamt', 'bez', 'bestellung', 'notiz']

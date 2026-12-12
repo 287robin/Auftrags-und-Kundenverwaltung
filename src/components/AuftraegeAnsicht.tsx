@@ -1,6 +1,9 @@
 // Hauptansicht: alle Aufträge mit Suche, Filtern, Sortierung und Summen.
 
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import type { Bezahlstufe } from '../../shared/bezahlung.ts';
+import { istEigeneSpaltenId } from '../../shared/eigeneSpalten.ts';
+import type { EigeneSpalte } from '../../shared/eigeneSpalten.ts';
 import type { Auftrag, AuftragEingabe } from '../../shared/types.ts';
 import {
   LEERER_FILTER,
@@ -8,25 +11,34 @@ import {
   bestellWerte,
   filtere,
   istFilterAktiv,
+  leseGemerkteAnsicht,
   offenAufteilung,
   sortiere,
+  stufenFilter,
   summiere,
 } from '../filter.ts';
-import type { BezFilter, Filter, Sortierung } from '../filter.ts';
+import type { BezFilter, Filter, GemerkteAnsicht, Sortierung } from '../filter.ts';
 import { anzahl, ganzzahl, geld, prozent } from '../format.ts';
 import { KENNZAHLEN } from '../kennzahlen.ts';
 import type { KennzahlId } from '../kennzahlen.ts';
-import { mitName, mitReihenfolge, mitSichtbarkeit, mitVerschiebung, wendeAn } from '../spaltenAnsicht.ts';
+import { mitAusrichtung, mitBreite, mitName, mitReihenfolge, mitSichtbarkeit, mitVerschiebung, wendeAn } from '../spaltenAnsicht.ts';
 import type { SpaltenAnsicht } from '../spaltenAnsicht.ts';
-import { SPALTEN } from '../spalten.ts';
+import { SPALTEN, mitEigenenSpalten } from '../spalten.ts';
+import { ladeEintrag, speichereEintrag } from '../speicher.ts';
 import type { Vorschlaege, Zeile } from '../spalten.ts';
 import { IconEuro, IconPaket, IconSchliessen, IconStapel, IconSuche, IconTrend, IconUhr } from './Icons.tsx';
 import { Kennzahl } from './Kennzahl.tsx';
 import { Tabelle } from './Tabelle.tsx';
 import type { FreieZeilen } from './Tabelle.tsx';
+import type { EigeneSpaltenVerwaltung } from './SpaltenMenue.tsx';
 
 interface Props {
   zeilen: Zeile[];
+  /** Bezahlstufen aus den Einstellungen, je ein Filterknopf */
+  bezahlstufen: Bezahlstufe[];
+  /** Selbst angelegte Spalten, hinter denen der Excel-Tabelle */
+  eigeneSpalten: EigeneSpalte[];
+  eigeneVerwaltung: EigeneSpaltenVerwaltung;
   /** In den Einstellungen ausgeblendete Kennzahl-Karten */
   ausgeblendet: readonly string[];
   onOeffnen: (a: Auftrag) => void;
@@ -42,6 +54,26 @@ interface Props {
   onSpaltenAnsicht: (a: SpaltenAnsicht) => void;
 }
 
+const SPEICHER_NAME = 'filter';
+
+/**
+ * Filter und Sortierung vom letzten Mal. Filter und Sortierung entfernter
+ * Spalten würden unsichtbar weiterwirken und bleiben deshalb weg.
+ */
+function ladeGemerkteAnsicht(entfernt: readonly string[]): GemerkteAnsicht {
+  let gemerkt: GemerkteAnsicht;
+  try {
+    gemerkt = leseGemerkteAnsicht(ladeEintrag(SPEICHER_NAME));
+  } catch {
+    gemerkt = leseGemerkteAnsicht(null);
+  }
+  const { filter, sortierung } = gemerkt;
+  return {
+    filter: { ...filter, spalten: Object.fromEntries(Object.entries(filter.spalten).filter(([id]) => !entfernt.includes(id))) },
+    sortierung: entfernt.includes(sortierung.spalte) ? STANDARD_SORTIERUNG : sortierung,
+  };
+}
+
 const BEZ_AUSWAHL: { wert: BezFilter; titel: string }[] = [
   { wert: 'alle', titel: 'Alle' },
   { wert: 'offen', titel: 'Offen' },
@@ -50,6 +82,9 @@ const BEZ_AUSWAHL: { wert: BezFilter; titel: string }[] = [
 
 export function AuftraegeAnsicht({
   zeilen,
+  bezahlstufen,
+  eigeneSpalten,
+  eigeneVerwaltung,
   ausgeblendet,
   onOeffnen,
   onKunde,
@@ -60,8 +95,17 @@ export function AuftraegeAnsicht({
   spaltenAnsicht,
   onSpaltenAnsicht,
 }: Props) {
-  const [filter, setFilter] = useState<Filter>(LEERER_FILTER);
-  const [sortierung, setSortierung] = useState<Sortierung>(STANDARD_SORTIERUNG);
+  // Beim Öffnen gelten Filter und Sortierung vom letzten Mal.
+  const [gemerkt] = useState(() => ladeGemerkteAnsicht(spaltenAnsicht.ausgeblendet.auftraege));
+  const [filter, setFilter] = useState<Filter>(gemerkt.filter);
+  const [sortierung, setSortierung] = useState<Sortierung>(gemerkt.sortierung);
+  useEffect(() => {
+    try {
+      speichereEintrag(SPEICHER_NAME, JSON.stringify({ filter, sortierung }));
+    } catch {
+      // Ohne Speicherzugriff gelten Filter und Sortierung nur bis zum Schließen.
+    }
+  }, [filter, sortierung]);
   // Beim Tippen bleibt das Eingabefeld flüssig, die Tabelle zieht kurz danach nach.
   const verzoegert = useDeferredValue(filter);
 
@@ -70,15 +114,38 @@ export function AuftraegeAnsicht({
     for (const z of zeilen) if (z.a.datum) menge.add(z.a.datum.slice(0, 4));
     return [...menge].sort().reverse();
   }, [zeilen]);
+  const jeStufe = useMemo(() => {
+    const anzahl = new Map<string, number>();
+    for (const z of zeilen) if (z.stufe) anzahl.set(z.stufe.kuerzel, (anzahl.get(z.stufe.kuerzel) ?? 0) + 1);
+    return anzahl;
+  }, [zeilen]);
+  // Wurde die gefilterte Stufe in den Einstellungen umbenannt oder entfernt, gilt wieder "Alle".
+  const stufeFehlt =
+    filter.bez.startsWith('stufe:') && !bezahlstufen.some((s) => stufenFilter(s.kuerzel) === filter.bez);
+  useEffect(() => {
+    if (stufeFehlt) setFilter((f) => ({ ...f, bez: 'alle' }));
+  }, [stufeFehlt]);
   // Einmalige Einträge (oft Notizen) würden die Auswahl überladen; sie bleiben über die Filterzeile erreichbar.
   const bestellungen = useMemo(() => bestellWerte(zeilen).filter((b) => b.anzahl >= 3), [zeilen]);
 
+  const alleSpalten = useMemo(() => mitEigenenSpalten(SPALTEN, eigeneSpalten), [eigeneSpalten]);
+  // Ist eine eigene Spalte gelöscht, wirken ihr Filter und ihre Sortierung nicht unsichtbar weiter.
+  const ids = alleSpalten.map((s) => s.id).join(' ');
+  useEffect(() => {
+    const da = new Set(ids.split(' '));
+    setFilter((f) =>
+      Object.keys(f.spalten).every((id) => da.has(id))
+        ? f
+        : { ...f, spalten: Object.fromEntries(Object.entries(f.spalten).filter(([id]) => da.has(id))) },
+    );
+    setSortierung((s) => (s.spalte === 'position' || da.has(s.spalte) ? s : STANDARD_SORTIERUNG));
+  }, [ids]);
   const sichtbar = useMemo(
-    () => sortiere(filtere(zeilen, SPALTEN, verzoegert), SPALTEN, sortierung),
-    [zeilen, verzoegert, sortierung],
+    () => sortiere(filtere(zeilen, alleSpalten, verzoegert), alleSpalten, sortierung),
+    [zeilen, alleSpalten, verzoegert, sortierung],
   );
   const summen = useMemo(() => summiere(sichtbar), [sichtbar]);
-  const spalten = useMemo(() => wendeAn(SPALTEN, spaltenAnsicht, 'auftraege'), [spaltenAnsicht]);
+  const spalten = useMemo(() => wendeAn(alleSpalten, spaltenAnsicht, 'auftraege'), [alleSpalten, spaltenAnsicht]);
 
   function schalteSpalten(ids: string[], zeigen: boolean) {
     let neu = spaltenAnsicht;
@@ -191,6 +258,28 @@ export function AuftraegeAnsicht({
               {b.titel}
             </button>
           ))}
+          {bezahlstufen.length > 0 && <span className="umschalter-trenner" aria-hidden="true" />}
+          {bezahlstufen.map((s) => {
+            const wert = stufenFilter(s.kuerzel);
+            const gewaehlt = filter.bez === wert;
+            const n = jeStufe.get(s.kuerzel) ?? 0;
+            return (
+              <button
+                key={s.kuerzel}
+                type="button"
+                className={`stufenknopf${gewaehlt ? ' aktiv' : ''}`}
+                aria-pressed={gewaehlt}
+                title={`${s.titel} (${s.kuerzel}) · ${ganzzahl(n)} ${n === 1 ? 'Auftrag' : 'Aufträge'}${
+                  gewaehlt ? '\nNochmal klicken: alle zeigen' : ''
+                }`}
+                // Ein zweiter Klick auf die gewählte Stufe zeigt wieder alle Aufträge.
+                onClick={() => setze({ bez: gewaehlt ? 'alle' : wert })}
+              >
+                <span className="stufenpunkt" style={{ background: s.farbe }} />
+                {s.kurz}
+              </button>
+            );
+          })}
         </div>
 
         <label className="feld-inline">
@@ -227,9 +316,18 @@ export function AuftraegeAnsicht({
         vorschlaege={vorschlaege}
         spaltenAktionen={{
           ausgeblendet: spalten.ausgeblendet,
-          onUmbenennen: (id, name) => onSpaltenAnsicht(mitName(spaltenAnsicht, id, name)),
+          onUmbenennen: (id, name) =>
+            istEigeneSpaltenId(id)
+              ? eigeneVerwaltung.umbenennen(id, name ?? '')
+              : onSpaltenAnsicht(mitName(spaltenAnsicht, id, name)),
           onSichtbar: schalteSpalten,
-          onVerschieben: (id, vor) => onSpaltenAnsicht(mitVerschiebung(spaltenAnsicht, 'auftraege', SPALTEN, id, vor)),
+          onVerschieben: (id, vor) =>
+            onSpaltenAnsicht(mitVerschiebung(spaltenAnsicht, 'auftraege', alleSpalten, id, vor)),
+          onNeueSpalte: (nachId, titel, art) => eigeneVerwaltung.anlegen(titel, art, 'auftraege', alleSpalten, nachId),
+          onSpalteLoeschen: eigeneVerwaltung.loeschen,
+          eintraegeIn: (id) => zeilen.filter((z) => z.a.eigene[id] !== undefined).length,
+          onBreite: (id, breite) => onSpaltenAnsicht(mitBreite(spaltenAnsicht, 'auftraege', id, breite)),
+          onAusrichtung: (id, ausrichtung) => onSpaltenAnsicht(mitAusrichtung(spaltenAnsicht, id, ausrichtung)),
           onReihenfolgeZuruecksetzen:
             spaltenAnsicht.reihenfolge.auftraege.length > 0
               ? () => onSpaltenAnsicht(mitReihenfolge(spaltenAnsicht, 'auftraege', null))

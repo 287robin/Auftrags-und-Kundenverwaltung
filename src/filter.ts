@@ -5,7 +5,17 @@ import type { Bezahlstufe } from '../shared/bezahlung.ts';
 import { fuerEingabe, leseZahl } from './format.ts';
 import type { Spalte, Vorschlaege, Zeile } from './spalten.ts';
 
-export type BezFilter = 'alle' | 'offen' | 'bezahlt';
+/** Alle, offen oder bezahlt nach der Einstellung der Stufen, oder genau eine Bezahlstufe */
+export type BezFilter = 'alle' | 'offen' | 'bezahlt' | `stufe:${string}`;
+
+/** Filter auf genau eine Bezahlstufe */
+export const stufenFilter = (kuerzel: string): BezFilter => `stufe:${kuerzel}`;
+
+function passtZurBezahlung(z: Zeile, bez: BezFilter): boolean {
+  if (bez === 'alle') return true;
+  if (bez === 'offen' || bez === 'bezahlt') return (z.stufe?.bezahlt ?? false) === (bez === 'bezahlt');
+  return z.stufe != null && stufenFilter(z.stufe.kuerzel) === bez;
+}
 
 export interface Filter {
   /** Volltextsuche über alle Textspalten. */
@@ -29,6 +39,51 @@ export interface Sortierung {
 
 /** Wie in der Excel-Tabelle: nach Datum, die neuesten Aufträge stehen unten. */
 export const STANDARD_SORTIERUNG: Sortierung = { spalte: 'datum', absteigend: false };
+
+/** Filter und Sortierung, wie sie beim Schließen eingestellt waren */
+export interface GemerkteAnsicht {
+  filter: Filter;
+  sortierung: Sortierung;
+}
+
+const ISO_DATUM = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Liest gespeicherte Filter und Sortierung. Unbrauchbare Teile (etwa aus
+ * einer älteren Version) fallen auf den Ausgangsstand zurück, statt die
+ * Tabelle leer zu filtern.
+ */
+export function leseGemerkteAnsicht(text: string | null): GemerkteAnsicht {
+  const ergebnis: GemerkteAnsicht = { filter: { ...LEERER_FILTER, spalten: {} }, sortierung: STANDARD_SORTIERUNG };
+  if (!text) return ergebnis;
+  let roh: unknown;
+  try {
+    roh = JSON.parse(text);
+  } catch {
+    return ergebnis;
+  }
+  if (typeof roh !== 'object' || roh === null) return ergebnis;
+  const { filter, sortierung } = roh as Record<string, unknown>;
+  if (typeof filter === 'object' && filter !== null) {
+    const f = filter as Record<string, unknown>;
+    const ziel = ergebnis.filter;
+    if (typeof f.suche === 'string') ziel.suche = f.suche;
+    if (typeof f.bestellung === 'string') ziel.bestellung = f.bestellung;
+    if (typeof f.von === 'string' && ISO_DATUM.test(f.von)) ziel.von = f.von;
+    if (typeof f.bis === 'string' && ISO_DATUM.test(f.bis)) ziel.bis = f.bis;
+    if (typeof f.bez === 'string' && (['alle', 'offen', 'bezahlt'].includes(f.bez) || f.bez.startsWith('stufe:'))) {
+      ziel.bez = f.bez as BezFilter;
+    }
+    if (typeof f.spalten === 'object' && f.spalten !== null) {
+      for (const [id, eingabe] of Object.entries(f.spalten)) if (typeof eingabe === 'string') ziel.spalten[id] = eingabe;
+    }
+  }
+  if (typeof sortierung === 'object' && sortierung !== null) {
+    const { spalte, absteigend } = sortierung as Record<string, unknown>;
+    if (typeof spalte === 'string' && typeof absteigend === 'boolean') ergebnis.sortierung = { spalte, absteigend };
+  }
+  return ergebnis;
+}
 
 export function istStandardSortierung(s: Sortierung): boolean {
   return s.spalte === STANDARD_SORTIERUNG.spalte && s.absteigend === STANDARD_SORTIERUNG.absteigend;
@@ -89,7 +144,8 @@ export function passtZurSpalte(spalte: Spalte, zeile: Zeile, eingabe: string): b
 
 function suchtext(z: Zeile): string {
   const a = z.a;
-  return klein([z.kunde, a.artikel, a.bez, a.tel, a.bestellung, a.tel2, a.lager, a.notiz].join('\n'));
+  const eigene = Object.values(a.eigene ?? {}).filter((v) => typeof v === 'string');
+  return klein([z.kunde, a.artikel, a.bez, a.tel, a.bestellung, a.tel2, a.lager, a.notiz, ...eigene].join('\n'));
 }
 
 export function filtere(zeilen: Zeile[], spalten: Spalte[], f: Filter): Zeile[] {
@@ -103,7 +159,7 @@ export function filtere(zeilen: Zeile[], spalten: Spalte[], f: Filter): Zeile[] 
   return zeilen.filter((z) => {
     if (f.von && (!z.a.datum || z.a.datum < f.von)) return false;
     if (f.bis && (!z.a.datum || z.a.datum > f.bis)) return false;
-    if (f.bez !== 'alle' && (z.stufe?.bezahlt ?? false) !== (f.bez === 'bezahlt')) return false;
+    if (!passtZurBezahlung(z, f.bez)) return false;
     if (bestellung && klein(z.a.bestellung.trim()) !== bestellung) return false;
     for (const [spalte, eingabe] of spaltenFilter) if (!passtZurSpalte(spalte, z, eingabe)) return false;
     if (woerter.length) {

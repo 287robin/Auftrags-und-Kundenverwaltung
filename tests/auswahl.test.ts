@@ -19,6 +19,7 @@ function zeile(id: number, kunde: string, teil: Partial<Auftrag> = {}): Zeile {
   const a: Auftrag = {
     id,
     kundeId: 1,
+    eigene: {},
     position: id,
     datum: '2026-01-01',
     stk: 4,

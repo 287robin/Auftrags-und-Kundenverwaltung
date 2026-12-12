@@ -38,7 +38,11 @@ import {
   EingabeFehler,
   aendereAuftrag,
   aendereKunde,
+  benenneEigeneSpalteUm,
   ladeDaten,
+  legeEigeneSpalteAn,
+  loescheEigeneSpalte,
+  zaehleEintraegeInSpalte,
   legeAuftragAn,
   legeKundeAn,
   loescheAuftrag,
@@ -544,6 +548,24 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
       zuletztGeloescht = null;
       aenderungVermerken();
       return sendeJson(res, 200, { auftraege });
+    }
+
+    // Eigene Spalten: Die id ist keine Zahl ("eigen-…"), daher vor der Zerlegung unten.
+    const eigene = /^\/api\/spalten(?:\/([^/]+))?$/.exec(pfad);
+    if (eigene) {
+      const spalteId = eigene[1];
+      let ergebnis: unknown = null;
+      if (methode === 'POST' && !spalteId) ergebnis = legeEigeneSpalteAn(db, await leseJson(req));
+      if (methode === 'PUT' && spalteId) ergebnis = benenneEigeneSpalteUm(db, spalteId, (await leseJson(req)).titel);
+      if (methode === 'DELETE' && spalteId) {
+        // Mit Einträgen darin vorher den ganzen Stand sichern, wie beim Löschen eines Kunden.
+        if (zaehleEintraegeInSpalte(db, spalteId) > 0) sichereDb(db, ordner, 'vor-spalte-loeschen');
+        zuletztGeloescht = null;
+        ergebnis = loescheEigeneSpalte(db, spalteId);
+      }
+      if (ergebnis == null) throw new EingabeFehler('Nicht gefunden.', 404);
+      aenderungVermerken();
+      return sendeJson(res, methode === 'POST' ? 201 : 200, ergebnis);
     }
 
     const [, , bereich, idText] = pfad.split('/'); // "", "api", bereich, id

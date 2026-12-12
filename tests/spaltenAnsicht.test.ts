@@ -4,6 +4,8 @@ import {
   MAX_SPALTENNAME,
   STANDARD_SPALTENANSICHT,
   leseSpaltenAnsicht,
+  mitAusrichtung,
+  mitBreite,
   mitName,
   mitReihenfolge,
   mitSichtbarkeit,
@@ -64,6 +66,8 @@ test('Gespeicherte Spaltenansicht: Beschädigtes und Unbekanntes wird verworfen'
     namen: { kunde: 'Kunde' },
     ausgeblendet: { auftraege: ['tel2'], kunde: [] },
     reihenfolge: { auftraege: [], kunde: [] },
+    breiten: { auftraege: {}, kunde: {} },
+    ausrichtung: {},
   });
 });
 
@@ -118,4 +122,51 @@ test('Reihenfolge: neue Spalten bleiben hinter ihrem Nachbarn, Gespeichertes wir
   );
   assert.deepEqual(gelesen.reihenfolge, { auftraege: ['artikel'], kunde: [] });
   assert.deepEqual(mitReihenfolge(gelesen, 'auftraege', null).reihenfolge.auftraege, []);
+});
+
+test('Spaltenbreite: je Tabelle, begrenzt, ursprüngliche Breite bleibt bekannt', () => {
+  let a = mitBreite(STANDARD_SPALTENANSICHT, 'auftraege', 'artikel', 412.6);
+  a = mitBreite(a, 'auftraege', 'notiz', 5);
+  a = mitBreite(a, 'auftraege', 'gibtsnicht', 200);
+  assert.deepEqual(a.breiten, { auftraege: { artikel: 413, notiz: 40 }, kunde: {} });
+  const artikel = wendeAn(SPALTEN, a, 'auftraege').sichtbar.find((s) => s.id === 'artikel')!;
+  assert.equal(artikel.breite, 413);
+  assert.equal(artikel.urBreite, SPALTEN.find((s) => s.id === 'artikel')!.breite);
+  // Die Kundentabelle behält ihre eigene Breite.
+  assert.equal(wendeAn(KUNDEN_SPALTEN, a, 'kunde').sichtbar.find((s) => s.id === 'artikel')!.breite, 300);
+  assert.deepEqual(mitBreite(a, 'auftraege', 'artikel', null).breiten.auftraege, { notiz: 40 });
+  assert.deepEqual(
+    leseSpaltenAnsicht(JSON.stringify({ breiten: { auftraege: { stk: 90, tel: 'breit' }, kunde: [] } })).breiten,
+    { auftraege: { stk: 90 }, kunde: {} },
+  );
+});
+
+test('Ausrichtung: gilt in beiden Tabellen, die übliche wird nicht extra gesetzt', () => {
+  let a = mitAusrichtung(STANDARD_SPALTENANSICHT, 'artikel', 'mitte');
+  a = mitAusrichtung(a, 'stk', 'rechts');
+  a = mitAusrichtung(a, 'gibtsnicht', 'links');
+  const finde = (bereich: 'auftraege' | 'kunde', id: string) =>
+    wendeAn(bereich === 'kunde' ? KUNDEN_SPALTEN : SPALTEN, a, bereich).sichtbar.find((s) => s.id === id)!;
+  assert.equal(finde('auftraege', 'artikel').ausrichtung, 'mitte');
+  assert.equal(finde('kunde', 'artikel').ausrichtung, 'mitte');
+  // Zahlen stehen ohnehin rechts.
+  assert.equal(finde('auftraege', 'stk').ausrichtung, undefined);
+  assert.deepEqual(mitAusrichtung(a, 'artikel', null).ausrichtung, { stk: 'rechts' });
+  assert.deepEqual(
+    leseSpaltenAnsicht(JSON.stringify({ ausrichtung: { artikel: 'mitte', notiz: 'oben', tel: 3 } })).ausrichtung,
+    { artikel: 'mitte' },
+  );
+});
+
+test('Eigene Spalten: Breite, Ausrichtung, Sichtbarkeit und Reihenfolge werden gemerkt', () => {
+  let a = mitBreite(STANDARD_SPALTENANSICHT, 'auftraege', 'eigen-abc', 200);
+  a = mitAusrichtung(a, 'eigen-abc', 'mitte');
+  a = mitSichtbarkeit(a, 'kunde', 'eigen-abc', false);
+  a = mitReihenfolge(a, 'auftraege', ['artikel', 'eigen-abc', 'datum']);
+  assert.deepEqual(a.breiten.auftraege, { 'eigen-abc': 200 });
+  assert.deepEqual(a.ausrichtung, { 'eigen-abc': 'mitte' });
+  assert.deepEqual(a.ausgeblendet.kunde, ['eigen-abc']);
+  assert.deepEqual(a.reihenfolge.auftraege, ['artikel', 'eigen-abc', 'datum']);
+  // Erfundene ids ohne den Vorsatz bleiben weiter draußen.
+  assert.deepEqual(mitBreite(a, 'auftraege', 'eigenabc', 90).breiten.auftraege, { 'eigen-abc': 200 });
 });
