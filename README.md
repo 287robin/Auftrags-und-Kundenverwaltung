@@ -8,7 +8,7 @@ bleiben in einer SQLite-Datei in einem frei wählbaren Ordner auf dem eigenen
 Rechner. Wer an mehreren Geräten arbeitet, kann sie zusätzlich über eine
 eigene Supabase-Datenbank abgleichen lassen.
 
-![Auftragsansicht im Farbschema Mattglas mit eingeklappter Seitenleiste, Suchleiste, Kennzahlen, Filtern samt Knöpfen je Bezahlstufe und Tabelle; drei Zeilen sind über die Haken links ausgewählt, darunter ihre Summen](docs/auftraege.png)
+![Auftragsansicht im Farbschema Mattglas mit eingeklappter Seitenleiste, Kennzahlen, Filtern samt Knöpfen je Bezahlstufe und Tabelle; drei Zeilen sind über die Haken links ausgewählt, darunter ihre Summen](docs/auftraege.png)
 
 Die Screenshots zeigen frei erfundene Beispieldaten (`npm run demo`).
 
@@ -175,8 +175,8 @@ Dateneingabe zu ergänzen.
   Orange · Weiß, Orange · Schwarz und Mattglas. Mattglas fasst Seitenleiste
   und Inhalt in ein dunkles Glasfenster, zeigt alle Kennzahlen in derselben
   ruhigen Kartenform mit kleinen Beschriftungen und hat genau einen hellen
-  Hauptknopf; oben steht eine Suchleiste. Die Wahl wird gespeichert; beim
-  ersten Start gilt die Einstellung des Betriebssystems.
+  Hauptknopf. Die Wahl wird gespeichert; beim ersten Start gilt die
+  Einstellung des Betriebssystems.
 - Kennzahl-Karten in den Einstellungen einzeln ein- und ausblendbar,
   getrennt für die Aufträge-Übersicht und die Kundenansicht
 - Befehlsfenster mit Strg+K: Schnellaktionen (neuer Auftrag, Speichern,

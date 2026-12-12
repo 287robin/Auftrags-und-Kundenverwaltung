@@ -24,22 +24,10 @@ export function ganzzahl(wert: number): string {
 }
 
 const PROZENT = new Intl.NumberFormat('de-DE', { style: 'percent', maximumFractionDigits: 1 });
-const DATUM_LANG = new Intl.DateTimeFormat('de-AT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 /** 0.385 → "38,5 %" */
 export function prozent(anteil: number): string {
   return PROZENT.format(anteil);
-}
-
-/** "Guten Morgen", "Guten Tag" oder "Guten Abend" je nach Uhrzeit. */
-export function begruessung(jetzt = new Date()): string {
-  const stunde = jetzt.getHours();
-  return stunde < 11 ? 'Guten Morgen' : stunde < 18 ? 'Guten Tag' : 'Guten Abend';
-}
-
-/** "Samstag, 12. Dezember 2026" */
-export function datumLang(jetzt = new Date()): string {
-  return DATUM_LANG.format(jetzt);
 }
 
 /** "2026-12-10" → "10.12.2026" */

@@ -11,7 +11,7 @@ import type { Auftrag, AuftragEingabe, Daten, Kunde, KundeEingabe, Speicherort }
 import { ApiFehler, GEAENDERT, api } from './api.ts';
 import demoLogo from './assets/logo-demo.svg';
 import { artikelWerte, bestellWerte, tabellenVorschlaege } from './filter.ts';
-import { begruessung, datumLang, ganzzahl } from './format.ts';
+import { ganzzahl } from './format.ts';
 import { ladeAusgeblendet, mitSichtbarkeit, speichereAusgeblendet } from './kennzahlen.ts';
 import { ladeSpaltenAnsicht, mitVerschiebung, ordne, speichereSpaltenAnsicht } from './spaltenAnsicht.ts';
 import type { SpaltenAnsicht } from './spaltenAnsicht.ts';
@@ -32,7 +32,6 @@ import {
   IconListe,
   IconPlus,
   IconSpeichern,
-  IconSuche,
   IconWolke,
   IconZahnrad,
 } from './components/Icons.tsx';
@@ -588,22 +587,11 @@ export function App() {
       </nav>
 
       <main className="inhalt">
-        {/* Suchleiste oben öffnet das Befehlsfenster; zu sehen ist sie im Schema „Mattglas“. */}
-        <button type="button" className="suchleiste" onClick={() => setBefehleOffen(true)} disabled={!daten}>
-          <IconSuche />
-          <span>Kunden, Aufträge und Befehle suchen …</span>
-          <kbd>Strg K</kbd>
-        </button>
         <header className="kopfleiste">
-          <div>
-            <p className="gruss">
-              {begruessung()} · {datumLang()}
-            </p>
-            <h1>
-              {ansicht.name === 'auftraege' ? 'Aufträge' : 'Kunden'}
-              {anzahl != null && <span className="titelzahl"> {ganzzahl(anzahl)}</span>}
-            </h1>
-          </div>
+          <h1>
+            {ansicht.name === 'auftraege' ? 'Aufträge' : 'Kunden'}
+            {anzahl != null && <span className="titelzahl"> {ganzzahl(anzahl)}</span>}
+          </h1>
           <div className="knopfgruppe">
             <UpdateHinweis programm={programm} />
             {abgleich && !abgleich.gesperrt && abgleich.modus !== 'aus' && (
