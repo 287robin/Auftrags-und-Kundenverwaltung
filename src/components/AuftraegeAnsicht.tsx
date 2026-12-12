@@ -1,0 +1,179 @@
+// Hauptansicht: alle Aufträge mit Suche, Filtern, Sortierung und Summen.
+
+import { useDeferredValue, useMemo, useState } from 'react';
+import type { Auftrag, AuftragEingabe } from '../../shared/types.ts';
+import {
+  LEERER_FILTER,
+  STANDARD_SORTIERUNG,
+  bestellWerte,
+  filtere,
+  istFilterAktiv,
+  sortiere,
+  summiere,
+} from '../filter.ts';
+import type { BezFilter, Filter, Sortierung } from '../filter.ts';
+import { anzahl, ganzzahl, geld } from '../format.ts';
+import { SPALTEN } from '../spalten.ts';
+import type { Zeile } from '../spalten.ts';
+import { IconSchliessen, IconSuche } from './Icons.tsx';
+import { Tabelle } from './Tabelle.tsx';
+
+interface Props {
+  zeilen: Zeile[];
+  onOeffnen: (a: Auftrag) => void;
+  onKunde: (kundeId: number) => void;
+  onAendern: (a: Auftrag, aenderung: Partial<AuftragEingabe>) => Promise<void>;
+}
+
+const BEZ_AUSWAHL: { wert: BezFilter; titel: string }[] = [
+  { wert: 'alle', titel: 'Alle' },
+  { wert: 'offen', titel: 'Offen' },
+  { wert: 'bezahlt', titel: 'Bezahlt' },
+];
+
+export function AuftraegeAnsicht({ zeilen, onOeffnen, onKunde, onAendern }: Props) {
+  const [filter, setFilter] = useState<Filter>(LEERER_FILTER);
+  const [sortierung, setSortierung] = useState<Sortierung>(STANDARD_SORTIERUNG);
+  // Beim Tippen bleibt das Eingabefeld flüssig, die Tabelle zieht kurz danach nach.
+  const verzoegert = useDeferredValue(filter);
+
+  const jahre = useMemo(() => {
+    const menge = new Set<string>();
+    for (const z of zeilen) if (z.a.datum) menge.add(z.a.datum.slice(0, 4));
+    return [...menge].sort().reverse();
+  }, [zeilen]);
+  // Einmalige Einträge (oft Notizen) würden die Auswahl überladen; sie bleiben über die Filterzeile erreichbar.
+  const bestellungen = useMemo(() => bestellWerte(zeilen).filter((b) => b.anzahl >= 3), [zeilen]);
+
+  const sichtbar = useMemo(
+    () => sortiere(filtere(zeilen, SPALTEN, verzoegert), SPALTEN, sortierung),
+    [zeilen, verzoegert, sortierung],
+  );
+  const summen = useMemo(() => summiere(sichtbar), [sichtbar]);
+
+  const setze = (teil: Partial<Filter>) => setFilter((f) => ({ ...f, ...teil }));
+  const gewaehltesJahr =
+    filter.von.endsWith('-01-01') && filter.bis === `${filter.von.slice(0, 4)}-12-31` ? filter.von.slice(0, 4) : '';
+  const aktiv = istFilterAktiv(filter);
+
+  return (
+    <section className="ansicht">
+      <div className="filterleiste">
+        <label className="suchfeld">
+          <IconSuche />
+          <input
+            type="search"
+            value={filter.suche}
+            onChange={(e) => setze({ suche: e.target.value })}
+            placeholder="Suchen: Kunde, Artikel, Telefon …"
+            aria-label="Aufträge durchsuchen"
+            spellCheck={false}
+          />
+        </label>
+
+        <label className="feld-inline">
+          <span>Jahr</span>
+          <select
+            value={gewaehltesJahr}
+            onChange={(e) =>
+              setze(e.target.value ? { von: `${e.target.value}-01-01`, bis: `${e.target.value}-12-31` } : { von: '', bis: '' })
+            }
+          >
+            <option value="">Alle</option>
+            {jahre.map((j) => (
+              <option key={j}>{j}</option>
+            ))}
+          </select>
+        </label>
+
+        <label className="feld-inline">
+          <span>von</span>
+          <input type="date" value={filter.von} max={filter.bis || undefined} onChange={(e) => setze({ von: e.target.value })} />
+        </label>
+        <label className="feld-inline">
+          <span>bis</span>
+          <input type="date" value={filter.bis} min={filter.von || undefined} onChange={(e) => setze({ bis: e.target.value })} />
+        </label>
+
+        <div className="umschalter" role="group" aria-label="Nach Bezahlung filtern">
+          {BEZ_AUSWAHL.map((b) => (
+            <button
+              key={b.wert}
+              type="button"
+              className={filter.bez === b.wert ? 'aktiv' : ''}
+              aria-pressed={filter.bez === b.wert}
+              onClick={() => setze({ bez: b.wert })}
+            >
+              {b.titel}
+            </button>
+          ))}
+        </div>
+
+        <label className="feld-inline">
+          <span>Bestellung</span>
+          <select value={filter.bestellung} onChange={(e) => setze({ bestellung: e.target.value })}>
+            <option value="">Alle</option>
+            {bestellungen.map((b) => (
+              <option key={b.wert} value={b.wert}>
+                {b.wert} ({b.anzahl})
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {aktiv && (
+          <button type="button" className="knopf leise" onClick={() => setFilter(LEERER_FILTER)}>
+            <IconSchliessen /> Filter zurücksetzen
+          </button>
+        )}
+      </div>
+
+      <Tabelle
+        zeilen={sichtbar}
+        spalten={SPALTEN}
+        sortierung={sortierung}
+        onSortierung={setSortierung}
+        spaltenFilter={filter.spalten}
+        onSpaltenFilter={(id, eingabe) => setFilter((f) => ({ ...f, spalten: { ...f.spalten, [id]: eingabe } }))}
+        onOeffnen={onOeffnen}
+        onKunde={onKunde}
+        onAendern={onAendern}
+        leerText={aktiv ? 'Keine Aufträge passen zu diesen Filtern.' : 'Noch keine Aufträge vorhanden.'}
+      />
+
+      <footer className="summenleiste">
+        <div className="summe">
+          <span>Aufträge</span>
+          <strong>
+            {ganzzahl(summen.anzahl)}
+            {aktiv && <small> von {ganzzahl(zeilen.length)}</small>}
+          </strong>
+        </div>
+        <div className="summe">
+          <span>Stk.</span>
+          <strong>{anzahl(summen.stk)}</strong>
+        </div>
+        <div className="summe hervor">
+          <span>VK gesamt inkl.</span>
+          <strong>{geld(summen.vkGesamt)}</strong>
+        </div>
+        <div className="summe">
+          <span>EK gesamt netto</span>
+          <strong>{geld(summen.ekGesamt)}</strong>
+        </div>
+        <div className="summe">
+          <span>VK gesamt netto</span>
+          <strong>{geld(summen.vkGesamtNetto)}</strong>
+        </div>
+        <div className="summe">
+          <span>DB</span>
+          <strong>{geld(summen.db)}</strong>
+        </div>
+        <div className={`summe${summen.offenAnzahl ? ' offen' : ''}`}>
+          <span>Offen ({ganzzahl(summen.offenAnzahl)})</span>
+          <strong>{geld(summen.offen)}</strong>
+        </div>
+      </footer>
+    </section>
+  );
+}

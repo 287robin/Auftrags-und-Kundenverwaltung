@@ -1,0 +1,48 @@
+// Modales Fenster auf Basis des <dialog>-Elements: Der Browser übernimmt
+// Fokusfalle und Schließen mit Esc.
+
+import { useEffect, useRef } from 'react';
+import type { ReactNode } from 'react';
+import { IconSchliessen } from './Icons.tsx';
+
+interface Props {
+  titel: string;
+  untertitel?: string;
+  breit?: boolean;
+  onSchliessen: () => void;
+  children: ReactNode;
+}
+
+export function Dialog({ titel, untertitel, breit, onSchliessen, children }: Props) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    // showModal() setzt den Fokus selbst; das gewünschte Startfeld danach gezielt anwählen.
+    dialog?.querySelector<HTMLElement>('[data-startfokus="true"]')?.focus();
+    return () => dialog?.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={ref}
+      className={`dialog${breit ? ' breit' : ''}`}
+      onCancel={(e) => {
+        e.preventDefault();
+        onSchliessen();
+      }}
+    >
+      <header className="dialogkopf">
+        <div>
+          <h2>{titel}</h2>
+          {untertitel && <p>{untertitel}</p>}
+        </div>
+        <button type="button" className="knopf nur-icon" onClick={onSchliessen} aria-label="Schließen">
+          <IconSchliessen />
+        </button>
+      </header>
+      {children}
+    </dialog>
+  );
+}
