@@ -43,6 +43,8 @@ export interface AbgleichStatus {
   verbunden: boolean;
   /** Cloud und Datenordner haben beide eigene Daten: Übernahme nötig */
   fremdeDaten: boolean;
+  /** Hier gibt es noch nichts abzugleichen (Gerät leer, Cloud leer oder Probelauf); fehler sagt, worauf */
+  wartet: boolean;
   hinweise: string[];
   /** Hier geänderte Datensätze, die noch nicht hochgeladen sind */
   offen: number;

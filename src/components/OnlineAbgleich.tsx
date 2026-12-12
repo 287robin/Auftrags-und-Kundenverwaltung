@@ -224,7 +224,12 @@ export function OnlineAbgleich({ status, onStatus, onDatenNeu, onKonflikte }: Pr
               </div>
             </div>
           )}
-          {s.fehler && !s.fremdeDaten && (
+          {s.fehler && s.wartet && (
+            <p className="abgleich-wartet" role="status">
+              {s.fehler}
+            </p>
+          )}
+          {s.fehler && !s.fremdeDaten && !s.wartet && (
             <p className="fehlermeldung" role="alert">
               {s.fehler}
             </p>

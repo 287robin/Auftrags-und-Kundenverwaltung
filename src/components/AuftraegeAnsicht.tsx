@@ -13,11 +13,11 @@ import {
   istFilterAktiv,
   leseGemerkteAnsicht,
   offenAufteilung,
+  schalteStufe,
   sortiere,
-  stufenFilter,
   summiere,
 } from '../filter.ts';
-import type { BezFilter, Filter, GemerkteAnsicht, Sortierung } from '../filter.ts';
+import type { Filter, GemerkteAnsicht, Sortierung } from '../filter.ts';
 import { anzahl, ganzzahl, geld, prozent } from '../format.ts';
 import { KENNZAHLEN } from '../kennzahlen.ts';
 import type { KennzahlId } from '../kennzahlen.ts';
@@ -74,12 +74,6 @@ function ladeGemerkteAnsicht(entfernt: readonly string[]): GemerkteAnsicht {
   };
 }
 
-const BEZ_AUSWAHL: { wert: BezFilter; titel: string }[] = [
-  { wert: 'alle', titel: 'Alle' },
-  { wert: 'offen', titel: 'Offen' },
-  { wert: 'bezahlt', titel: 'Bezahlt' },
-];
-
 export function AuftraegeAnsicht({
   zeilen,
   bezahlstufen,
@@ -119,12 +113,11 @@ export function AuftraegeAnsicht({
     for (const z of zeilen) if (z.stufe) anzahl.set(z.stufe.kuerzel, (anzahl.get(z.stufe.kuerzel) ?? 0) + 1);
     return anzahl;
   }, [zeilen]);
-  // Wurde die gefilterte Stufe in den Einstellungen umbenannt oder entfernt, gilt wieder "Alle".
-  const stufeFehlt =
-    filter.bez.startsWith('stufe:') && !bezahlstufen.some((s) => stufenFilter(s.kuerzel) === filter.bez);
+  // Wurde eine gewählte Stufe in den Einstellungen umbenannt oder entfernt, fällt sie aus dem Filter.
+  const stufeFehlt = filter.bez.some((k) => !bezahlstufen.some((s) => s.kuerzel === k));
   useEffect(() => {
-    if (stufeFehlt) setFilter((f) => ({ ...f, bez: 'alle' }));
-  }, [stufeFehlt]);
+    if (stufeFehlt) setFilter((f) => ({ ...f, bez: f.bez.filter((k) => bezahlstufen.some((s) => s.kuerzel === k)) }));
+  }, [stufeFehlt, bezahlstufen]);
   // Einmalige Einträge (oft Notizen) würden die Auswahl überladen; sie bleiben über die Filterzeile erreichbar.
   const bestellungen = useMemo(() => bestellWerte(zeilen).filter((b) => b.anzahl >= 3), [zeilen]);
 
@@ -247,21 +240,18 @@ export function AuftraegeAnsicht({
         </label>
 
         <div className="umschalter" role="group" aria-label="Nach Bezahlung filtern">
-          {BEZ_AUSWAHL.map((b) => (
-            <button
-              key={b.wert}
-              type="button"
-              className={filter.bez === b.wert ? 'aktiv' : ''}
-              aria-pressed={filter.bez === b.wert}
-              onClick={() => setze({ bez: b.wert })}
-            >
-              {b.titel}
-            </button>
-          ))}
+          <button
+            type="button"
+            className={filter.bez.length === 0 ? 'aktiv' : ''}
+            aria-pressed={filter.bez.length === 0}
+            title={filter.bez.length > 0 ? 'Auswahl der Stufen aufheben' : undefined}
+            onClick={() => setze({ bez: [] })}
+          >
+            Alle
+          </button>
           {bezahlstufen.length > 0 && <span className="umschalter-trenner" aria-hidden="true" />}
           {bezahlstufen.map((s) => {
-            const wert = stufenFilter(s.kuerzel);
-            const gewaehlt = filter.bez === wert;
+            const gewaehlt = filter.bez.includes(s.kuerzel);
             const n = jeStufe.get(s.kuerzel) ?? 0;
             return (
               <button
@@ -270,10 +260,10 @@ export function AuftraegeAnsicht({
                 className={`stufenknopf${gewaehlt ? ' aktiv' : ''}`}
                 aria-pressed={gewaehlt}
                 title={`${s.titel} (${s.kuerzel}) · ${ganzzahl(n)} ${n === 1 ? 'Auftrag' : 'Aufträge'}${
-                  gewaehlt ? '\nNochmal klicken: alle zeigen' : ''
+                  gewaehlt ? '\nNochmal klicken: abwählen' : '\nKlicken: dazuwählen'
                 }`}
-                // Ein zweiter Klick auf die gewählte Stufe zeigt wieder alle Aufträge.
-                onClick={() => setze({ bez: gewaehlt ? 'alle' : wert })}
+                // Mehrere Stufen lassen sich zusammen wählen; "Alle" hebt die Auswahl auf.
+                onClick={() => setze({ bez: schalteStufe(filter.bez, s.kuerzel, bezahlstufen) })}
               >
                 <span className="stufenpunkt" style={{ background: s.farbe }} />
                 {s.kurz}

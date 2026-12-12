@@ -5,16 +5,16 @@ import type { Bezahlstufe } from '../shared/bezahlung.ts';
 import { fuerEingabe, leseZahl } from './format.ts';
 import type { Spalte, Vorschlaege, Zeile } from './spalten.ts';
 
-/** Alle, offen oder bezahlt nach der Einstellung der Stufen, oder genau eine Bezahlstufe */
-export type BezFilter = 'alle' | 'offen' | 'bezahlt' | `stufe:${string}`;
+/** Ohne gewählte Stufe zählen alle Aufträge, sonst die in einer der Stufen. */
+function passtZurBezahlung(z: Zeile, bez: string[]): boolean {
+  if (bez.length === 0) return true;
+  return z.stufe != null && bez.includes(z.stufe.kuerzel);
+}
 
-/** Filter auf genau eine Bezahlstufe */
-export const stufenFilter = (kuerzel: string): BezFilter => `stufe:${kuerzel}`;
-
-function passtZurBezahlung(z: Zeile, bez: BezFilter): boolean {
-  if (bez === 'alle') return true;
-  if (bez === 'offen' || bez === 'bezahlt') return (z.stufe?.bezahlt ?? false) === (bez === 'bezahlt');
-  return z.stufe != null && stufenFilter(z.stufe.kuerzel) === bez;
+/** Wählt eine Bezahlstufe dazu oder wieder ab; die Reihenfolge folgt den Stufen. */
+export function schalteStufe(bez: string[], kuerzel: string, stufen: Bezahlstufe[]): string[] {
+  const neu = bez.includes(kuerzel) ? bez.filter((k) => k !== kuerzel) : [...bez, kuerzel];
+  return stufen.map((s) => s.kuerzel).filter((k) => neu.includes(k));
 }
 
 export interface Filter {
@@ -22,14 +22,15 @@ export interface Filter {
   suche: string;
   von: string;
   bis: string;
-  bez: BezFilter;
+  /** Kürzel der gewählten Bezahlstufen; leer heißt alle */
+  bez: string[];
   /** Exakter Wert der Spalte "Bestellung" (ohne Beachtung der Großschreibung). */
   bestellung: string;
   /** Eingaben der Filterzeile, je Spalten-ID. */
   spalten: Record<string, string>;
 }
 
-export const LEERER_FILTER: Filter = { suche: '', von: '', bis: '', bez: 'alle', bestellung: '', spalten: {} };
+export const LEERER_FILTER: Filter = { suche: '', von: '', bis: '', bez: [], bestellung: '', spalten: {} };
 
 export interface Sortierung {
   /** Spalten-ID oder "position" für die Reihenfolge der Erfassung. */
@@ -71,9 +72,10 @@ export function leseGemerkteAnsicht(text: string | null): GemerkteAnsicht {
     if (typeof f.bestellung === 'string') ziel.bestellung = f.bestellung;
     if (typeof f.von === 'string' && ISO_DATUM.test(f.von)) ziel.von = f.von;
     if (typeof f.bis === 'string' && ISO_DATUM.test(f.bis)) ziel.bis = f.bis;
-    if (typeof f.bez === 'string' && (['alle', 'offen', 'bezahlt'].includes(f.bez) || f.bez.startsWith('stufe:'))) {
-      ziel.bez = f.bez as BezFilter;
-    }
+    if (Array.isArray(f.bez)) ziel.bez = f.bez.filter((k): k is string => typeof k === 'string');
+    // Frühere Fassungen merkten sich eine einzige Stufe als "stufe:<Kürzel>". Gemerktes
+    // "offen" oder "bezahlt" gibt es nicht mehr: dann wieder alle zeigen.
+    else if (typeof f.bez === 'string' && f.bez.startsWith('stufe:')) ziel.bez = [f.bez.slice('stufe:'.length)];
     if (typeof f.spalten === 'object' && f.spalten !== null) {
       for (const [id, eingabe] of Object.entries(f.spalten)) if (typeof eingabe === 'string') ziel.spalten[id] = eingabe;
     }
@@ -94,7 +96,7 @@ export function istFilterAktiv(f: Filter): boolean {
     f.suche.trim() !== '' ||
     f.von !== '' ||
     f.bis !== '' ||
-    f.bez !== 'alle' ||
+    f.bez.length > 0 ||
     f.bestellung !== '' ||
     Object.values(f.spalten).some((s) => s.trim() !== '')
   );

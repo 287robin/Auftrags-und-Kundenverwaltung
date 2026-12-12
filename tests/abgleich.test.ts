@@ -20,7 +20,7 @@ import {
   setzeModus,
   uebernimmCloud,
 } from '../server/abgleich.ts';
-import { leseInfo } from '../server/abgleichDb.ts';
+import { leseInfo, setzeInfo } from '../server/abgleichDb.ts';
 import { CloudVerbindung, pruefeZugang } from '../server/cloud.ts';
 import { oeffneDb } from '../server/db.ts';
 import { excelPuffer, leseExcel, uebernimmExcel } from '../server/excel.ts';
@@ -568,6 +568,48 @@ test('Bezahlstufe umbenennen und eigene Spalten auf zwei Geräten', async () => 
   await b.lauf();
   await a.lauf();
   assert.deepEqual(auftragNach(a.db, 'Felge 6x15').eigene, { [kennzeichen.id]: 'W-4711 B' });
+});
+
+test('Leeres Gerät zuerst: wartet auf Daten, statt die leere Cloud zu übernehmen', async () => {
+  const konto = await neuesKonto();
+  // Zweites Gerät ohne Daten meldet sich zuerst an, Probelauf und dann voll.
+  const b = await geraet('B', konto, 'probelauf');
+  await assert.rejects(b.lauf(), (f: unknown) => f instanceof AbgleichFehler && f.art === 'wartet' && /noch keine Daten/.test(f.message));
+  setzeModus(b.db, 'voll');
+  await assert.rejects(b.lauf(), (f: unknown) => f instanceof AbgleichFehler && f.art === 'wartet');
+  assert.equal(leseInfo(b.db, 'betrieb'), null, 'ein leeres Gerät verknüpft sich nicht mit einer leeren Cloud');
+
+  // Das Gerät mit den Daten ist danach trotzdem das erste und lädt alles hoch.
+  const a = await geraet('A', konto, 'probelauf');
+  grunddaten(a.db);
+  const vorher = inhalt(a.db);
+  assert.ok((await a.lauf())?.pruefung?.sauber);
+  assert.deepEqual(inhalt(a.db), vorher);
+
+  // B holt jetzt alles von selbst.
+  assert.ok((await b.lauf())?.pruefung?.sauber);
+  assert.deepEqual(inhalt(b.db), inhalt(a.db));
+});
+
+test('Leeres Gerät, schon mit der leeren Cloud verknüpft, holt die Daten, sobald sie da sind', async () => {
+  const konto = await neuesKonto();
+  const b = await geraet('B', konto, 'voll');
+  // So steht ein Gerät da, das sich mit Version 1.0.5 als erstes angemeldet hat.
+  setzeInfo(b.db, 'betrieb', (await b.verbindung.betrieb()).betrieb);
+  setzeInfo(b.db, 'folge', '0');
+  await assert.rejects(b.lauf(), (f: unknown) => f instanceof AbgleichFehler && f.art === 'wartet');
+  assert.equal(leseInfo(b.db, 'pruefung'), null, 'keine Erfolgsmeldung für leer gegen leer');
+
+  const a = await geraet('A', konto, 'probelauf');
+  grunddaten(a.db);
+  assert.ok((await a.lauf())?.pruefung?.sauber);
+  assert.ok((await b.lauf())?.pruefung?.sauber);
+  assert.deepEqual(inhalt(b.db), inhalt(a.db));
+
+  // Im Probelauf meldet ein leeres Gerät, dass es erst mit "Voll" etwas holt.
+  const c = await geraet('C', konto, 'probelauf');
+  await assert.rejects(c.lauf(), (f: unknown) => f instanceof AbgleichFehler && f.art === 'wartet' && /Voll/.test(f.message));
+  assert.equal(leseInfo(c.db, 'betrieb'), null);
 });
 
 test('Neues Gerät mit eigenen Daten: erst nach ausdrücklicher Übernahme, mit Sicherung', async () => {

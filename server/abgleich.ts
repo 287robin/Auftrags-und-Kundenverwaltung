@@ -80,7 +80,7 @@ export interface Cloud {
   stand(betrieb: string): Promise<CloudStand>;
 }
 
-export type FehlerArt = 'fremde_daten' | 'anderer_betrieb' | 'daten' | 'verbindung' | 'abgemeldet' | 'cloud';
+export type FehlerArt = 'fremde_daten' | 'anderer_betrieb' | 'daten' | 'verbindung' | 'abgemeldet' | 'cloud' | 'wartet';
 
 export class AbgleichFehler extends Error {
   art: FehlerArt;
@@ -853,6 +853,34 @@ export interface Lauf {
   pruefung: Pruefergebnis | null;
 }
 
+function ohneEigeneDaten(db: DatabaseSync): boolean {
+  return (db.prepare('SELECT (SELECT count(*) FROM kunden) + (SELECT count(*) FROM auftraege) AS n').get() as { n: number }).n === 0;
+}
+
+/**
+ * Ein Gerät ohne Kunden und Aufträge hat nichts abzugleichen, solange die Cloud
+ * leer ist. Es wartet, statt sich als erstes Gerät mit der leeren Cloud zu
+ * verbinden: Sonst hielte das Gerät mit den echten Daten diese danach für
+ * fremd. Im Probelauf holt ein leeres Gerät ohnehin nichts.
+ */
+function pruefeLeeresGeraet(db: DatabaseSync, anmeldung: { anzahl: number }, modus: AbgleichModus): void {
+  if (!ohneEigeneDaten(db)) return;
+  if (anmeldung.anzahl === 0) {
+    throw new AbgleichFehler(
+      modus === 'voll'
+        ? 'In der Cloud liegen noch keine Daten. Zuerst auf dem Gerät mit den Aufträgen anmelden und abgleichen; dieses Gerät holt sie danach von selbst.'
+        : 'In der Cloud liegen noch keine Daten, und auf diesem Gerät auch nicht. Zuerst auf dem Gerät mit den Aufträgen anmelden und abgleichen; danach hier „Voll“ wählen, um sie zu holen.',
+      'wartet',
+    );
+  }
+  if (modus === 'probelauf') {
+    throw new AbgleichFehler(
+      'Auf diesem Gerät sind noch keine Daten. Der Probelauf prüft nur ein Gerät, das schon Daten hat. Um die Daten aus der Cloud zu holen, „Voll“ wählen.',
+      'wartet',
+    );
+  }
+}
+
 /** Prüft, ob dieser Datenordner zum Betrieb in der Cloud passt, und verknüpft ihn beim ersten Mal. */
 function verknuepfe(db: DatabaseSync, anmeldung: { betrieb: string; anzahl: number }, modus: AbgleichModus): void {
   const betrieb = leseInfo(db, 'betrieb');
@@ -865,8 +893,7 @@ function verknuepfe(db: DatabaseSync, anmeldung: { betrieb: string; anzahl: numb
     }
     return;
   }
-  const hierLeer =
-    (db.prepare('SELECT (SELECT count(*) FROM kunden) + (SELECT count(*) FROM auftraege) AS n').get() as { n: number }).n === 0;
+  const hierLeer = ohneEigeneDaten(db);
   if (anmeldung.anzahl === 0) {
     // Erstes Gerät: alles hochladen
     still(db, () => {
@@ -903,6 +930,15 @@ export async function gleicheAb(
   hinweiseDesLaufs = [];
   erfasseBestand(db);
   const anmeldung = await cloud.betrieb();
+  if (leseInfo(db, 'betrieb') === anmeldung.betrieb || !leseInfo(db, 'betrieb')) {
+    try {
+      pruefeLeeresGeraet(db, anmeldung, modus);
+    } catch (f) {
+      // Kein Prüfergebnis „gleich“ für leer gegen leer stehen lassen.
+      setzeInfo(db, 'pruefung', null);
+      throw f;
+    }
+  }
   verknuepfe(db, anmeldung, modus);
   const betrieb = anmeldung.betrieb;
 

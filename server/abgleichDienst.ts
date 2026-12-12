@@ -113,6 +113,7 @@ export function starteAbgleichDienst(o: DienstOptionen): AbgleichDienst {
       fehler: fehler?.text ?? null,
       verbunden: leseInfo(db, 'betrieb') != null,
       fremdeDaten: fehler?.art === 'fremde_daten',
+      wartet: fehler?.art === 'wartet',
       hinweise,
       offen,
       konflikte,
@@ -148,7 +149,7 @@ export function starteAbgleichDienst(o: DienstOptionen): AbgleichDienst {
       } catch (f) {
         if (f instanceof AbgleichFehler) {
           fehler = { text: f.message, art: f.art };
-          if (f.art !== 'verbindung') console.error(`Abgleich: ${f.message}`);
+          if (f.art !== 'verbindung' && f.art !== 'wartet') console.error(`Abgleich: ${f.message}`);
           pause = f.art === 'verbindung' ? Math.min(MAX_PAUSE, Math.max(ABSTAND_VOLL, pause * 2)) : 0;
         } else {
           // Unerwartet: anhalten und melden. Wegen der Transaktionen ist hier nichts halb geschrieben.

@@ -2806,3 +2806,12 @@ select option {
 .konflikt-wert input {
   margin-top: 3px;
 }
+
+.abgleich-wartet {
+  margin: 8px 0 0;
+  padding: 9px 12px;
+  border-left: 3px solid var(--akzent);
+  border-radius: 6px;
+  background: var(--akzent-hauch);
+  color: var(--text-2);
+}

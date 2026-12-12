@@ -41,14 +41,17 @@ Dateneingabe zu ergänzen.
   ist, wird der Auftrag angelegt – ein unbekannter Name legt den Kunden neu an.
   In der Kundenansicht steht der Kunde fest, dort zählt schon der erste Eintrag
 - Volltextsuche, Zeitraum, Bezahlstatus und Bestellquelle als Filter. Neben
-  „Alle“, „Offen“ und „Bezahlt“ gibt es einen Knopf je Bezahlstufe, mit ihrer
-  Farbe. Filter und Sortierung gelten beim nächsten Öffnen wieder
+  „Alle“ gibt es einen Knopf je Bezahlstufe, mit ihrer Farbe; mehrere Stufen
+  lassen sich zusammen wählen, „Alle“ hebt die Auswahl wieder auf. Filter und
+  Sortierung gelten beim nächsten Öffnen wieder
 - Filterzeile je Spalte: Text, Zahlenvergleiche (`>100`, `<=50`), Bereiche
   (`100-200`) und `leer`
 - Zeilen auswählen über Haken links: Klick, Umschalt+Klick für einen
   Bereich, Ziehen über die Haken, der Haken im Kopf oder Strg+A für alle.
   Wie in Excel geht es auch durch Ziehen mit gedrückter Maustaste über die
-  Zeilen (mit Strg zusätzlich); ein einfacher Klick trägt dagegen ein.
+  Zeilen (mit Strg zusätzlich); ein einfacher Klick trägt dagegen ein. Am
+  oberen oder unteren Rand läuft die Liste beim Ziehen weiter, je weiter
+  draußen, desto schneller.
   Unten erscheinen die Summen der Auswahl unter der jeweiligen Spalte
   (Mittelwert im Tooltip); Strg+C kopiert die Zeilen zum Einfügen in Excel.
   Esc oder ein Klick in eine freie Zeile hebt die Auswahl auf
@@ -341,11 +344,13 @@ Einmal je Betrieb, im kostenlosen Tarif von [Supabase](https://supabase.com)
    und den öffentlichen Schlüssel (`sb_publishable_…`, unter **Project
    Settings → API Keys**) eintragen und anmelden. Der geheime Schlüssel
    gehört nie ins Programm; das Programm lehnt ihn ab.
-5. Zuerst **Probelauf** wählen: Das Programm lädt alles hoch und meldet, ob
-   Anzahl und Summen übereinstimmen. Passt alles, auf **Voll** stellen.
+5. Auf dem Gerät mit den Daten zuerst **Probelauf** wählen: Das Programm
+   lädt alles hoch und meldet, ob Anzahl und Summen übereinstimmen. Passt
+   alles, auf **Voll** stellen.
 6. Weitere Geräte: anmelden und **Voll** wählen. Ein Gerät ohne Daten holt
-   alles aus der Cloud. Hat es schon eigene Daten, fragt es, bevor es sie
-   durch den Stand der Cloud ersetzt (nach einer Sicherung).
+   alles aus der Cloud; ist die Cloud noch leer, wartet es und holt die
+   Daten, sobald sie hochgeladen sind. Hat es schon eigene Daten, fragt es,
+   bevor es sie durch den Stand der Cloud ersetzt (nach einer Sicherung).
 
 Adresse und Schlüssel lassen sich auch in `marke/cloud.json` hinterlegen,
 dann bringt das gebaute Programm sie schon mit:

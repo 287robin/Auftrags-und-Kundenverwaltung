@@ -15,7 +15,7 @@ import {
   passendeArtikel,
   passtZurSpalte,
   sortiere,
-  stufenFilter,
+  schalteStufe,
   summiere,
   tabellenVorschlaege,
 } from '../src/filter.ts';
@@ -80,20 +80,34 @@ test('Zeitraum schließt Aufträge ohne Datum aus', () => {
   assert.deepEqual(namen(treffer), ['Beispiel Erika#2', 'Huber Bau#3']);
 });
 
-test('bez.-Filter auf genau eine Bezahlstufe', () => {
-  const treffer = filtere(ZEILEN, SPALTEN, { ...LEERER_FILTER, bez: stufenFilter('0b') });
+test('bez.-Filter auf eine Bezahlstufe', () => {
+  const treffer = filtere(ZEILEN, SPALTEN, { ...LEERER_FILTER, bez: ['0b'] });
   assert.deepEqual(
     treffer.map((z) => z.kunde),
     ZEILEN.filter((z) => z.a.bez === '0b').map((z) => z.kunde),
   );
   assert.ok(treffer.length > 0);
   // Leere oder unbekannte Einträge gehören zu keiner Stufe.
-  assert.equal(filtere(ZEILEN, SPALTEN, { ...LEERER_FILTER, bez: stufenFilter('gibtsnicht') }).length, 0);
+  assert.equal(filtere(ZEILEN, SPALTEN, { ...LEERER_FILTER, bez: ['gibtsnicht'] }).length, 0);
 });
 
-test('bez.-Filter: alles außer x gilt als offen', () => {
-  assert.equal(filtere(ZEILEN, SPALTEN, { ...LEERER_FILTER, bez: 'offen' }).length, 2);
-  assert.equal(filtere(ZEILEN, SPALTEN, { ...LEERER_FILTER, bez: 'bezahlt' }).length, 2);
+test('bez.-Filter auf mehrere Bezahlstufen zugleich', () => {
+  assert.deepEqual(namen(filtere(ZEILEN, SPALTEN, { ...LEERER_FILTER, bez: ['0b', 'x'] })), [
+    'Muster Max#1',
+    'Beispiel Erika#2',
+    'Huber Bau#3',
+  ]);
+  // Ohne gewählte Stufe zählt alles, auch Aufträge ohne Stufe.
+  assert.equal(filtere(ZEILEN, SPALTEN, LEERER_FILTER).length, ZEILEN.length);
+});
+
+test('Stufen dazu- und abwählen, in der Reihenfolge der Stufen', () => {
+  let bez = schalteStufe([], 'x', STANDARD_BEZAHLSTUFEN);
+  bez = schalteStufe(bez, '0b', STANDARD_BEZAHLSTUFEN);
+  assert.deepEqual(bez, ['0b', 'x']);
+  bez = schalteStufe(bez, 'x', STANDARD_BEZAHLSTUFEN);
+  assert.deepEqual(bez, ['0b']);
+  assert.deepEqual(schalteStufe(bez, '0b', STANDARD_BEZAHLSTUFEN), []);
 });
 
 test('Bestellung wird ohne Beachtung der Großschreibung verglichen', () => {
@@ -120,7 +134,7 @@ test('Filterzeile: Vergleiche, Bereiche, "leer" und Textsuche', () => {
 });
 
 test('Mehrere Filter werden kombiniert', () => {
-  const treffer = filtere(ZEILEN, SPALTEN, { ...LEERER_FILTER, bez: 'bezahlt', spalten: { stk: '=2' } });
+  const treffer = filtere(ZEILEN, SPALTEN, { ...LEERER_FILTER, bez: ['x'], spalten: { stk: '=2' } });
   assert.deepEqual(namen(treffer), ['Huber Bau#3']);
 });
 
@@ -218,8 +232,6 @@ test('Eigene Bezahlstufen: was als bezahlt markiert ist, zählt nicht als offen'
   assert.equal(s.offenAnzahl, 2);
   // Unbekannte Einträge bleiben wie in Excel offen und erscheinen mit ihrem Text.
   assert.equal(offenAufteilung(s), '1 offen · 1 später');
-  const offen = filtere(zeilen, SPALTEN, { ...LEERER_FILTER, bez: 'offen' }).map((z) => z.kunde);
-  assert.deepEqual(offen, ['B', 'C']);
 });
 
 test('Vorschläge in der Tabelle: häufigste Werte je Spalte, Bezahlstufen mit Bezeichnung, keine Preise', () => {
@@ -252,15 +264,20 @@ test('Vorschläge in der Tabelle: häufigste Werte je Spalte, Bezahlstufen mit B
 
 test('Gemerkte Filter: lesen, was brauchbar ist, sonst Ausgangsstand', () => {
   const gemerkt = {
-    filter: { suche: 'nexen', von: '2025-01-01', bis: 'gestern', bez: 'stufe:0b', bestellung: 'Lager', spalten: { stk: '>2', vkNetto: 5 } },
+    filter: { suche: 'nexen', von: '2025-01-01', bis: 'gestern', bez: ['0b', 'x', 7], bestellung: 'Lager', spalten: { stk: '>2', vkNetto: 5 } },
     sortierung: { spalte: 'artikel', absteigend: true },
   };
   assert.deepEqual(leseGemerkteAnsicht(JSON.stringify(gemerkt)), {
-    filter: { suche: 'nexen', von: '2025-01-01', bis: '', bez: 'stufe:0b', bestellung: 'Lager', spalten: { stk: '>2' } },
+    filter: { suche: 'nexen', von: '2025-01-01', bis: '', bez: ['0b', 'x'], bestellung: 'Lager', spalten: { stk: '>2' } },
     sortierung: { spalte: 'artikel', absteigend: true },
   });
   const leer = { filter: LEERER_FILTER, sortierung: STANDARD_SORTIERUNG };
   assert.deepEqual(leseGemerkteAnsicht(null), leer);
   assert.deepEqual(leseGemerkteAnsicht('kein json'), leer);
   assert.deepEqual(leseGemerkteAnsicht(JSON.stringify({ filter: { bez: 'irgendwas' }, sortierung: { spalte: 3 } })), leer);
+  // Frühere Fassungen: eine Stufe als "stufe:<Kürzel>"; "offen" und "bezahlt" gibt es nicht mehr.
+  assert.deepEqual(leseGemerkteAnsicht(JSON.stringify({ filter: { bez: 'stufe:0b' } })).filter.bez, ['0b']);
+  for (const alt of ['alle', 'offen', 'bezahlt']) {
+    assert.deepEqual(leseGemerkteAnsicht(JSON.stringify({ filter: { bez: alt } })).filter.bez, []);
+  }
 });

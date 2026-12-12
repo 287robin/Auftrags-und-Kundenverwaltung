@@ -64,11 +64,13 @@ function AbgleichAnzeige({ s, onClick }: { s: AbgleichStatus; onClick: () => voi
   const zustand =
     s.konflikte > 0 || s.fremdeDaten || (s.pruefung && !s.pruefung.sauber)
       ? 'achtung'
-      : s.fehler || !s.angemeldet
-        ? 'fehler'
-        : s.laeuft || s.offen > 0
-          ? 'laeuft'
-          : 'gut';
+      : s.wartet
+        ? 'laeuft'
+        : s.fehler || !s.angemeldet
+          ? 'fehler'
+          : s.laeuft || s.offen > 0
+            ? 'laeuft'
+            : 'gut';
   const text =
     s.konflikte > 0
       ? `${ganzzahl(s.konflikte)} ${s.konflikte === 1 ? 'Konflikt' : 'Konflikte'}`
@@ -78,15 +80,17 @@ function AbgleichAnzeige({ s, onClick }: { s: AbgleichStatus; onClick: () => voi
           ? 'Abgleich: Abweichung'
           : !s.angemeldet
             ? 'Abgleich: nicht angemeldet'
-            : s.fehler
-              ? 'Abgleich: offline'
-              : s.laeuft
-                ? 'Gleicht ab …'
-                : s.offen > 0
-                  ? 'Abgleich wartet'
-                  : s.modus === 'probelauf'
-                    ? 'Probelauf: gleich'
-                    : 'Abgeglichen';
+            : s.wartet
+              ? 'Abgleich: wartet auf Daten'
+              : s.fehler
+                ? 'Abgleich: offline'
+                : s.laeuft
+                  ? 'Gleicht ab …'
+                  : s.offen > 0
+                    ? 'Abgleich wartet'
+                    : s.modus === 'probelauf'
+                      ? 'Probelauf: gleich'
+                      : 'Abgeglichen';
   return (
     <button
       type="button"

@@ -34,6 +34,10 @@ const AKTION_BREITE = 64;
 const PUFFER = 10;
 /** So viele freie Zeilen stehen immer unter den Aufträgen. */
 const FREIE_ZEILEN = 5;
+/** Höchstes Tempo (Pixel je Sekunde), mit dem die Liste beim Ziehen am Rand weiterläuft. */
+const ROLLEN_MAX = 2400;
+/** Abstand der Schritte dabei in Millisekunden, etwa ein Bild bei 60 Hz */
+const ROLL_TAKT = 16;
 
 /** Weiter mit Tab (1), Umschalt+Tab (-1) oder fertig mit Enter bzw. Klick daneben (0) */
 type Richtung = 1 | -1 | 0;
@@ -97,6 +101,11 @@ interface Ziehen {
   an: boolean;
   /** In einer Zelle begonnen und noch in derselben Zeile: noch ein Klick */
   wartet?: boolean;
+  /** Wo die Maustaste gedrückt wurde */
+  x: number;
+  y: number;
+  /** Die Maus hat sich seitdem merklich bewegt; erst dann läuft die Liste am Rand mit. */
+  bewegt?: boolean;
 }
 
 /** Noch nicht angelegter Auftrag in einer freien Zeile */
@@ -359,6 +368,14 @@ export function Tabelle({
   const ziehen = useRef<Ziehen | null>(null);
   /** Nach einem Ziehen über mehrere Zeilen darf der Klick am Ende nichts zum Eintragen öffnen. */
   const klickNachZiehen = useRef(false);
+  /** Letzte Mausposition beim Ziehen; am Rand läuft die Liste auch ohne Bewegung weiter. */
+  const maus = useRef<{ x: number; y: number } | null>(null);
+  /** Nächster Schritt beim Weiterlaufen am Rand */
+  const rollUhr = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Zeitpunkt des letzten Schritts; das Tempo hängt so nicht vom Takt ab. */
+  const rollZeit = useRef<number | null>(null);
+  /** Die Handler dieses Renderns, für die Ereignisse am Fenster und den Takt beim Weiterlaufen */
+  const zug = useRef<{ bewege: (e: globalThis.PointerEvent) => void; los: () => void; rolle: () => void } | null>(null);
   const [kopiert, setKopiert] = useState<number | null>(null);
   const legtAn = useRef(new Set<number>());
   const getippt = useRef<{ id: number; spalteId: string; text: string } | null>(null);
@@ -476,28 +493,49 @@ export function Tabelle({
       // In einer Zelle: Ein Klick trägt ein. Erst wenn die Maus mit gedrückter
       // Taste eine andere Zeile erreicht, wird wie in Excel ein Bereich
       // ausgewählt; mit Strg zusätzlich zur bisherigen Auswahl.
-      ziehen.current = { basis: e.ctrlKey || e.metaKey ? auswahl : KEINE_AUSWAHL, anker: id, bis: id, an: true, wartet: true };
+      ziehen.current = {
+        basis: e.ctrlKey || e.metaKey ? auswahl : KEINE_AUSWAHL,
+        anker: id,
+        bis: id,
+        an: true,
+        wartet: true,
+        x: e.clientX,
+        y: e.clientY,
+      };
+      maus.current = { x: e.clientX, y: e.clientY };
       return;
     }
     // Umschalt+Klick hakt alles vom zuletzt angeklickten Haken bis hier an.
-    const z =
+    const z: Ziehen =
       e.shiftKey && anker.current != null
-        ? { basis: auswahl, anker: anker.current, bis: id, an: true }
-        : { basis: auswahl, anker: id, bis: id, an: !auswahl.has(id) };
+        ? { basis: auswahl, anker: anker.current, bis: id, an: true, x: e.clientX, y: e.clientY }
+        : { basis: auswahl, anker: id, bis: id, an: !auswahl.has(id), x: e.clientX, y: e.clientY };
+    maus.current = { x: e.clientX, y: e.clientY };
     anker.current = id;
     ziehen.current = z;
     setAuswahl(markiere(z));
   }
 
-  function zeileZiehen(e: PointerEvent<HTMLDivElement>) {
-    const z = ziehen.current;
-    if (!z) return;
-    // Maustaste losgelassen, auch außerhalb der Tabelle
-    if (!(e.buttons & 1)) {
-      ziehen.current = null;
-      return;
-    }
-    const zeile = zeileBei(e.clientY, true);
+  /** Bereich, in dem Auftragszeilen zu sehen sind: unter dem Kopf und über der Summenzeile */
+  function sichtbereich(): { oben: number; unten: number } | null {
+    const el = rahmen.current;
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    const boden = r.top + el.clientTop + el.clientHeight;
+    const kopf = el.querySelector('.tabellenkopf')?.getBoundingClientRect().bottom ?? r.top;
+    const summen = el.querySelector('.summenzeile')?.getBoundingClientRect().top ?? boden;
+    return { oben: Math.max(r.top, kopf), unten: Math.min(boden, summen) };
+  }
+
+  /**
+   * Markiert bis zur Zeile unter der Maus. Steht sie über oder unter der Liste,
+   * gilt die erste oder letzte sichtbare Zeile.
+   */
+  function folgeMaus(z: Ziehen) {
+    const m = maus.current;
+    if (!m) return;
+    const b = sichtbereich();
+    const zeile = zeileBei(b ? Math.min(Math.max(m.y, b.oben), b.unten - 1) : m.y, true);
     if (!zeile || zeile.a.id === z.bis) return;
     if (z.wartet) {
       z.wartet = false;
@@ -507,6 +545,83 @@ export function Tabelle({
     z.bis = zeile.a.id;
     setAuswahl(markiere(z));
   }
+
+  // Am Fenster statt an der Liste, damit das Ziehen auch über dem Kopf, unter
+  // der Liste und außerhalb des Fensters weitergeht.
+  function zeileZiehen(e: globalThis.PointerEvent) {
+    const z = ziehen.current;
+    if (!z) return;
+    // Maustaste losgelassen, ohne dass es hier ankam
+    if (!(e.buttons & 1)) {
+      lasseZeilenLos();
+      return;
+    }
+    maus.current = { x: e.clientX, y: e.clientY };
+    // Leichtes Verwackeln beim Klicken ist noch kein Ziehen.
+    if (!z.bewegt && Math.hypot(e.clientX - z.x, e.clientY - z.y) >= 4) z.bewegt = true;
+    folgeMaus(z);
+    if (z.bewegt && rollUhr.current == null) rollUhr.current = setTimeout(() => zug.current?.rolle(), ROLL_TAKT);
+  }
+
+  /**
+   * Wie in Excel: Steht die Maus beim Ziehen am oberen oder unteren Rand der
+   * Liste oder darüber hinaus, läuft sie weiter und die Auswahl wächst mit –
+   * je weiter draußen, desto schneller.
+   */
+  function rolle() {
+    rollUhr.current = null;
+    const jetzt = performance.now();
+    const zuletzt = rollZeit.current;
+    rollZeit.current = null;
+    const z = ziehen.current;
+    const el = rahmen.current;
+    const m = maus.current;
+    const b = sichtbereich();
+    if (!z?.bewegt || !el || !m || !b) return;
+    const rand = Math.min(zeilenhoehe, (b.unten - b.oben) / 4);
+    const darueber = b.oben + rand - m.y;
+    const darunter = m.y - (b.unten - rand);
+    const abstand = darueber > 0 ? darueber : darunter > 0 ? darunter : 0;
+    if (abstand === 0) return;
+    // Pixel je Sekunde; nach einer Pause höchstens so weit wie in 50 ms.
+    const tempo = Math.min(ROLLEN_MAX, 120 + abstand * 20);
+    const dauer = Math.min(50, zuletzt == null ? ROLL_TAKT : jetzt - zuletzt);
+    const schritt = Math.max(1, Math.round((tempo * dauer) / 1000));
+    const vorher = el.scrollTop;
+    el.scrollTop = vorher + (darueber > 0 ? -schritt : schritt);
+    // Schon ganz oben oder unten: Weiter geht es erst, wenn sich die Maus wieder bewegt.
+    if (el.scrollTop === vorher) return;
+    setScrollTop(el.scrollTop);
+    folgeMaus(z);
+    rollZeit.current = jetzt;
+    rollUhr.current = setTimeout(() => zug.current?.rolle(), ROLL_TAKT);
+  }
+
+  function lasseZeilenLos() {
+    ziehen.current = null;
+    maus.current = null;
+    if (rollUhr.current != null) clearTimeout(rollUhr.current);
+    rollUhr.current = null;
+    rollZeit.current = null;
+  }
+
+  useLayoutEffect(() => {
+    zug.current = { bewege: zeileZiehen, los: lasseZeilenLos, rolle };
+  });
+
+  useEffect(() => {
+    const bewege = (e: globalThis.PointerEvent) => zug.current?.bewege(e);
+    const los = () => zug.current?.los();
+    window.addEventListener('pointermove', bewege);
+    window.addEventListener('pointerup', los);
+    window.addEventListener('pointercancel', los);
+    return () => {
+      window.removeEventListener('pointermove', bewege);
+      window.removeEventListener('pointerup', los);
+      window.removeEventListener('pointercancel', los);
+      los();
+    };
+  }, []);
 
   /** Löscht sofort; die App zeigt danach „Rückgängig“. */
   function loesche(auftraege: Auftrag[]) {
@@ -958,7 +1073,6 @@ export function Tabelle({
           style={{ height: (zeilen.length + freie.length) * ZEILENHOEHE, width: breite }}
           role="rowgroup"
           onPointerDown={zeileDruecken}
-          onPointerMove={zeileZiehen}
           onContextMenu={onLoeschen ? oeffneZeilenMenue : undefined}
         >
           {zeilen.slice(erste, letzte).map((zeile, i) => zeileAnzeigen(zeile, erste + i, null))}
