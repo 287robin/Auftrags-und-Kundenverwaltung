@@ -22,9 +22,20 @@ import { aktuellesTheme, setzeTheme } from './theme.ts';
 import type { Theme } from './theme.ts';
 import { AuftraegeAnsicht } from './components/AuftraegeAnsicht.tsx';
 import { AuftragDialog } from './components/AuftragDialog.tsx';
+import { Befehlsfenster } from './components/Befehlsfenster.tsx';
+import type { Befehl } from './components/Befehlsfenster.tsx';
 import { EinstellungenDialog } from './components/EinstellungenDialog.tsx';
 import { UpdateHinweis, useProgramm } from './components/Updates.tsx';
-import { IconKunden, IconListe, IconPlus, IconSpeichern, IconWolke, IconZahnrad } from './components/Icons.tsx';
+import {
+  IconKontrast,
+  IconKunden,
+  IconListe,
+  IconPlus,
+  IconSpeichern,
+  IconSuche,
+  IconWolke,
+  IconZahnrad,
+} from './components/Icons.tsx';
 import { KonflikteDialog } from './components/KonflikteDialog.tsx';
 import { KundeDialog } from './components/KundeDialog.tsx';
 import { KundenAnsicht } from './components/KundenAnsicht.tsx';
@@ -112,6 +123,8 @@ export function App() {
   const [ladefehler, setLadefehler] = useState('');
   const [ansicht, setAnsicht] = useState<Ansicht>(leseAnsicht);
   const [dialog, setDialog] = useState<OffenerDialog>(null);
+  /** Befehlsfenster (Strg+K) */
+  const [befehleOffen, setBefehleOffen] = useState(false);
   const [meldung, setMeldung] = useState<Meldung | null>(null);
   /** Das zuletzt aus der Tabelle Gelöschte lässt sich noch zurücknehmen (Strg+Z). */
   const kannZuruecknehmen = useRef(false);
@@ -266,6 +279,13 @@ export function App() {
       if (strg && e.key.toLowerCase() === 's') {
         e.preventDefault();
         void speichern();
+      }
+      // Strg+K öffnet das Befehlsfenster, aber nicht über einem offenen Dialog,
+      // damit eine Aktion daraus keine halb ausgefüllte Eingabe verdrängt.
+      if (strg && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (document.querySelector('dialog[open]:not(.befehlsfenster)')) return;
+        setBefehleOffen((offen) => !offen);
       }
       const imFeld = (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable="true"]');
       if (strg && !e.shiftKey && e.key.toLowerCase() === 'z' && !imFeld && kannZuruecknehmen.current) {
@@ -500,6 +520,19 @@ export function App() {
     });
   }
 
+  const befehle: Befehl[] = [
+    { titel: 'Neuer Auftrag', icon: <IconPlus />, aktion: () => setDialog({ art: 'auftrag' }) },
+    { titel: 'Speichern', icon: <IconSpeichern />, taste: 'Strg S', aktion: () => void speichern() },
+    { titel: 'Aufträge anzeigen', icon: <IconListe />, aktion: () => zeige({ name: 'auftraege' }) },
+    { titel: 'Kunden anzeigen', icon: <IconKunden />, aktion: () => zeige({ name: 'kunden', kundeId: null }) },
+    { titel: 'Einstellungen', icon: <IconZahnrad />, aktion: () => setDialog({ art: 'einstellungen' }) },
+    {
+      titel: 'Farbschema wechseln',
+      icon: <IconKontrast />,
+      aktion: () => waehleTheme(theme === 'hell' ? 'dunkel' : theme === 'dunkel' ? 'glas' : 'hell'),
+    },
+  ];
+
   const menue = [
     { name: 'auftraege' as const, titel: 'Aufträge', icon: <IconListe /> },
     { name: 'kunden' as const, titel: 'Kunden', icon: <IconKunden /> },
@@ -555,6 +588,12 @@ export function App() {
       </nav>
 
       <main className="inhalt">
+        {/* Suchleiste oben öffnet das Befehlsfenster; zu sehen ist sie im Schema „Mattglas“. */}
+        <button type="button" className="suchleiste" onClick={() => setBefehleOffen(true)} disabled={!daten}>
+          <IconSuche />
+          <span>Kunden, Aufträge und Befehle suchen …</span>
+          <kbd>Strg K</kbd>
+        </button>
         <header className="kopfleiste">
           <div>
             <p className="gruss">
@@ -707,6 +746,17 @@ export function App() {
           onSpeichern={(eingabe) => speichereKunde(eingabe, dialog.kunde)}
           onLoeschen={() => loescheKunde(dialog.kunde)}
           onSchliessen={() => setDialog(null)}
+        />
+      )}
+
+      {daten && befehleOffen && (
+        <Befehlsfenster
+          befehle={befehle}
+          kunden={daten.kunden}
+          zeilen={zeilen}
+          onKunde={(k) => zeige({ name: 'kunden', kundeId: k.id })}
+          onAuftrag={(auftrag) => setDialog({ art: 'auftrag', auftrag })}
+          onSchliessen={() => setBefehleOffen(false)}
         />
       )}
 

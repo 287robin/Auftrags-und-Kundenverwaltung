@@ -1,8 +1,9 @@
 /*
- * Glas-Optik mit orangem Akzent in zwei Farbschemata:
+ * Glas-Optik mit orangem Akzent in drei Farbschemata:
  *   [data-theme='hell']    Orange · Weiß
  *   [data-theme='dunkel']  Orange · Schwarz
- * Alle Farben stehen als Variablen in diesen beiden Blöcken. Die Blöcke
+ *   [data-theme='glas']    Mattglas (eigener Abschnitt am Dateiende)
+ * Alle Farben stehen als Variablen in diesen Blöcken. Die Blöcke
  * gelten auch für einzelne Elemente (z. B. die Vorschau in den Einstellungen).
  */
 
@@ -2128,7 +2129,7 @@ select option {
 
 .themewahl {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -2814,4 +2815,518 @@ select option {
   border-radius: 6px;
   background: var(--akzent-hauch);
   color: var(--text-2);
+}
+
+/* ---------- Befehlsfenster (Strg+K) ---------- */
+
+.befehlsfenster {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(460px, calc(100vh - 120px));
+  margin: 14vh auto auto;
+  padding: 0;
+  border: 1px solid var(--glas-rand);
+  border-radius: 12px;
+  background: var(--glas-stark);
+  color: var(--text);
+  box-shadow:
+    var(--schatten),
+    inset 0 1px 0 var(--glas-glanz);
+  -webkit-backdrop-filter: blur(30px) saturate(1.4);
+  backdrop-filter: blur(30px) saturate(1.4);
+  overflow: hidden;
+}
+
+.befehlsfenster[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.befehlsfenster::backdrop {
+  background: var(--abdunkeln);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.befehlssuche {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 14px 0 16px;
+  border-bottom: 1px solid var(--linie-stark);
+  color: var(--text-3);
+}
+
+.befehlssuche input,
+.befehlssuche input:hover,
+.befehlssuche input:focus-visible {
+  flex: 1;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.befehlsfenster kbd,
+.suchleiste kbd {
+  flex: none;
+  min-width: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--linie-stark);
+  border-radius: 5px;
+  background: var(--karte);
+  color: var(--text-2);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px;
+  line-height: 19px;
+  text-align: center;
+}
+
+.befehlsliste {
+  overflow: auto;
+  padding: 4px 6px 8px;
+}
+
+.befehlsgruppe {
+  margin: 10px 10px 4px;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.befehl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.befehl.aktiv {
+  background: var(--akzent-weich);
+}
+
+.befehl-icon {
+  display: grid;
+  flex: none;
+  color: var(--text-3);
+}
+
+.befehl.aktiv .befehl-icon {
+  color: var(--akzent-text);
+}
+
+.befehl-titel {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.befehl-meta {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--text-3);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.befehl kbd {
+  margin-left: auto;
+}
+
+.befehle-leer {
+  margin: 22px 12px;
+  color: var(--text-3);
+  text-align: center;
+}
+
+/* Die Suchleiste über der Kopfzeile gehört zum Schema „Mattglas“; sonst öffnet Strg+K das Fenster. */
+.suchleiste {
+  display: none;
+}
+
+/* ---------- Farbschema „Mattglas“ ---------- */
+/* Ein einziges dunkles Mattglasfenster über warmem Licht, eine Kartenart für
+   alles, eine klare Schriftstufung mit kleinen Großbuchstaben-Beschriftungen und
+   genau ein heller Hauptknopf. Die Regeln gelten nur in diesem Schema. */
+
+[data-theme='glas'] {
+  color-scheme: dark;
+
+  /* Fast schwarzer Grund mit warmen Lichtflecken, die durch das Glas schimmern */
+  --grund: #070504;
+  --bg-a: rgb(255 116 20 / 0.22);
+  --bg-b: rgb(255 160 80 / 0.06);
+  --bg-c: rgb(255 90 0 / 0.13);
+  --ring: rgb(255 138 30 / 0.07);
+
+  --glas: rgb(16 12 10 / 0.7);
+  --glas-stark: rgb(22 17 14 / 0.94);
+  --glas-rand: rgb(255 255 255 / 0.08);
+  --glas-glanz: rgb(255 255 255 / 0.05);
+  --glas-schatten: 0 30px 80px rgb(0 0 0 / 0.6);
+  --seitenleiste: rgb(0 0 0 / 0.18);
+
+  --karte: rgb(255 255 255 / 0.03);
+  --karte-rand: rgb(255 255 255 / 0.07);
+  --karte-schatten: none;
+
+  --linie: rgb(255 255 255 / 0.05);
+  --linie-stark: rgb(255 255 255 / 0.09);
+
+  --text: #f2ece6;
+  --text-2: #b8aa9d;
+  --text-3: #85786c;
+
+  --akzent: #f0813d;
+  --akzent-text: #ffaa6e;
+  --akzent-weich: rgb(240 129 61 / 0.2);
+  --akzent-hauch: rgb(255 255 255 / 0.04);
+  --akzent-verlauf: linear-gradient(135deg, #ffb46e, #f0813d);
+  --auf-akzent: #1e120a;
+
+  --invers: rgb(255 255 255 / 0.1);
+  --auf-invers: #f2ece6;
+  --nav-aktiv: rgb(255 255 255 / 0.07);
+  --nav-aktiv-text: #f2ece6;
+  --nav-aktiv-icon: #f2ece6;
+  --nav-aktiv-schatten: none;
+
+  --eingabe: rgb(0 0 0 / 0.25);
+  --eingabe-rand: rgb(255 255 255 / 0.08);
+
+  --zeile: #15110e;
+  --zeile-2: #18130f;
+  --zeile-hover: #241a13;
+  --kopf: #1c1612;
+  --filterkopf: #18130f;
+
+  --gut: #82d6a0;
+  --gut-weich: rgb(130 214 160 / 0.12);
+  --rot: #ff8d6e;
+  --rot-weich: rgb(255 141 110 / 0.11);
+  --abdunkeln: rgb(0 0 0 / 0.55);
+
+  --hell-knopf: #f7f2ed;
+  --auf-hell-knopf: #1c140f;
+  --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  --radius: 8px;
+  --schatten: 0 24px 60px rgb(0 0 0 / 0.6);
+}
+
+/* Ein Fenster statt zwei Glasflächen; rundherum bleibt ein Rand frei. */
+[data-theme='glas'] .app {
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 0;
+  height: calc(100% - 36px);
+  margin: 18px;
+  padding: 0;
+  border: 1px solid var(--glas-rand);
+  border-radius: 16px;
+  background: var(--glas);
+  box-shadow:
+    var(--glas-schatten),
+    inset 0 1px 0 var(--glas-glanz);
+  -webkit-backdrop-filter: blur(40px) saturate(1.25);
+  backdrop-filter: blur(40px) saturate(1.25);
+  overflow: hidden;
+}
+
+[data-theme='glas'] .app > .seitenleiste,
+[data-theme='glas'] .app > .inhalt {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Seitenleiste wie in den anderen Schemas: eingeklappt nur Symbole, beim
+   Überfahren klappt sie über den Inhalt auf. */
+[data-theme='glas'] .app > .seitenleiste {
+  border-right: 1px solid var(--linie);
+  background: var(--seitenleiste);
+}
+
+[data-theme='glas'] .app > .seitenleiste:hover,
+[data-theme='glas'] .app > .seitenleiste:has(:focus-visible) {
+  background: var(--glas-stark);
+  box-shadow: var(--schatten);
+}
+
+[data-theme='glas'] .menuetitel {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+}
+
+[data-theme='glas'] .seitenleiste li button {
+  border-radius: 8px;
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+[data-theme='glas'] .seitenleiste li button:hover {
+  background: rgb(255 255 255 / 0.04);
+  color: var(--text);
+}
+
+[data-theme='glas'] .seitenleiste li button.aktiv {
+  font-weight: 600;
+}
+
+/* Inhalt: Suchleiste, darunter Titel und Aktionen, dann Karten */
+[data-theme='glas'] .app > .inhalt {
+  gap: 14px;
+  padding: 18px 22px 18px;
+}
+
+[data-theme='glas'] .suchleiste {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 10px 0 14px;
+  border: 1px solid var(--karte-rand);
+  border-radius: 10px;
+  background: var(--karte);
+  color: var(--text-3);
+  text-align: left;
+  cursor: text;
+}
+
+[data-theme='glas'] .suchleiste span {
+  flex: 1;
+}
+
+[data-theme='glas'] .suchleiste:hover:not(:disabled) {
+  border-color: var(--linie-stark);
+  background: rgb(255 255 255 / 0.05);
+  color: var(--text-2);
+}
+
+[data-theme='glas'] .kopfleiste {
+  align-items: center;
+}
+
+[data-theme='glas'] .gruss {
+  display: none;
+}
+
+[data-theme='glas'] .kopfleiste h1 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+[data-theme='glas'] .speicherstand {
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+/* Knöpfe: zurückhaltend, nur der Hauptknopf ist hell */
+[data-theme='glas'] .knopf {
+  height: 34px;
+  padding: 0 14px;
+  border-color: var(--karte-rand);
+  border-radius: 8px;
+  background: var(--karte);
+  font-weight: 550;
+}
+
+[data-theme='glas'] .knopf:hover:not(:disabled) {
+  border-color: rgb(255 255 255 / 0.16);
+  background: rgb(255 255 255 / 0.06);
+  color: var(--text);
+}
+
+[data-theme='glas'] .knopf.primaer {
+  border-color: transparent;
+  background: var(--hell-knopf);
+  color: var(--auf-hell-knopf);
+  font-weight: 600;
+  box-shadow:
+    0 6px 18px rgb(10 5 2 / 0.28),
+    inset 0 1px 0 #fff;
+  transition:
+    background 0.18s,
+    box-shadow 0.18s,
+    transform 0.18s;
+}
+
+/* Beim Überfahren leuchtet der Hauptknopf warm auf und hebt sich leicht. */
+[data-theme='glas'] .knopf.primaer:hover:not(:disabled) {
+  background: linear-gradient(135deg, #ffd3a1, #ffa25c);
+  color: var(--auf-hell-knopf);
+  filter: none;
+  box-shadow:
+    0 10px 28px rgb(255 140 60 / 0.42),
+    0 0 0 1px rgb(255 190 130 / 0.55),
+    inset 0 1px 0 rgb(255 255 255 / 0.7);
+  transform: translateY(-1px);
+}
+
+[data-theme='glas'] .knopf.primaer svg {
+  transition: transform 0.18s;
+}
+
+[data-theme='glas'] .knopf.primaer:hover:not(:disabled) svg {
+  transform: rotate(90deg);
+}
+
+[data-theme='glas'] .knopf.primaer:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+[data-theme='glas'] .knopf.leise,
+[data-theme='glas'] .knopf.gefahr {
+  background: none;
+}
+
+[data-theme='glas'] .knopf.nur-icon {
+  background: var(--karte);
+}
+
+/* Kennzahlen: eine Kartenart, Beschriftung klein und oben, Symbol rechts */
+[data-theme='glas'] .kennzahl,
+[data-theme='glas'] .kennzahl.akzent {
+  padding: 13px 16px 12px;
+  border: 1px solid var(--karte-rand);
+  border-radius: 12px;
+  background: var(--karte);
+  color: var(--text);
+  box-shadow: none;
+}
+
+[data-theme='glas'] .kennzahl-titel,
+[data-theme='glas'] .kennzahl.akzent .kennzahl-titel {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+[data-theme='glas'] .kennzahl-icon,
+[data-theme='glas'] .kennzahl.akzent .kennzahl-icon {
+  order: 3;
+  width: auto;
+  height: auto;
+  margin-left: auto;
+  background: none;
+  color: var(--text-3);
+}
+
+[data-theme='glas'] .kennzahl.akzent .kennzahl-icon {
+  color: var(--akzent-text);
+}
+
+[data-theme='glas'] .kennzahl-kopf .chip {
+  order: 2;
+  margin-left: auto;
+}
+
+[data-theme='glas'] .kennzahl-kopf:has(.chip) .kennzahl-icon {
+  margin-left: 0;
+}
+
+[data-theme='glas'] .kennzahl-wert {
+  margin-top: 8px;
+  font-size: clamp(17px, 12cqi, 26px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+[data-theme='glas'] .kennzahl-unter,
+[data-theme='glas'] .kennzahl.akzent .kennzahl-unter {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* Filter und Umschalter */
+[data-theme='glas'] .suchfeld,
+[data-theme='glas'] .umschalter {
+  border-color: var(--karte-rand);
+  border-radius: 10px;
+  background: var(--karte);
+}
+
+[data-theme='glas'] .umschalter button {
+  border-radius: 7px;
+}
+
+[data-theme='glas'] .umschalter button.aktiv {
+  font-weight: 600;
+  box-shadow: none;
+}
+
+[data-theme='glas'] input,
+[data-theme='glas'] select,
+[data-theme='glas'] textarea {
+  border-radius: 8px;
+}
+
+/* Tabelle als Karte; Überschriften klein in Großbuchstaben */
+[data-theme='glas'] .tabelle {
+  border-color: var(--karte-rand);
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+[data-theme='glas'] .kopfzeile .zelle {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Fenster und Menüs im gleichen Glas */
+[data-theme='glas'] .dialog,
+[data-theme='glas'] .befehlsfenster {
+  border-radius: 14px;
+}
+
+[data-theme='glas'] .kontextmenue {
+  border-radius: 10px;
+}
+
+[data-theme='glas'] .meldung {
+  border-radius: 10px;
+  color: var(--text);
+}
+
+/* Skizze in den Einstellungen: eine Fläche, Karten ohne Hervorhebung */
+.themevorschau[data-theme='glas'] .tv-seite {
+  border-radius: 5px 0 0 5px;
+}
+
+.themevorschau[data-theme='glas'] .tv-karte.akzent {
+  border-color: var(--karte-rand);
+  background: var(--karte);
+}
+
+.themevorschau[data-theme='glas'] .tv-logo {
+  background: var(--text);
 }

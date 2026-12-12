@@ -1,6 +1,6 @@
 {
   "name": "auftrags-und-kundenverwaltung",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "private": true,
   "type": "module",
   "description": "Auftrags- und Kundenverwaltung als Windows-Programm oder im Browser",

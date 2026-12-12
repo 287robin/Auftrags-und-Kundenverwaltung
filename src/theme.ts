@@ -1,12 +1,15 @@
 // Farbschema der Oberfläche. Die Farben selbst stehen in styles.css unter
-// [data-theme='hell'] und [data-theme='dunkel'].
+// [data-theme='hell'], [data-theme='dunkel'] und [data-theme='glas'].
 
-export type Theme = 'hell' | 'dunkel';
+export type Theme = 'hell' | 'dunkel' | 'glas';
 
 export const THEMES: { wert: Theme; titel: string; beschreibung: string }[] = [
   { wert: 'hell', titel: 'Orange · Weiß', beschreibung: 'Helles Glas, angenehm bei Tageslicht' },
   { wert: 'dunkel', titel: 'Orange · Schwarz', beschreibung: 'Dunkles Glas, schont abends die Augen' },
+  { wert: 'glas', titel: 'Mattglas', beschreibung: 'Dunkles Glas in einem Fenster, ruhige Karten' },
 ];
+
+const GUELTIG = new Set<string>(THEMES.map((t) => t.wert));
 
 import { speichereEintrag } from './speicher.ts';
 
@@ -14,7 +17,8 @@ import { speichereEintrag } from './speicher.ts';
 const SPEICHER_NAME = 'theme';
 
 export function aktuellesTheme(): Theme {
-  return document.documentElement.dataset.theme === 'hell' ? 'hell' : 'dunkel';
+  const theme = document.documentElement.dataset.theme ?? '';
+  return GUELTIG.has(theme) ? (theme as Theme) : 'dunkel';
 }
 
 export function setzeTheme(theme: Theme): void {

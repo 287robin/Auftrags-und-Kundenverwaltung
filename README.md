@@ -8,7 +8,7 @@ bleiben in einer SQLite-Datei in einem frei wählbaren Ordner auf dem eigenen
 Rechner. Wer an mehreren Geräten arbeitet, kann sie zusätzlich über eine
 eigene Supabase-Datenbank abgleichen lassen.
 
-![Auftragsansicht im hellen Farbschema mit eingeklappter Seitenleiste, Kennzahlen, Filtern samt Knöpfen je Bezahlstufe und Tabelle; drei Zeilen sind über die Haken links ausgewählt, darunter ihre Summen](docs/auftraege.png)
+![Auftragsansicht im Farbschema Mattglas mit eingeklappter Seitenleiste, Suchleiste, Kennzahlen, Filtern samt Knöpfen je Bezahlstufe und Tabelle; drei Zeilen sind über die Haken links ausgewählt, darunter ihre Summen](docs/auftraege.png)
 
 Die Screenshots zeigen frei erfundene Beispieldaten (`npm run demo`).
 
@@ -99,7 +99,8 @@ Dateneingabe zu ergänzen.
 **Kunden**
 
 - Neue Kunden entstehen direkt beim Anlegen eines Auftrags; bearbeiten und
-  nach Name oder Telefon suchen in der Kundenansicht
+  nach Name oder Telefon suchen in der Kundenansicht. Wird ein Kunde von
+  außen geöffnet (Link in der Tabelle, Strg+K), springt die Liste zu ihm
 - Kunden löschen im Dialog „Bearbeiten“ nach Rückfrage. Hat der Kunde
   Aufträge, nennt die Rückfrage ihre Zahl; sie werden mitgelöscht, vorher
   legt das Programm eine Sicherung der Datenbank an
@@ -170,13 +171,21 @@ Dateneingabe zu ergänzen.
 - Die Seitenleiste ist eingeklappt und zeigt nur Symbole, damit die Tabelle
   mehr Platz hat. Mit der Maus darüber klappt sie über den Inhalt auf, mit
   Logo und Beschriftungen
-- Zwei Farbschemata, umschaltbar über das Zahnrad unten links:
-  Orange · Weiß und Orange · Schwarz. Die Wahl wird gespeichert; beim
+- Drei Farbschemata, umschaltbar über das Zahnrad unten links:
+  Orange · Weiß, Orange · Schwarz und Mattglas. Mattglas fasst Seitenleiste
+  und Inhalt in ein dunkles Glasfenster, zeigt alle Kennzahlen in derselben
+  ruhigen Kartenform mit kleinen Beschriftungen und hat genau einen hellen
+  Hauptknopf; oben steht eine Suchleiste. Die Wahl wird gespeichert; beim
   ersten Start gilt die Einstellung des Betriebssystems.
 - Kennzahl-Karten in den Einstellungen einzeln ein- und ausblendbar,
   getrennt für die Aufträge-Übersicht und die Kundenansicht
+- Befehlsfenster mit Strg+K: Schnellaktionen (neuer Auftrag, Speichern,
+  Ansicht, Einstellungen, Farbschema) und Suche nach Kunden und Aufträgen.
+  Pfeiltasten wählen, Enter öffnet den Treffer, Esc schließt
 
-![Kundenansicht im dunklen Farbschema](docs/kunden.png)
+![Befehlsfenster mit der Suche „probst“: oben passende Kunden mit Telefon und Zahl der Aufträge, darunter passende Aufträge mit Kunde, Datum und Betrag](docs/befehle.png)
+
+![Kundenansicht im Farbschema Mattglas: links die Kundenliste, rechts der gewählte Kunde mit Kennzahlen und seinen Aufträgen](docs/kunden.png)
 
 ## Technik
 

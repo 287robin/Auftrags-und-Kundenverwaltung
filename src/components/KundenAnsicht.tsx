@@ -1,6 +1,6 @@
 // Kundenliste mit Suche; rechts die Details und alle Aufträge des gewählten Kunden.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Bezahlstufe } from '../../shared/bezahlung.ts';
 import { istEigeneSpaltenId } from '../../shared/eigeneSpalten.ts';
 import type { EigeneSpalte } from '../../shared/eigeneSpalten.ts';
@@ -134,6 +134,12 @@ export function KundenAnsicht({
   }, [alle, suche, reihenfolge]);
 
   const aktuell = alle.find((k) => k.kunde.id === gewaehlt);
+
+  // Kommt die Wahl von außen (Befehlsfenster, Link in der Tabelle), den Kunden in der Liste zeigen.
+  const listeRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    listeRef.current?.querySelector('button.aktiv')?.scrollIntoView({ block: 'nearest' });
+  }, [gewaehlt]);
   const alleSpalten = useMemo(() => mitEigenenSpalten(KUNDEN_SPALTEN, eigeneSpalten), [eigeneSpalten]);
   const spalten = useMemo(() => wendeAn(alleSpalten, spaltenAnsicht, 'kunde'), [alleSpalten, spaltenAnsicht]);
   const eigeneZeilen = useMemo(
@@ -169,7 +175,7 @@ export function KundenAnsicht({
             </select>
           </div>
         </div>
-        <ul>
+        <ul ref={listeRef}>
           {liste.map(({ kunde, summen, letzterAuftrag }) => (
             <li key={kunde.id}>
               <button
