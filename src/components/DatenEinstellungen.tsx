@@ -1,11 +1,11 @@
 // Abschnitt "Daten & Speichern" der Einstellungen: Datenordner wählen,
-// Auto-Save einstellen und eine Excel-Tabelle importieren.
+// Auto-Save einstellen, die Excel-Vorlage wählen und eine Excel-Tabelle importieren.
 
 import { useRef, useState } from 'react';
-import type { Importergebnis, Ordnerpruefung, Speicherort } from '../../shared/types.ts';
+import type { Importergebnis, Ordnerpruefung, Speicherergebnis, Speicherort } from '../../shared/types.ts';
 import { api } from '../api.ts';
 import { ganzzahl } from '../format.ts';
-import { IconDatenbank, IconImport, IconOrdner, IconUhrPfeil } from './Icons.tsx';
+import { IconDatenbank, IconImport, IconOrdner, IconSpeichern, IconUhrPfeil } from './Icons.tsx';
 
 interface Props {
   speicher: Speicherort | null;
@@ -31,6 +31,9 @@ export function DatenEinstellungen({ speicher, onSpeicher, auftraege, onDatenNeu
   const [importDatei, setImportDatei] = useState<File | null>(null);
   const [importErgebnis, setImportErgebnis] = useState<Importergebnis | null>(null);
   const dateiwahl = useRef<HTMLInputElement>(null);
+  const vorlagenwahl = useRef<HTMLInputElement>(null);
+  /** Ergebnis nach dem Wählen der Vorlage; vorher: Name der bisherigen Excel-Datei */
+  const [vorlageErgebnis, setVorlageErgebnis] = useState<{ ergebnis: Speicherergebnis; vorher: string } | null>(null);
 
   if (!speicher) {
     return <p className="gruppentext">Speicherort wird geladen …</p>;
@@ -94,6 +97,24 @@ export function DatenEinstellungen({ speicher, onSpeicher, auftraege, onDatenNeu
       setImportErgebnis(null);
       setImportErgebnis(await api.importieren(datei, ersetzen));
       onDatenNeu();
+    });
+
+  function vorlageGewaehlt(datei: File | undefined) {
+    if (vorlagenwahl.current) vorlagenwahl.current.value = '';
+    if (!datei) return;
+    const vorher = s.excelDatei;
+    void tue(`„${datei.name}“ wird als Vorlage geprüft und gespeichert …`, async () => {
+      setVorlageErgebnis(null);
+      const ergebnis = await api.excelVorlageWaehlen(datei);
+      onSpeicher(ergebnis);
+      setVorlageErgebnis({ ergebnis, vorher });
+    });
+  }
+
+  const vorlageEntfernen = () =>
+    tue('Vorlage wird entfernt …', async () => {
+      setVorlageErgebnis(null);
+      onSpeicher(await api.excelVorlageEntfernen());
     });
 
   function dateiGewaehlt(datei: File | undefined) {
@@ -217,6 +238,46 @@ export function DatenEinstellungen({ speicher, onSpeicher, auftraege, onDatenNeu
 
       <div className="feld">
         <span className="feldtitel">
+          <IconSpeichern /> Excel-Vorlage
+        </span>
+        <div className="knopfgruppe">
+          <button type="button" className="knopf" onClick={() => vorlagenwahl.current?.click()} disabled={beschaeftigt}>
+            <IconDatenbank /> {s.excelVorlage ? 'Andere Vorlage wählen …' : 'Vorlage wählen …'}
+          </button>
+          {s.excelVorlage && (
+            <button type="button" className="knopf leise" onClick={() => void vorlageEntfernen()} disabled={beschaeftigt}>
+              Vorlage entfernen
+            </button>
+          )}
+          <input
+            ref={vorlagenwahl}
+            type="file"
+            accept=".xlsm,.xlsx,.xltm,.xltx"
+            hidden
+            onChange={(e) => vorlageGewaehlt(e.target.files?.[0])}
+          />
+        </div>
+        <span className="feldhinweis">
+          {s.excelVorlage
+            ? `Beim Speichern entsteht „${s.excelDatei}“ als Kopie der Vorlage „${s.excelVorlage}“ im Datenordner: gleiches Blatt, gleiche Formate, Formeln und Makros, darin alle Aufträge aus dem Programm. Die Kürzel in „bez.“ heißen dort wie in der Excel-Tabelle.`
+            : 'Mit der bisherigen Excel-Tabelle (.xlsm) als Vorlage wird beim Speichern eine Kopie davon mit allen Aufträgen aus dem Programm geschrieben, samt Formaten, Formeln und Makros. Ohne Vorlage legt das Programm eine eigene Excel-Datei an.'}
+        </span>
+      </div>
+
+      {vorlageErgebnis && (
+        <div className={`rueckfrage${vorlageErgebnis.ergebnis.hinweis ? '' : ' erfolg'}`} role="status">
+          <p>
+            {vorlageErgebnis.ergebnis.hinweis ??
+              `Vorlage übernommen. „${vorlageErgebnis.ergebnis.excelDatei}“ liegt jetzt mit allen Aufträgen im Datenordner und wird bei jedem Speichern aktualisiert.`}
+            {!vorlageErgebnis.ergebnis.hinweis &&
+              vorlageErgebnis.vorher !== vorlageErgebnis.ergebnis.excelDatei &&
+              ` Die bisherige „${vorlageErgebnis.vorher}“ wird nicht mehr aktualisiert und kann gelöscht werden.`}
+          </p>
+        </div>
+      )}
+
+      <div className="feld">
+        <span className="feldtitel">
           <IconImport /> Excel-Tabelle importieren
         </span>
         <div className="knopfgruppe">
@@ -233,8 +294,9 @@ export function DatenEinstellungen({ speicher, onSpeicher, auftraege, onDatenNeu
         </div>
         <span className="feldhinweis">
           Übernimmt die Aufträge aus der bisherigen Excel-Tabelle (.xlsm oder .xlsx) genau so, wie sie dort stehen. Die
-          Kürzel der Spalte „bez.“ werden dabei den Bezahlstufen zugeordnet: 0b → offen, 0bg → bekommen, 0bgb → bek. +
-          bez., x bleibt abgeschlossen. Auch eine vom Programm gespeicherte „{s.excelDatei}“ lässt sich wieder einlesen.
+          Kürzel der Spalte „bez.“ werden dabei den Bezahlstufen zugeordnet: 0b → offen, 0bg → bekommen, 0bgg → bek. +
+          gel., 0bgb → bek. + bez., x bleibt abgeschlossen. Auch eine vom Programm gespeicherte „{s.excelDatei}“ lässt
+          sich wieder einlesen.
         </span>
       </div>
 

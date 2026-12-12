@@ -6,6 +6,7 @@ import {
   findeStufe,
   istBezahlt,
   kuerzelAusExcel,
+  kuerzelFuerExcel,
   pruefeBezahlstufen,
   schriftAuf,
 } from '../shared/bezahlung.ts';
@@ -32,6 +33,17 @@ test('bez.: Stufen werden am Kürzel erkannt, unbekannte Einträge bleiben offen
   assert.equal(findeStufe(STANDARD, 'später'), null);
   assert.equal(findeStufe(STANDARD, ''), null);
   assert.equal(istBezahlt(STANDARD, 'später'), false);
+});
+
+test('Excel-Vorlage: jede Stufe steht unter ihrem Kürzel der Excel-Tabelle und kommt so zurück', () => {
+  assert.deepEqual(
+    STANDARD.map((s) => kuerzelFuerExcel(s.kuerzel)),
+    ['0b', '0bg', '0bgg', 'x', '0bgb'],
+  );
+  for (const s of STANDARD) assert.equal(kuerzelAusExcel(kuerzelFuerExcel(s.kuerzel)), s.kuerzel);
+  // Eigene Kürzel und Großschreibung bleiben, wie sie sind.
+  assert.equal(kuerzelFuerExcel('X'), 'X');
+  assert.equal(kuerzelFuerExcel('später'), 'später');
 });
 
 test('Excel-Import: Kürzel der Tabelle werden in die Stufen des Programms übersetzt', () => {

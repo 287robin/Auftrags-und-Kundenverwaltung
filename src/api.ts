@@ -134,6 +134,15 @@ export const api = {
   ordnerWechseln: (ordner: string) => anfrage<Speicherort>('speicherort', 'PUT', { ordner }),
   ordnerAnzeigen: () => anfrage<{ ok: true }>('speicherort/explorer', 'POST', undefined, { kopf: vomProgramm }),
   autosave: (minuten: number) => anfrage<Speicherort>('autosave', 'PUT', { minuten }),
+  /** Bisherige Excel-Tabelle als Vorlage der Excel-Kopie wählen; speichert gleich damit. */
+  excelVorlageWaehlen: async (datei: File) => {
+    await Promise.allSettled([...offen]);
+    return anfrage<Speicherergebnis>('excel-vorlage', 'POST', undefined, {
+      roh: datei,
+      kopf: { ...vomProgramm, 'Content-Type': 'application/octet-stream' },
+    });
+  },
+  excelVorlageEntfernen: () => anfrage<Speicherort>('excel-vorlage', 'DELETE', undefined, { kopf: vomProgramm }),
 
   // Online-Abgleich
   abgleich: () => anfrage<AbgleichStatus>('abgleich'),

@@ -39,14 +39,22 @@ export const STANDARD_BEZAHLSTUFEN: Bezahlstufe[] = [
 ];
 
 /**
- * Kürzel der Excel-Tabelle und ihre Stufe im Programm: In Excel hieß "0b" offen
- * und "0bg" bekommen; "0bgb" und "x" bedeuten dasselbe wie hier.
+ * Kürzel der Excel-Tabelle und ihre Stufe im Programm: In Excel hieß "0b" offen,
+ * "0bg" bekommen und "0bgb" bekommen und bezahlt; "x" bedeutet dasselbe wie
+ * hier. "Bekommen und geliefert" gab es in Excel nicht; nach demselben Muster
+ * heißt es dort "0bgg".
  */
-const AUS_EXCEL: Record<string, string> = { '0b': '0', '0bg': '0b', '0bgb': '0bb' };
+const AUS_EXCEL: Record<string, string> = { '0b': '0', '0bg': '0b', '0bgb': '0bb', '0bgg': '0bg' };
+const IN_EXCEL: Record<string, string> = Object.fromEntries(Object.entries(AUS_EXCEL).map(([e, p]) => [p, e]));
 
 /** Übersetzt einen Eintrag der Excel-Spalte "bez."; andere Einträge bleiben, wie sie sind. */
 export function kuerzelAusExcel(bez: string): string {
   return AUS_EXCEL[kuerzelSchluessel(bez)] ?? bez;
+}
+
+/** Umkehrung von kuerzelAusExcel: das Kürzel, unter dem die Stufe in der Excel-Tabelle steht */
+export function kuerzelFuerExcel(bez: string): string {
+  return IN_EXCEL[kuerzelSchluessel(bez)] ?? bez;
 }
 
 export const MAX_STUFEN = 12;

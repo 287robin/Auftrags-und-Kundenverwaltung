@@ -55,6 +55,8 @@ export interface Speicherort {
   datenbank: string;
   /** Name der Excel-Kopie, die beim Speichern im Ordner entsteht */
   excelDatei: string;
+  /** Gewählte Vorlage für die Excel-Kopie (Dateiname im Ordner), sonst null */
+  excelVorlage: string | null;
   /** Ordner beim Start fest vorgegeben (Demo), im Programm nicht änderbar */
   fest: boolean;
   /** 0 = aus */

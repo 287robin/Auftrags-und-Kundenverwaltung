@@ -1,6 +1,6 @@
 {
   "name": "auftrags-und-kundenverwaltung",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "private": true,
   "type": "module",
   "description": "Auftrags- und Kundenverwaltung als Windows-Programm oder im Browser",
@@ -24,6 +24,7 @@
   "dependencies": {
     "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
+    "jszip": "^3.10.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

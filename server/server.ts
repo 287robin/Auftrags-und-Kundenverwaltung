@@ -15,7 +15,17 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { existsSync, readFileSync, readdirSync, statSync, unlinkSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { DatabaseSync as Datenbank } from 'node:sqlite';
@@ -26,6 +36,7 @@ import { dateiTresor, pruefeZugang } from './cloud.ts';
 import type { CloudZugang, Tresor } from './cloud.ts';
 import { dbDatei, kopiereDb, oeffneDb, sichereDb, zaehleAuftraege } from './db.ts';
 import { leseExcel, schreibeExcel, uebernimmExcel } from './excel.ts';
+import { excelAusVorlage, pruefeVorlage, VorlagenFehler } from './excelVorlage.ts';
 import { MARKE } from './marke.ts';
 import {
   AUTOSAVE_STUFEN,
@@ -61,8 +72,32 @@ export const HOST = '127.0.0.1';
 const WEB_ORDNER = join(PROJEKT_ORDNER, 'dist');
 const MAX_ANFRAGE_BYTES = 1_000_000;
 const MAX_IMPORT_BYTES = 100_000_000;
-/** Excel-Kopie, die beim Speichern im Datenordner entsteht */
-const EXCEL_DATEI = 'Aufträge.xlsx';
+/** Excel-Kopie, die beim Speichern im Datenordner entsteht: mit Makro-Vorlage .xlsm, sonst .xlsx */
+const EXCEL_NAME = 'Aufträge';
+/** Die bisherige Excel-Tabelle als Vorlage der Excel-Kopie, im Datenordner */
+const VORLAGE_NAME = 'Excel-Vorlage';
+const EXCEL_ENDUNGEN = ['.xlsm', '.xlsx'] as const;
+
+/** Vorlage im Ordner, falls eine gewählt wurde */
+function vorlageIn(ordner: string): string | null {
+  for (const endung of EXCEL_ENDUNGEN) {
+    const datei = join(ordner, `${VORLAGE_NAME}${endung}`);
+    if (existsSync(datei)) return datei;
+  }
+  return null;
+}
+
+/** Name der Excel-Kopie im Ordner */
+function excelName(ordner: string): string {
+  return `${EXCEL_NAME}${vorlageIn(ordner)?.endsWith('.xlsm') ? '.xlsm' : '.xlsx'}`;
+}
+
+/** Datei über eine Zwischendatei schreiben, damit nie eine halbe Datei liegen bleibt */
+function schreibeSicher(ziel: string, inhalt: Buffer): void {
+  const zwischen = `${ziel}.speichern`;
+  writeFileSync(zwischen, inhalt);
+  renameSync(zwischen, ziel);
+}
 
 /**
  * Kennung des Programmstands: ändert sich, sobald sich Server oder Rechenregeln
@@ -297,9 +332,10 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
   const tagessicherung = sichereDb(db, ordner, 'tag');
   if (tagessicherung) console.log(`Tagessicherung angelegt: ${tagessicherung}`);
 
-  // Hilfsdatei eines abgebrochenen Speicherns aufräumen
-  const reste = join(ordner, `${EXCEL_DATEI}.speichern`);
-  if (existsSync(reste)) {
+  // Hilfsdateien eines abgebrochenen Speicherns aufräumen
+  for (const name of [EXCEL_NAME, VORLAGE_NAME].flatMap((n) => EXCEL_ENDUNGEN.map((e) => `${n}${e}.speichern`))) {
+    const reste = join(ordner, name);
+    if (!existsSync(reste)) continue;
     try {
       unlinkSync(reste);
     } catch {
@@ -370,7 +406,8 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
     return {
       ordner,
       datenbank: dbDatei(ordner),
-      excelDatei: EXCEL_DATEI,
+      excelDatei: excelName(ordner),
+      excelVorlage: vorlageIn(ordner) ? basename(vorlageIn(ordner)!) : null,
       fest: FESTER_ORDNER != null,
       autosaveMinuten: konfig.autosaveMinuten,
       autosaveStufen: [...AUTOSAVE_STUFEN],
@@ -386,14 +423,20 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
     speichertGerade ??= (async (): Promise<Speicherergebnis> => {
       const stand = aenderungen;
       const sicherung = sichereDb(db, ordner, 'gespeichert');
-      const excel = join(ordner, EXCEL_DATEI);
+      const name = excelName(ordner);
+      const excel = join(ordner, name);
+      const vorlage = vorlageIn(ordner);
       let warnung: string | null = null;
       try {
-        await schreibeExcel(ladeDaten(db), excel);
+        await schreibeExcel(ladeDaten(db), excel, vorlage ? readFileSync(vorlage) : undefined);
       } catch (fehler) {
-        const code = (fehler as NodeJS.ErrnoException).code;
-        if (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES') throw fehler;
-        warnung = `„${EXCEL_DATEI}“ ist gerade geöffnet (z. B. in Excel) und wurde nicht überschrieben. Die Datei schließen und noch einmal speichern.`;
+        if (fehler instanceof VorlagenFehler) {
+          warnung = `„${name}“ wurde nicht geschrieben: ${fehler.message} Unter Einstellungen → Daten eine andere Excel-Vorlage wählen.`;
+        } else {
+          const code = (fehler as NodeJS.ErrnoException).code;
+          if (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES') throw fehler;
+          warnung = `„${name}“ ist gerade geöffnet (z. B. in Excel) und wurde nicht überschrieben. Die Datei schließen und noch einmal speichern.`;
+        }
       }
       zuletztGespeichert = new Date().toISOString();
       if (!warnung) {
@@ -445,8 +488,11 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
     if (gleicherOrdner(ziel, ordner)) return false;
     const { vorhanden } = pruefeOrdner(ziel);
     const datei = dbDatei(ziel);
+    const vorlage = vorlageIn(ordner);
     try {
       if (!vorhanden) kopiereDb(db, datei);
+      // Die gewählte Excel-Vorlage zieht mit, außer der Ordner hat schon eine eigene.
+      if (vorlage && !vorlageIn(ziel)) copyFileSync(vorlage, join(ziel, basename(vorlage)));
     } catch (fehler) {
       throw new EingabeFehler(`In „${ziel}“ kann nicht geschrieben werden (${(fehler as Error).message}).`);
     }
@@ -473,6 +519,42 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
     } finally {
       dialogOffen = false;
     }
+  }
+
+  /**
+   * Bisherige Excel-Tabelle als Vorlage übernehmen: Beim Speichern entsteht dann
+   * eine Kopie davon mit allen Aufträgen, samt Makros und Formaten. Vorher wird
+   * geprüft, ob sich die Excel-Kopie damit bauen lässt.
+   */
+  async function setzeVorlage(req: IncomingMessage): Promise<Speicherergebnis> {
+    nurVomProgramm(req);
+    const datei = await leseRoh(req, MAX_IMPORT_BYTES);
+    let makros: boolean;
+    try {
+      ({ makros } = await pruefeVorlage(datei));
+      await excelAusVorlage(ladeDaten(db), datei);
+    } catch (fehler) {
+      if (fehler instanceof VorlagenFehler) throw new EingabeFehler(fehler.message);
+      throw new EingabeFehler('Die Datei lässt sich nicht als Excel-Vorlage verwenden.');
+    }
+    const ziel = join(ordner, `${VORLAGE_NAME}${makros ? '.xlsm' : '.xlsx'}`);
+    schreibeSicher(ziel, datei);
+    for (const endung of EXCEL_ENDUNGEN) {
+      const andere = join(ordner, `${VORLAGE_NAME}${endung}`);
+      if (andere !== ziel) rmSync(andere, { force: true });
+    }
+    console.log(`Excel-Vorlage gewählt: ${basename(ziel)}`);
+    // Gleich speichern, damit die neue Excel-Datei sofort im Ordner liegt.
+    vermerke();
+    return speichere();
+  }
+
+  /** Ohne Vorlage speichert das Programm wieder seine eigene Excel-Datei (.xlsx). */
+  function entferneVorlage(req: IncomingMessage): Speicherort {
+    nurVomProgramm(req);
+    for (const endung of EXCEL_ENDUNGEN) rmSync(join(ordner, `${VORLAGE_NAME}${endung}`), { force: true });
+    vermerke();
+    return speicherort();
   }
 
   /** Excel-Datei übernehmen. Vorhandene Daten werden nur auf ausdrücklichen Wunsch ersetzt. */
@@ -609,6 +691,8 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
       return sendeJson(res, 200, speicherort());
     }
     if (pfad === '/api/speichern' && methode === 'POST') return sendeJson(res, 200, await speichere());
+    if (pfad === '/api/excel-vorlage' && methode === 'POST') return sendeJson(res, 200, await setzeVorlage(req));
+    if (pfad === '/api/excel-vorlage' && methode === 'DELETE') return sendeJson(res, 200, entferneVorlage(req));
     if (pfad === '/api/import' && methode === 'POST') {
       const ergebnis = await importiere(req);
       aenderungVermerken();

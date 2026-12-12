@@ -74,7 +74,7 @@ Dateneingabe zu ergänzen.
 - Eigene Spalten: „Neue Spalte rechts einfügen …“ im selben Menü legt eine
   Spalte für Text, Zahlen oder ein Datum an. Sie lässt sich wie die übrigen
   eintragen, filtern, sortieren und summieren, steht im Auftragsdialog unter
-  „Weitere Spalten“ und wird in `Aufträge.xlsx` ab Spalte U mitgespeichert.
+  „Weitere Spalten“ und wird in der Excel-Datei ab Spalte U mitgespeichert.
   Gelöscht wird sie samt Inhalt nur nach einer Rückfrage und mit Sicherung
 - Sortieren per Klick auf die Überschrift. Standard wie in Excel: nach
   Datum, die neuesten Aufträge unten; die Tabelle beginnt am Ende
@@ -117,16 +117,25 @@ Dateneingabe zu ergänzen.
   etwas geändert ist
 - Auto-Save in den Einstellungen: aus oder alle 5, 10, 15, 30 oder 60
   Minuten, nur wenn sich etwas geändert hat
+- Excel-Vorlage in den Einstellungen: Ist die bisherige Excel-Tabelle als
+  Vorlage gewählt, entsteht beim Speichern statt `Aufträge.xlsx` eine
+  `Aufträge.xlsm` als Kopie davon – dasselbe Blatt mit Formaten, bedingten
+  Formatierungen, Filter, vorbereiteten Leerzeilen und Makros, darin alle
+  Aufträge aus dem Programm. Zeilen, in denen derselbe Kunde steht wie in der
+  Vorlage, behalten ihre Formate von dort; die Kürzel in `bez.` heißen wie in
+  der Excel-Tabelle (`0b` offen, `0bg` bekommen, `0bgb` bekommen und bezahlt).
+  Kunden, Bezahlstufen und eigene Spalten liegen unsichtbar als eigener
+  XML-Teil in der Datei, damit ein Import wieder alles herausholt
 - Datenordner in den Einstellungen wählbar, über das Auswahlfenster von
   Windows oder als Pfad – auch in OneDrive oder auf einem USB-Stick. In
-  einen leeren Ordner ziehen die Daten gleich nach der Auswahl um, und
-  `Aufträge.xlsx` wird sofort dort gespeichert. Liegen dort schon Daten,
-  fragt das Programm nach und arbeitet dann mit diesen weiter. Der alte
-  Ordner bleibt unverändert
+  einen leeren Ordner ziehen die Daten gleich nach der Auswahl um, und die
+  Excel-Datei wird sofort dort gespeichert; eine gewählte Excel-Vorlage zieht
+  mit. Liegen dort schon Daten, fragt das Programm nach und arbeitet dann mit
+  diesen weiter. Der alte Ordner bleibt unverändert
 - Excel-Tabelle importieren in den Einstellungen: die alte `.xlsm` oder eine
-  vom Programm gespeicherte `Aufträge.xlsx`. Die Kürzel der Spalte `bez.`
-  werden den Bezahlstufen zugeordnet; vorhandene Daten werden erst nach
-  Rückfrage und einer Sicherung ersetzt
+  vom Programm gespeicherte `Aufträge.xlsx` bzw. `Aufträge.xlsm`. Die Kürzel
+  der Spalte `bez.` werden den Bezahlstufen zugeordnet; vorhandene Daten
+  werden erst nach Rückfrage und einer Sicherung ersetzt
 
 **Online-Abgleich (optional)**
 
@@ -177,7 +186,7 @@ Dateneingabe zu ergänzen.
 | Server     | Node.js (`node:http`), TypeScript wird von Node direkt ausgeführt       |
 | Datenbank  | SQLite über das eingebaute `node:sqlite`                                |
 | Tests      | `node:test`                                                             |
-| Excel      | `exceljs` für Import und Export                                         |
+| Excel      | `exceljs` für Import und Export, `jszip` für die Kopie der Vorlage      |
 | Programm   | Electron mit Installer (electron-builder, NSIS), gebündelt mit Rolldown |
 | Updates    | electron-updater über GitHub Releases, auch aus einem privaten Repo     |
 | Abgleich   | Supabase (Postgres) über Auth und RPC per `fetch`, ohne Client-Paket    |
@@ -200,9 +209,14 @@ Einige bewusste Entscheidungen:
 
 - **Wenige Abhängigkeiten.** Server und Datenbank kommen ohne Zusatzpakete
   aus; zur Laufzeit werden nur React und – für Import und Export – exceljs
-  geladen.
+  und jszip geladen.
 - **Eine Stelle für die Rechenregeln.** Was Excel in Formeln und Makros
   verteilt hatte, steht getestet in `shared/calc.ts`.
+- **Vorlage statt Nachbau.** Für die Excel-Kopie nach Vorlage schreibt
+  `server/excelVorlage.ts` direkt in das XML der Vorlage und ersetzt nur die
+  Zeilen des ersten Blatts und deren Links. exceljs würde beim Speichern
+  Makros und unbekannte Teile verlieren; so bleibt alles andere Byte für
+  Byte, wie es war.
 - **Datenzugriff gekapselt.** Die Oberfläche spricht nur mit der REST-API,
   SQL steht in `server/repo.ts` und, für den Abgleich, in
   `server/abgleich*.ts`.

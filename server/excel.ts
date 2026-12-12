@@ -10,17 +10,19 @@
 // Export: Schreibt alle Aufträge im selben Aufbau samt Formeln, eigene Spalten
 // ab U dahinter, dazu Blätter mit den Kunden, den Bezahlstufen und den eigenen
 // Spalten. So lässt sich die Datei ohne das Programm in Excel öffnen und wieder
-// vollständig importieren.
+// vollständig importieren. Mit der bisherigen Excel-Tabelle als Vorlage schreibt
+// stattdessen excelVorlage.ts die Aufträge in eine Kopie davon.
 
 import ExcelJS from 'exceljs';
 import type { DatabaseSync } from 'node:sqlite';
 import { renameSync, rmSync, writeFileSync } from 'node:fs';
-import { findeStufe, kuerzelAusExcel, pruefeBezahlstufen, WEISS } from '../shared/bezahlung.ts';
+import { findeStufe, kuerzelAusExcel, kuerzelFuerExcel, pruefeBezahlstufen, WEISS } from '../shared/bezahlung.ts';
 import type { Bezahlstufe } from '../shared/bezahlung.ts';
 import { berechne, bruttoAusNetto, namensSchluessel, UST_FAKTOR } from '../shared/calc.ts';
 import { EIGENE_SPALTEN_ARTEN, neueEigeneSpaltenId, pruefeEigeneSpalten } from '../shared/eigeneSpalten.ts';
 import type { EigeneSpalte, EigeneWerte } from '../shared/eigeneSpalten.ts';
 import type { Daten } from '../shared/types.ts';
+import { excelAusVorlage, FORMELN, leseProgrammdaten } from './excelVorlage.ts';
 import { PROGRAMMNAME } from './marke.ts';
 import { speichereBezahlstufenDirekt, speichereEigeneSpaltenDirekt } from './repo.ts';
 
@@ -72,7 +74,7 @@ export interface ExcelInhalt {
   bezahlstufen: Bezahlstufe[] | null;
   /** Nur in einer vom Programm geschriebenen Datei mit eigenen Spalten */
   eigeneSpalten: EigeneSpalte[] | null;
-  /** Vom Programm geschrieben: Kürzel in "bez." sind schon die des Programms. */
+  /** Vom Programm geschrieben (mit eigenen Blättern oder nach der Vorlage) */
   ausProgramm: boolean;
   hinweise: string[];
   /** Zellen, in denen Excel und Programm unterschiedliche Zahlen liefern */
@@ -127,10 +129,26 @@ export async function leseExcel(daten: Buffer | ArrayBuffer): Promise<ExcelInhal
   }
   const blatt = mappe.worksheets[0];
   if (!blatt) throw new Error('Die Datei enthält kein Tabellenblatt.');
-  const ausProgramm = mappe.worksheets.some(
+  // Vom Programm mit eigenen Blättern geschrieben: Kürzel in "bez." sind schon die des Programms.
+  const mitKennblatt = mappe.worksheets.some(
     (b) => b.state !== 'visible' && String(b.getCell('A1').value ?? '').startsWith(KENNTEXT),
   );
+  // Nach der Vorlage geschrieben: Kunden, Stufen und Kürzel stehen unsichtbar in der Datei.
+  const zusatz = mitKennblatt ? null : await leseProgrammdaten(daten);
+  const ausProgramm = mitKennblatt || zusatz != null;
   const hinweise: string[] = [];
+
+  /**
+   * Kürzel im Programm für den Eintrag in "bez.": Steht dort noch, was das
+   * Programm geschrieben hat, gilt sein Kürzel; sonst (in Excel geändert oder
+   * alte Tabelle) die Übersetzung aus der Excel-Tabelle.
+   */
+  function kuerzel(bez: string, zeile: number): string {
+    if (mitKennblatt) return bez;
+    const vomProgramm = zusatz?.bez[zeile];
+    if (vomProgramm != null && kuerzelFuerExcel(vomProgramm).trim() === bez) return vomProgramm;
+    return kuerzelAusExcel(bez);
+  }
 
   function alsZahl(zelle: ExcelJS.Cell): number | null {
     const v = wert(zelle);
@@ -176,8 +194,19 @@ export async function leseExcel(daten: Buffer | ArrayBuffer): Promise<ExcelInhal
   // Eigene Spalten stehen in einer vom Programm geschriebenen Datei ab U, ihre
   // Namen und Arten im Blatt "Eigene Spalten". Die ids werden neu vergeben.
   let eigeneSpalten: EigeneSpalte[] | null = null;
-  const eigenesBlatt = ausProgramm ? mappe.getWorksheet(EIGENES_BLATT) : undefined;
-  if (eigenesBlatt) {
+  const eigenesBlatt = mitKennblatt ? mappe.getWorksheet(EIGENES_BLATT) : undefined;
+  if (zusatz && zusatz.eigeneSpalten.length > 0) {
+    const roh: EigeneSpalte[] = [];
+    for (const s of zusatz.eigeneSpalten) {
+      const art = EIGENE_SPALTEN_ARTEN.find((a) => a.wert === s.art)?.wert ?? 'text';
+      roh.push({ id: neueEigeneSpaltenId(roh), titel: String(s.titel ?? ''), art });
+    }
+    try {
+      eigeneSpalten = pruefeEigeneSpalten(roh);
+    } catch (fehler) {
+      hinweise.push(`Eigene Spalten nicht übernommen: ${fehler instanceof Error ? fehler.message : ''}`);
+    }
+  } else if (eigenesBlatt) {
     const roh: EigeneSpalte[] = [];
     for (let nr = 2; nr <= eigenesBlatt.rowCount; nr++) {
       const z = eigenesBlatt.getRow(nr);
@@ -232,7 +261,7 @@ export async function leseExcel(daten: Buffer | ArrayBuffer): Promise<ExcelInhal
       vkBrutto: istFormel(c('J')) ? bruttoAusNetto(vkNetto) : alsZahl(c('J')),
       vkGesamtManuell: istFormel(c('K')) ? null : alsZahl(c('K')),
       // Kürzel der Excel-Tabelle in die Bezahlstufen des Programms übersetzen.
-      bez: ausProgramm ? bez : kuerzelAusExcel(bez),
+      bez: kuerzel(bez, zeilen.length),
       tel: alsText(c('P')),
       bestellung: alsText(c('Q')),
       tel2: alsText(c('R')),
@@ -280,7 +309,18 @@ export async function leseExcel(daten: Buffer | ArrayBuffer): Promise<ExcelInhal
   }
 
   // Vom Programm geschrieben: Kundenblatt mit Telefon, Notiz und Kunden ohne Aufträge.
-  const kundenblatt = ausProgramm ? mappe.getWorksheet(KUNDENBLATT) : undefined;
+  const kundenblatt = mitKennblatt ? mappe.getWorksheet(KUNDENBLATT) : undefined;
+  for (const k of zusatz?.kunden ?? []) {
+    const name = String(k.name ?? '').replace(/\s+/g, ' ').trim();
+    if (!name) continue;
+    const angelegt = String(k.erstelltAm ?? '');
+    kunden.set(namensSchluessel(name), {
+      name,
+      telefon: String(k.telefon ?? ''),
+      notiz: String(k.notiz ?? ''),
+      erstelltAm: /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$/.test(angelegt) ? angelegt : null,
+    });
+  }
   if (kundenblatt) {
     for (let nr = 2; nr <= kundenblatt.rowCount; nr++) {
       const z = kundenblatt.getRow(nr);
@@ -297,8 +337,14 @@ export async function leseExcel(daten: Buffer | ArrayBuffer): Promise<ExcelInhal
   }
 
   let bezahlstufen: Bezahlstufe[] | null = null;
-  const stufenblatt = ausProgramm ? mappe.getWorksheet(STUFENBLATT) : undefined;
-  if (stufenblatt) {
+  const stufenblatt = mitKennblatt ? mappe.getWorksheet(STUFENBLATT) : undefined;
+  if (zusatz && zusatz.bezahlstufen.length > 0) {
+    try {
+      bezahlstufen = pruefeBezahlstufen(zusatz.bezahlstufen);
+    } catch (fehler) {
+      hinweise.push(`Bezahlstufen nicht übernommen: ${fehler instanceof Error ? fehler.message : ''}`);
+    }
+  } else if (stufenblatt) {
     const roh = [];
     for (let nr = 2; nr <= stufenblatt.rowCount; nr++) {
       const z = stufenblatt.getRow(nr);
@@ -408,6 +454,7 @@ const SPALTEN: { titel: string; breite: number; format?: string }[] = [
 
 const formel = (formula: string, result: number | null) => ({ formula, result: result ?? '' });
 
+
 /** "2026-03-05" als Excel-Datum (ohne Zeitzonenverschiebung) */
 function alsDatum(iso: string | null): Date | null {
   if (!iso) return null;
@@ -452,15 +499,15 @@ export async function excelPuffer(daten: Daten): Promise<Buffer> {
       a.artikelLink ? { text: a.artikel, hyperlink: a.artikelLink } : a.artikel,
       a.ekNetto,
       UST_FAKTOR,
-      formel(`IF(OR(E${nr}="",F${nr}=""),"",E${nr}*F${nr})`, b.inklEk),
+      formel(FORMELN.G(nr), b.inklEk),
       a.vkNetto,
       UST_FAKTOR,
-      jAlsFormel ? formel(`IF(H${nr}="","",ROUND(H${nr}*1.2,2))`, a.vkBrutto) : a.vkBrutto,
-      a.vkGesamtManuell == null ? formel(`IF(OR(C${nr}="",J${nr}=""),"",C${nr}*J${nr})`, b.vkGesamt) : a.vkGesamtManuell,
+      jAlsFormel ? formel(FORMELN.J(nr), a.vkBrutto) : a.vkBrutto,
+      a.vkGesamtManuell == null ? formel(FORMELN.K(nr), b.vkGesamt) : a.vkGesamtManuell,
       a.bez,
-      formel(`IF(OR(C${nr}="",E${nr}=""),"",C${nr}*E${nr})`, b.ekGesamt),
-      formel(`IF(OR(C${nr}="",H${nr}=""),"",C${nr}*H${nr})`, b.vkGesamtNetto),
-      formel(`IFERROR(IF(OR(M${nr}="",N${nr}=""),"",ABS(M${nr}-N${nr})),"")`, b.db),
+      formel(FORMELN.M(nr), b.ekGesamt),
+      formel(FORMELN.N(nr), b.vkGesamtNetto),
+      formel(FORMELN.O(nr), b.db),
       a.tel,
       a.bestellung,
       a.tel2,
@@ -529,13 +576,15 @@ export async function excelPuffer(daten: Daten): Promise<Buffer> {
 }
 
 /**
- * Schreibt die Excel-Datei. Erst in eine Zwischendatei, dann umbenennen: Ist
- * die Datei gerade in Excel geöffnet, schlägt nur das Umbenennen fehl und die
- * bisherige Datei bleibt unbeschädigt.
+ * Schreibt die Excel-Datei, mit Vorlage als Kopie der bisherigen Excel-Tabelle.
+ * Erst in eine Zwischendatei, dann umbenennen: Ist die Datei gerade in Excel
+ * geöffnet, schlägt nur das Umbenennen fehl und die bisherige Datei bleibt
+ * unbeschädigt.
  */
-export async function schreibeExcel(daten: Daten, ziel: string): Promise<void> {
+export async function schreibeExcel(daten: Daten, ziel: string, vorlage?: Buffer): Promise<void> {
+  const inhalt = vorlage ? await excelAusVorlage(daten, vorlage) : await excelPuffer(daten);
   const zwischen = `${ziel}.speichern`;
-  writeFileSync(zwischen, await excelPuffer(daten));
+  writeFileSync(zwischen, inhalt);
   try {
     renameSync(zwischen, ziel);
   } catch (fehler) {

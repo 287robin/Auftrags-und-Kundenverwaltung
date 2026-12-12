@@ -2,10 +2,11 @@
 // Daten in einem leeren Ordner auf Zeit.
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { baueVorlage } from './hilfen/excelVorlage.ts';
 
 const ordner = mkdtempSync(join(tmpdir(), 'auftragsverwaltung-test-'));
 process.env.AUFTRAGSVERWALTUNG_DATEN = join(ordner, 'daten');
@@ -123,4 +124,41 @@ test('Eigene Spalten über die Schnittstelle anlegen, umbenennen und löschen', 
   assert.deepEqual(await geloescht.json(), { eigeneSpalten: [], geleert: 1 });
   assert.equal((await anfrage('DELETE', `/api/spalten/${spalte.id}`)).status, 404);
   assert.equal((await anfrage('PATCH', '/api/spalten')).status, 404);
+});
+
+test('Excel-Vorlage wählen: gespeichert wird danach als Kopie davon (.xlsm), entfernen geht zurück', async () => {
+  const daten = server.ordner();
+  const vorlage = (inhalt: Buffer, kopf: Record<string, string> = { 'x-auftragsverwaltung': '1' }) =>
+    fetch(adresse('/api/excel-vorlage'), {
+      method: 'POST',
+      headers: { ...mitZugang, ...kopf, 'Content-Type': 'application/octet-stream' },
+      body: new Uint8Array(inhalt),
+    });
+  const datei = await baueVorlage();
+
+  assert.equal((await vorlage(datei, {})).status, 403);
+  const falsch = await vorlage(await baueVorlage({ artikelTitel: 'Sonstiges' }));
+  assert.equal(falsch.status, 400);
+  assert.match(((await falsch.json()) as { fehler: string }).fehler, /Auftragstabelle/);
+  assert.equal(existsSync(join(daten, 'Excel-Vorlage.xlsm')), false);
+
+  const gewaehlt = await vorlage(datei);
+  assert.equal(gewaehlt.status, 200);
+  const ergebnis = (await gewaehlt.json()) as { excelDatei: string; excelVorlage: string; excel: string; hinweis: null };
+  assert.deepEqual([ergebnis.excelDatei, ergebnis.excelVorlage, ergebnis.hinweis], ['Aufträge.xlsm', 'Excel-Vorlage.xlsm', null]);
+  assert.equal(ergebnis.excel, join(daten, 'Aufträge.xlsm'));
+  assert.ok(existsSync(join(daten, 'Excel-Vorlage.xlsm')));
+  assert.ok(existsSync(join(daten, 'Aufträge.xlsm')));
+  assert.ok((await server.speichere()).excel?.endsWith('Aufträge.xlsm'));
+
+  const entfernt = await fetch(adresse('/api/excel-vorlage'), {
+    method: 'DELETE',
+    headers: { ...mitZugang, 'x-auftragsverwaltung': '1' },
+  });
+  assert.deepEqual(
+    ((await entfernt.json()) as { excelDatei: string; excelVorlage: null }).excelVorlage,
+    null,
+  );
+  assert.equal(existsSync(join(daten, 'Excel-Vorlage.xlsm')), false);
+  assert.ok((await server.speichere()).excel?.endsWith('Aufträge.xlsx'));
 });
