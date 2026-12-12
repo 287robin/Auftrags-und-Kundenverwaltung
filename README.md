@@ -7,7 +7,7 @@ Reifenhandel. Aufträge und Kunden werden in einem eigenen Programmfenster
 bleiben in einer SQLite-Datei in einem frei wählbaren Ordner auf dem eigenen
 Rechner.
 
-![Auftragsansicht im hellen Farbschema mit Kennzahlen, Filtern und Tabelle](docs/auftraege.png)
+![Auftragsansicht im hellen Farbschema mit Kennzahlen, Filtern und Tabelle; drei Zeilen sind ausgewählt, darunter ihre Summen](docs/auftraege.png)
 
 Die Screenshots zeigen frei erfundene Beispieldaten (`npm run demo`).
 
@@ -45,8 +45,11 @@ Dateneingabe zu ergänzen.
 - Zeilen auswählen wie in Excel: Klick, Umschalt+Klick für einen Bereich,
   Strg+Klick zum Hinzufügen, Ziehen mit gedrückter Maustaste, Strg+A für
   alle. Unten erscheinen die Summen der Auswahl unter der jeweiligen Spalte
-  (Mittelwert im Tooltip); Strg+C kopiert die Zeilen zum Einfügen in Excel,
-  Esc hebt die Auswahl auf
+  (Mittelwert im Tooltip); Strg+C kopiert die Zeilen zum Einfügen in Excel.
+  Esc oder ein Klick in eine freie Zeile hebt die Auswahl auf
+- Strg + Mausrad vergrößert oder verkleinert die Tabelle wie in Excel, in
+  Schritten von 10 % zwischen 50 und 200 %. Die Zeile unter der Maus bleibt
+  dabei stehen; die Größe gilt für beide Tabellen und wird gemerkt
 - Rechtsklick auf eine Überschrift öffnet ein Menü: Spalte umbenennen,
   sortieren, ausblenden und ausgeblendete Spalten wieder einblenden. Namen
   gelten in beiden Tabellen, Ausblenden je Tabelle; gespeichert im Browser
@@ -103,7 +106,7 @@ Dateneingabe zu ergänzen.
 
 **Darstellung**
 
-- Oberfläche in Glasoptik mit orangem Akzent
+- Oberfläche in Glasoptik mit orangem Akzent und nur leicht gerundeten Ecken
 - Zwei Farbschemata, umschaltbar über das Zahnrad unten links:
   Orange · Weiß und Orange · Schwarz. Die Wahl wird gespeichert; beim
   ersten Start gilt die Einstellung des Betriebssystems.
@@ -131,7 +134,8 @@ server/   HTTP-Server, Datenbankschema, Datenzugriff mit Eingabeprüfung,
 programm/ Programmfenster (Electron): Fenster, Dialoge von Windows, Updates
 src/      Oberfläche; filter.ts und format.ts sind reine Logik ohne React
 tools/    Excel-Import für die Kommandozeile, Demo-Daten, Bau des Installers
-tests/    Tests für Rechenregeln, Bezahlstufen, Filter, Sortierung und Excel
+tests/    Tests für Rechenregeln, Bezahlstufen, Filter, Sortierung, Excel,
+          Server-Zugang und Tabellenzoom
 ```
 
 Einige bewusste Entscheidungen:
@@ -267,6 +271,10 @@ Der Name erscheint im Fenstertitel, im Startmenü, im Namen des Installers
 und in den Ordnern, die das Programm anlegt; das Logo oben in der
 Seitenleiste, das Symbol in der Taskleiste. `npm run programm` nimmt alles
 mit. Im Demo-Modus gelten immer Demo-Name und Demo-Logo.
+
+Viele Logos sind für dunklen Grund gemacht. Im hellen Farbschema bekommt ein
+eigenes Logo deshalb eine feine dunkle Kontur, damit helle oder durchsichtige
+Teile nicht im Hintergrund verschwinden.
 
 ## Entwicklung
 

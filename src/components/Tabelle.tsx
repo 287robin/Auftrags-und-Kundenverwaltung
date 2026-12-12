@@ -4,8 +4,8 @@
 // die sich ein neuer Auftrag direkt eintippen lässt. Zeilen lassen sich wie in
 // Excel auswählen; die Summen der Auswahl stehen dann unten.
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { findeStufe } from '../../shared/bezahlung.ts';
 import { KEINE_AUSWAHL, alsTabText, auswahlSummen, mitBereich, summeText, umgeschaltet } from '../auswahl.ts';
 import type { Auswahl } from '../auswahl.ts';
@@ -18,6 +18,7 @@ import { fuerEingabe, leseZahl } from '../format.ts';
 import { IMMER_SICHTBAR } from '../spaltenAnsicht.ts';
 import { LEERER_AUFTRAG } from '../spalten.ts';
 import type { Spalte, Vorschlaege, Zeile } from '../spalten.ts';
+import { Radzaehler, beobachteZoom, naechsterZoom, setzeZoom, zoomJetzt } from '../tabellenZoom.ts';
 import { BezMarke } from './BezMarke.tsx';
 import { IconLink, IconSchliessen, IconStift } from './Icons.tsx';
 import { SpaltenMenue } from './SpaltenMenue.tsx';
@@ -295,6 +296,12 @@ export function Tabelle({
   const legtAn = useRef(new Set<number>());
   const getippt = useRef<{ id: number; spalteId: string; text: string } | null>(null);
   const nachAnlegen = useRef(new Map<number, Aenderung>());
+  // Strg + Mausrad vergrößert die Tabelle wie in Excel. Gezeichnet wird mit
+  // CSS-Zoom, gerechnet (welche Zeilen sichtbar sind) mit der vergrößerten Höhe.
+  const zoom = useSyncExternalStore(beobachteZoom, zoomJetzt);
+  const zeilenhoehe = ZEILENHOEHE * zoom;
+  /** Wo die Maus beim Zoomen stand; dieser Punkt bleibt danach an seinem Platz. */
+  const zoomPunkt = useRef<{ x: number; y: number; links: number; oben: number; vorher: number } | null>(null);
 
   useLayoutEffect(() => {
     const el = rahmen.current;
@@ -304,6 +311,45 @@ export function Tabelle({
     setHoehe(el.clientHeight);
     return () => beobachter.disconnect();
   }, []);
+
+  useEffect(() => {
+    const el = rahmen.current;
+    if (!el) return;
+    const rad = new Radzaehler();
+    function mausrad(e: WheelEvent) {
+      if (!e.ctrlKey || !el) return;
+      // Sonst vergrößert der Browser die ganze Seite.
+      e.preventDefault();
+      const richtung = rad.schritt(e.deltaY, e.deltaMode !== WheelEvent.DOM_DELTA_PIXEL);
+      const vorher = zoomJetzt();
+      const neu = richtung ? naechsterZoom(vorher, richtung) : vorher;
+      if (neu === vorher) return;
+      const rand = el.getBoundingClientRect();
+      // Kommen mehrere Schritte, bevor neu gezeichnet ist, gilt der erste Punkt.
+      zoomPunkt.current ??= {
+        x: e.clientX - rand.left,
+        y: e.clientY - rand.top,
+        links: el.scrollLeft,
+        oben: el.scrollTop,
+        vorher,
+      };
+      setzeZoom(neu);
+    }
+    // Nicht passiv, damit preventDefault wirkt.
+    el.addEventListener('wheel', mausrad, { passive: false });
+    return () => el.removeEventListener('wheel', mausrad);
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = rahmen.current;
+    const p = zoomPunkt.current;
+    zoomPunkt.current = null;
+    if (!el || !p) return;
+    const faktor = zoom / p.vorher;
+    el.scrollLeft = (p.links + p.x) * faktor - p.x;
+    el.scrollTop = (p.oben + p.y) * faktor - p.y;
+    setScrollTop(el.scrollTop);
+  }, [zoom]);
 
   // In der Standard-Reihenfolge stehen die neuesten Aufträge unten; die Tabelle
   // beginnt dann wie die Excel-Tabelle am Ende. Nach anderem Sortieren oben.
@@ -320,8 +366,8 @@ export function Tabelle({
   const mitKunde = spalten.some((s) => s.id === 'kunde');
   const freie = freieZeilen ? entwuerfe : [];
   const breite = AKTION_BREITE + spalten.reduce((summe, s) => summe + s.breite, 0);
-  const erste = Math.max(0, Math.floor(scrollTop / ZEILENHOEHE) - PUFFER);
-  const letzte = Math.min(zeilen.length, Math.ceil((scrollTop + hoehe) / ZEILENHOEHE) + PUFFER);
+  const erste = Math.max(0, Math.floor(scrollTop / zeilenhoehe) - PUFFER);
+  const letzte = Math.min(zeilen.length, Math.ceil((scrollTop + hoehe) / zeilenhoehe) + PUFFER);
 
   const summen = useMemo(() => auswahlSummen(zeilen, spalten, auswahl), [zeilen, spalten, auswahl]);
   const anzahlGewaehlt = summen.zeilen.length;
@@ -338,12 +384,21 @@ export function Tabelle({
   function zeileBei(clientY: number, begrenzen: boolean): Zeile | undefined {
     const oben = koerper.current?.getBoundingClientRect().top;
     if (oben == null || zeilen.length === 0) return undefined;
-    const index = Math.floor((clientY - oben) / ZEILENHOEHE);
+    const index = Math.floor((clientY - oben) / zeilenhoehe);
     return zeilen[begrenzen ? Math.min(Math.max(index, 0), zeilen.length - 1) : index];
   }
 
   function zeileDruecken(e: PointerEvent<HTMLDivElement>) {
-    if (e.button !== 0 || (e.target as HTMLElement).closest('button, a, input, .zeile.frei')) return;
+    if (e.button !== 0) return;
+    const ziel = e.target as HTMLElement;
+    // Ein Klick in eine freie Zeile hebt die Auswahl auf, wie ein Klick in eine andere Zelle in Excel.
+    if (ziel.closest('.zeile.frei')) {
+      anker.current = null;
+      ziehen.current = null;
+      setAuswahl(KEINE_AUSWAHL);
+      return;
+    }
+    if (ziel.closest('button, a, input')) return;
     const zeile = zeileBei(e.clientY, false);
     if (!zeile) return;
     const id = zeile.a.id;
@@ -615,6 +670,7 @@ export function Tabelle({
     <div
       className="tabelle"
       ref={rahmen}
+      style={{ '--tabellenzoom': zoom } as CSSProperties}
       onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
       // Fokus nach einem Klick in die Liste, damit Esc, Strg+A und Strg+C hier ankommen
       tabIndex={-1}

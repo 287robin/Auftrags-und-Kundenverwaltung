@@ -69,6 +69,10 @@ export function richteUpdatesEin(zugang: UpdateZugang, vorBeenden: () => Promise
   });
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
+  // Aus einem privaten Repo liefert GitHub die Blockmap nicht als Datei, ein
+  // Teil-Download scheitert dort immer. Gleich den ganzen Installer laden.
+  autoUpdater.disableDifferentialDownload = true;
+  autoUpdater.disableWebInstaller = true;
   // Beim Ausprobieren ohne Installer trotzdem suchen können.
   autoUpdater.forceDevUpdateConfig = true;
   autoUpdater.logger = { info: console.log, warn: console.warn, error: console.error, debug: () => undefined };

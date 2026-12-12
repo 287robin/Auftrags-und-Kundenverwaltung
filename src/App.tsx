@@ -318,7 +318,7 @@ export function App() {
         <div className="marke">
           {/* Bis die Marke bekannt ist, hält das leere Bild den Platz frei, damit nichts springt. */}
           <img
-            className="markenbild"
+            className={`markenbild${marke?.logo ? ' eigenes' : ''}`}
             src={marke ? (marke.logo ? '/api/marke/logo' : demoLogo) : undefined}
             alt={marke?.name ?? ''}
             width={640}
