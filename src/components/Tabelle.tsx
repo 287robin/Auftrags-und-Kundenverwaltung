@@ -1,21 +1,27 @@
 // Auftragstabelle mit Sortierung, Filterzeile und Bearbeitung direkt in der Zelle.
 // Es werden nur die sichtbaren Zeilen gerendert, damit auch mehrere tausend
 // Aufträge flüssig scrollen. Unten stehen wie in Excel einige freie Zeilen, in
-// die sich ein neuer Auftrag direkt eintippen lässt.
+// die sich ein neuer Auftrag direkt eintippen lässt. Zeilen lassen sich wie in
+// Excel auswählen; die Summen der Auswahl stehen dann unten.
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { findeStufe } from '../../shared/bezahlung.ts';
+import { KEINE_AUSWAHL, alsTabText, auswahlSummen, mitBereich, summeText, umgeschaltet } from '../auswahl.ts';
+import type { Auswahl } from '../auswahl.ts';
 import type { Bezahlstufe } from '../../shared/bezahlung.ts';
 import { berechne, heute, verknuepfePreise } from '../../shared/calc.ts';
 import type { Auftrag, AuftragEingabe } from '../../shared/types.ts';
 import type { Sortierung } from '../filter.ts';
 import { STANDARD_SORTIERUNG, istStandardSortierung } from '../filter.ts';
 import { fuerEingabe, leseZahl } from '../format.ts';
+import { IMMER_SICHTBAR } from '../spaltenAnsicht.ts';
 import { LEERER_AUFTRAG } from '../spalten.ts';
-import type { Spalte, Zeile } from '../spalten.ts';
+import type { Spalte, Vorschlaege, Zeile } from '../spalten.ts';
 import { BezMarke } from './BezMarke.tsx';
 import { IconLink, IconSchliessen, IconStift } from './Icons.tsx';
+import { SpaltenMenue } from './SpaltenMenue.tsx';
+import type { SpaltenAktionen } from './SpaltenMenue.tsx';
 
 const ZEILENHOEHE = 34;
 const AKTION_BREITE = 40;
@@ -32,8 +38,6 @@ type Aenderung = Partial<AuftragEingabe> & { kundeName?: string };
 
 export interface FreieZeilen {
   bezahlstufen: Bezahlstufe[];
-  /** Vorschläge beim Eintippen des Kunden */
-  kundenNamen: string[];
   /** Legt den Auftrag an; null, wenn das nicht geklappt hat (die Meldung zeigt die App). */
   onAnlegen: (werte: Partial<AuftragEingabe>, kundeName: string) => Promise<Auftrag | null>;
 }
@@ -50,7 +54,30 @@ interface Props {
   onAendern: (a: Auftrag, aenderung: Partial<AuftragEingabe>) => Promise<void>;
   /** Freie Zeilen am Ende, in die ein neuer Auftrag direkt eingetragen wird */
   freieZeilen?: FreieZeilen;
+  vorschlaege?: Vorschlaege;
+  /** Rechtsklick auf eine Überschrift: umbenennen, ausblenden, einblenden */
+  spaltenAktionen?: SpaltenAktionen;
   leerText: string;
+}
+
+const KEINE_VORSCHLAEGE: Vorschlaege = {};
+
+/**
+ * Legt Text in die Zwischenablage. Über ein kurz eingefügtes Textfeld, weil
+ * das anders als navigator.clipboard ohne Erlaubnis des Browsers geht.
+ */
+function kopiereText(text: string, danach: HTMLElement): boolean {
+  const feld = document.createElement('textarea');
+  feld.value = text;
+  feld.readOnly = true;
+  feld.style.position = 'fixed';
+  feld.style.opacity = '0';
+  document.body.append(feld);
+  feld.select();
+  const geklappt = document.execCommand('copy');
+  feld.remove();
+  danach.focus({ preventScroll: true });
+  return geklappt;
 }
 
 /** Noch nicht angelegter Auftrag in einer freien Zeile */
@@ -226,10 +253,28 @@ export function Tabelle({
   onKunde,
   onAendern,
   freieZeilen,
+  vorschlaege = KEINE_VORSCHLAEGE,
+  spaltenAktionen,
   leerText,
 }: Props) {
   const rahmen = useRef<HTMLDivElement>(null);
-  const kundenListe = useId();
+  const listenId = useId();
+  /** id der datalist mit den Vorschlägen einer Spalte */
+  const liste = (spalteId: string) => (vorschlaege[spalteId]?.length ? `${listenId}-${spalteId}` : undefined);
+  // Die Listen können einige hundert Einträge haben; nicht bei jedem Scrollen neu aufbauen.
+  const listen = useMemo(
+    () =>
+      Object.entries(vorschlaege).map(([spalteId, werte]) =>
+        werte?.length ? (
+          <datalist key={spalteId} id={`${listenId}-${spalteId}`}>
+            {werte.map((v) => (
+              <option key={v.wert} value={v.wert} label={v.info} />
+            ))}
+          </datalist>
+        ) : null,
+      ),
+    [vorschlaege, listenId],
+  );
   const [scrollTop, setScrollTop] = useState(0);
   const [hoehe, setHoehe] = useState(600);
   const [bearbeitung, setBearbeitung] = useState<{ id: number; spalteId: string } | null>(null);
@@ -238,6 +283,15 @@ export function Tabelle({
   // Während eine freie Zeile angelegt wird, darf weitergetippt werden: der Text
   // wandert in die neue Auftragszeile, eine in der Zeit übernommene Eingabe wird
   // danach gespeichert.
+  const [menue, setMenue] = useState<{ spalte: Spalte; x: number; y: number } | null>(null);
+  const menueKnopf = useRef<HTMLElement | null>(null);
+  const koerper = useRef<HTMLDivElement>(null);
+  const [auswahl, setAuswahl] = useState<Auswahl>(KEINE_AUSWAHL);
+  /** Zeile, von der ein Bereich mit Umschalt+Klick ausgeht */
+  const anker = useRef<number | null>(null);
+  /** Läuft gerade ein Ziehen mit gedrückter Maustaste: die Auswahl davor und der Anfang */
+  const ziehen = useRef<{ basis: Auswahl; anker: number; bis: number } | null>(null);
+  const [kopiert, setKopiert] = useState<number | null>(null);
   const legtAn = useRef(new Set<number>());
   const getippt = useRef<{ id: number; spalteId: string; text: string } | null>(null);
   const nachAnlegen = useRef(new Map<number, Aenderung>());
@@ -268,6 +322,99 @@ export function Tabelle({
   const breite = AKTION_BREITE + spalten.reduce((summe, s) => summe + s.breite, 0);
   const erste = Math.max(0, Math.floor(scrollTop / ZEILENHOEHE) - PUFFER);
   const letzte = Math.min(zeilen.length, Math.ceil((scrollTop + hoehe) / ZEILENHOEHE) + PUFFER);
+
+  const summen = useMemo(() => auswahlSummen(zeilen, spalten, auswahl), [zeilen, spalten, auswahl]);
+  const anzahlGewaehlt = summen.zeilen.length;
+  // In der ersten Textspalte steht, wie viele Zeilen ausgewählt sind.
+  const beschriftung = spalten.find((s) => s.art !== 'zahl')?.id;
+
+  useEffect(() => {
+    if (kopiert == null) return;
+    const uhr = setTimeout(() => setKopiert(null), 2000);
+    return () => clearTimeout(uhr);
+  }, [kopiert]);
+
+  /** Auftragszeile unter dem Mauszeiger; beim Ziehen zählt auch, was über oder unter der Liste liegt. */
+  function zeileBei(clientY: number, begrenzen: boolean): Zeile | undefined {
+    const oben = koerper.current?.getBoundingClientRect().top;
+    if (oben == null || zeilen.length === 0) return undefined;
+    const index = Math.floor((clientY - oben) / ZEILENHOEHE);
+    return zeilen[begrenzen ? Math.min(Math.max(index, 0), zeilen.length - 1) : index];
+  }
+
+  function zeileDruecken(e: PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button, a, input, .zeile.frei')) return;
+    const zeile = zeileBei(e.clientY, false);
+    if (!zeile) return;
+    const id = zeile.a.id;
+    const strg = e.ctrlKey || e.metaKey;
+    if (e.shiftKey && anker.current != null) {
+      // Bereich vom Anker bis hier; mit Strg zusätzlich zur bisherigen Auswahl.
+      const basis = strg ? auswahl : KEINE_AUSWAHL;
+      ziehen.current = { basis, anker: anker.current, bis: id };
+      setAuswahl(mitBereich(basis, zeilen, anker.current, id));
+      return;
+    }
+    anker.current = id;
+    if (strg && auswahl.has(id)) {
+      ziehen.current = null;
+      setAuswahl(umgeschaltet(auswahl, id));
+      return;
+    }
+    const basis = strg ? auswahl : KEINE_AUSWAHL;
+    ziehen.current = { basis, anker: id, bis: id };
+    setAuswahl(mitBereich(basis, zeilen, id, id));
+  }
+
+  function zeileZiehen(e: PointerEvent<HTMLDivElement>) {
+    const z = ziehen.current;
+    if (!z) return;
+    // Maustaste losgelassen, auch außerhalb der Tabelle
+    if (!(e.buttons & 1)) {
+      ziehen.current = null;
+      return;
+    }
+    const zeile = zeileBei(e.clientY, true);
+    if (!zeile || zeile.a.id === z.bis) return;
+    z.bis = zeile.a.id;
+    setAuswahl(mitBereich(z.basis, zeilen, z.anker, z.bis));
+  }
+
+  function tasteTabelle(e: KeyboardEvent<HTMLDivElement>) {
+    // Tasten in Eingabefeldern und Knöpfen gehören diesen.
+    if (e.target !== e.currentTarget) return;
+    const strg = e.ctrlKey || e.metaKey;
+    const taste = e.key.toLowerCase();
+    if (e.key === 'Escape' && auswahl.size > 0) {
+      setAuswahl(KEINE_AUSWAHL);
+    } else if (strg && taste === 'a' && zeilen.length > 0) {
+      e.preventDefault();
+      anker.current = zeilen[0].a.id;
+      setAuswahl(new Set(zeilen.map((z) => z.a.id)));
+    } else if (strg && taste === 'c' && anzahlGewaehlt > 0) {
+      e.preventDefault();
+      if (kopiereText(alsTabText(summen.zeilen, spalten), e.currentTarget)) setKopiert(anzahlGewaehlt);
+    }
+  }
+
+  function oeffneMenue(e: MouseEvent<HTMLButtonElement>, spalte: Spalte) {
+    e.preventDefault();
+    const knopf = e.currentTarget;
+    menueKnopf.current = knopf;
+    // Über die Tastatur (Menütaste) gibt es keine Mausposition.
+    const rand = knopf.getBoundingClientRect();
+    const mitMaus = e.clientX !== 0 || e.clientY !== 0;
+    setMenue({ spalte, x: mitMaus ? e.clientX : rand.left, y: mitMaus ? e.clientY : rand.bottom });
+  }
+
+  const schliesseMenue = useCallback(() => {
+    // Lag der Fokus im Menü, geht es an der Überschrift weiter, von der es kam.
+    const knopf = menueKnopf.current;
+    if (knopf?.isConnected && document.querySelector('.kontextmenue')?.contains(document.activeElement)) {
+      knopf.focus({ preventScroll: true });
+    }
+    setMenue(null);
+  }, []);
 
   function sortiereNach(spalteId: string) {
     if (!onSortierung) return;
@@ -349,13 +496,20 @@ export function Tabelle({
   function zeileAnzeigen(zeile: Zeile, index: number, entwurf: Entwurf | null) {
     const id = zeile.a.id;
     const leer = entwurf != null && !hatEintraege(entwurf);
+    const gewaehlt = !entwurf && auswahl.has(id);
     // Die erste freie Zeile zeigt, wo man anfangen kann.
-    const hinweisSpalte = entwurf === freie[0] && leer ? (mitKunde ? 'kunde' : 'artikel') : null;
+    const hinweisSpalte =
+      entwurf === freie[0] && leer
+        ? mitKunde
+          ? 'kunde'
+          : (spalten.find((s) => s.id === 'artikel') ?? spalten.find((s) => s.feld))?.id
+        : null;
     return (
       <div
         key={id}
         role="row"
-        className={`zeile${index % 2 ? ' ungerade' : ''}${entwurf ? ' frei' : ''}${
+        aria-selected={entwurf ? undefined : gewaehlt}
+        className={`zeile${index % 2 ? ' ungerade' : ''}${entwurf ? ' frei' : ''}${gewaehlt ? ' ausgewaehlt' : ''}${
           speichert === id || entwurf?.speichert ? ' speichert' : ''
         }`}
         style={{ top: index * ZEILENHOEHE, height: ZEILENHOEHE }}
@@ -395,7 +549,7 @@ export function Tabelle({
                 <Eingabezelle
                   spalte={s}
                   zeile={zeile}
-                  liste={s.id === 'kunde' ? kundenListe : undefined}
+                  liste={liste(s.id)}
                   vorgabe={mitgenommen && !entwurf ? getippt.current!.text : undefined}
                   onTippen={entwurf ? (text) => (getippt.current = { id, spalteId: s.id, text }) : undefined}
                   onFertig={(aenderung, richtung) =>
@@ -458,7 +612,16 @@ export function Tabelle({
   }
 
   return (
-    <div className="tabelle" ref={rahmen} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} role="table">
+    <div
+      className="tabelle"
+      ref={rahmen}
+      onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+      // Fokus nach einem Klick in die Liste, damit Esc, Strg+A und Strg+C hier ankommen
+      tabIndex={-1}
+      onKeyDown={tasteTabelle}
+      role="table"
+      aria-multiselectable
+    >
       <div className="tabellenkopf" style={{ width: breite }} role="rowgroup">
         <div className="kopfzeile" role="row">
           <div className="zelle fest-aktion" style={{ width: AKTION_BREITE }} role="columnheader" />
@@ -472,9 +635,14 @@ export function Tabelle({
                 aria-sort={aktiv ? (sortierung.absteigend ? 'descending' : 'ascending') : undefined}
                 className={klassen(s, aktiv ? ' sortiert' : '')}
                 style={{ width: s.breite }}
-                title={s.hinweis ? `${s.titel} – ${s.hinweis}` : s.titel}
-                onClick={() => sortiereNach(s.id)}
-                disabled={!onSortierung}
+                title={`${s.hinweis ? `${s.titel} – ${s.hinweis}` : s.titel}${
+                  spaltenAktionen ? '\nRechtsklick: umbenennen, sortieren, ausblenden' : ''
+                }`}
+                // Ohne Sortierung (Kundenansicht) öffnet auch ein normaler Klick das Menü.
+                onClick={(e) => (onSortierung ? sortiereNach(s.id) : spaltenAktionen && oeffneMenue(e, s))}
+                onContextMenu={spaltenAktionen ? (e) => oeffneMenue(e, s) : undefined}
+                aria-haspopup={spaltenAktionen ? 'menu' : undefined}
+                disabled={!onSortierung && !spaltenAktionen}
               >
                 <span className="zelltext">{s.titel}</span>
                 {aktiv && <span className="sortierpfeil">{sortierung.absteigend ? '▼' : '▲'}</span>}
@@ -503,9 +671,12 @@ export function Tabelle({
       {zeilen.length === 0 && <div className="tabelle-leer">{leerText}</div>}
       {zeilen.length + freie.length > 0 && (
         <div
+          ref={koerper}
           className="tabellenkoerper"
           style={{ height: (zeilen.length + freie.length) * ZEILENHOEHE, width: breite }}
           role="rowgroup"
+          onPointerDown={zeileDruecken}
+          onPointerMove={zeileZiehen}
         >
           {zeilen.slice(erste, letzte).map((zeile, i) => zeileAnzeigen(zeile, erste + i, null))}
           {freieZeilen &&
@@ -513,12 +684,66 @@ export function Tabelle({
         </div>
       )}
 
-      {freieZeilen && mitKunde && (
-        <datalist id={kundenListe}>
-          {freieZeilen.kundenNamen.map((name) => (
-            <option key={name} value={name} />
-          ))}
-        </datalist>
+      {anzahlGewaehlt > 0 && (
+        // Wie die Statusleiste in Excel: Summen der ausgewählten Zeilen, unter der passenden Spalte
+        <div className="summenzeile" style={{ width: breite }} role="row" aria-label="Summen der ausgewählten Zeilen">
+          <div className="zelle fest-aktion" style={{ width: AKTION_BREITE }} role="cell">
+            <button
+              type="button"
+              className="zeilenknopf"
+              title="Auswahl aufheben (Esc)"
+              aria-label="Auswahl aufheben"
+              onClick={() => setAuswahl(KEINE_AUSWAHL)}
+            >
+              <IconSchliessen />
+            </button>
+          </div>
+          {spalten.map((s) => {
+            const summe = summen.summen.get(s.id);
+            return (
+              <div
+                key={s.id}
+                role="cell"
+                className={klassen(s, s.id === beschriftung ? ' summenbeschriftung' : '')}
+                style={{ width: s.breite }}
+                title={
+                  summe
+                    ? `${s.titel}: Summe ${summeText(s, summe.summe)} · Mittelwert ${summeText(
+                        s,
+                        summe.summe / summe.werte,
+                      )} · ${summe.werte} ${summe.werte === 1 ? 'Wert' : 'Werte'}`
+                    : undefined
+                }
+              >
+                {s.id === beschriftung ? (
+                  <span className="zelltext" aria-live="polite">
+                    {kopiert != null
+                      ? `${kopiert} ${kopiert === 1 ? 'Zeile' : 'Zeilen'} kopiert`
+                      : `Σ ${anzahlGewaehlt} ${anzahlGewaehlt === 1 ? 'Zeile' : 'Zeilen'}`}
+                  </span>
+                ) : (
+                  summe && <span className="zelltext">{summeText(s, summe.summe)}</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {listen}
+
+      {menue && spaltenAktionen && (
+        <SpaltenMenue
+          key={`${menue.spalte.id}-${menue.x}-${menue.y}`}
+          spalte={spalten.find((s) => s.id === menue.spalte.id) ?? menue.spalte}
+          x={menue.x}
+          y={menue.y}
+          aktionen={spaltenAktionen}
+          kannAusblenden={!IMMER_SICHTBAR.has(menue.spalte.id) && spalten.length > 1}
+          sortierung={sortierung}
+          onSortierung={onSortierung}
+          onSchliessen={schliesseMenue}
+        />
       )}
     </div>
   );

@@ -9,9 +9,11 @@ import { berechne, heute, namensSchluessel } from '../shared/calc.ts';
 import type { Auftrag, AuftragEingabe, Daten, Kunde, KundeEingabe } from '../shared/types.ts';
 import { api } from './api.ts';
 import logoBild from './assets/logo-demo.svg';
-import { artikelWerte, bestellWerte } from './filter.ts';
+import { artikelWerte, bestellWerte, tabellenVorschlaege } from './filter.ts';
 import { begruessung, datumLang, ganzzahl } from './format.ts';
 import { ladeAusgeblendet, mitSichtbarkeit, speichereAusgeblendet } from './kennzahlen.ts';
+import { ladeSpaltenAnsicht, speichereSpaltenAnsicht } from './spaltenAnsicht.ts';
+import type { SpaltenAnsicht } from './spaltenAnsicht.ts';
 import type { Ausgeblendet, Bereich } from './kennzahlen.ts';
 import { LEERER_AUFTRAG } from './spalten.ts';
 import type { Zeile } from './spalten.ts';
@@ -52,10 +54,16 @@ export function App() {
   const [theme, setTheme] = useState<Theme>(aktuellesTheme);
 
   const [ausgeblendet, setAusgeblendet] = useState<Ausgeblendet>(ladeAusgeblendet);
+  const [spaltenAnsicht, setSpaltenAnsicht] = useState<SpaltenAnsicht>(ladeSpaltenAnsicht);
 
   function waehleTheme(neu: Theme) {
     setzeTheme(neu);
     setTheme(neu);
+  }
+
+  function aendereSpaltenAnsicht(neu: SpaltenAnsicht) {
+    speichereSpaltenAnsicht(neu);
+    setSpaltenAnsicht(neu);
   }
 
   function schalteKennzahl(bereich: Bereich, id: string, sichtbar: boolean) {
@@ -99,7 +107,12 @@ export function App() {
   }, [daten]);
   const bestellVorschlaege = useMemo(() => bestellWerte(zeilen).slice(0, 40).map((b) => b.wert), [zeilen]);
   const artikelListe = useMemo(() => artikelWerte(zeilen), [zeilen]);
-  const kundenNamen = useMemo(() => (daten?.kunden ?? []).map((k) => k.name), [daten?.kunden]);
+  const vorschlaege = useMemo(() => tabellenVorschlaege(zeilen, daten?.bezahlstufen ?? []), [zeilen, daten?.bezahlstufen]);
+  // In freien Zeilen der Auftragsliste wird auch der Kunde eingetippt.
+  const auftragsVorschlaege = useMemo(
+    () => ({ ...vorschlaege, kunde: (daten?.kunden ?? []).map((k) => ({ wert: k.name })) }),
+    [vorschlaege, daten?.kunden],
+  );
   const bezVerwendung = useMemo(() => {
     const anzahl = new Map<string, number>();
     for (const a of daten?.auftraege ?? []) {
@@ -213,6 +226,23 @@ export function App() {
     setMeldung({ text: 'Kunde gespeichert.', fehler: false });
   }
 
+  async function loescheKunde(k: Kunde) {
+    const { auftraege } = await api.kundeLoeschen(k.id);
+    setDaten(
+      (d) =>
+        d && {
+          ...d,
+          kunden: d.kunden.filter((x) => x.id !== k.id),
+          auftraege: d.auftraege.filter((a) => a.kundeId !== k.id),
+        },
+    );
+    if (ansicht.name === 'kunden' && ansicht.kundeId === k.id) zeige({ name: 'kunden', kundeId: null });
+    setMeldung({
+      text: `Kunde „${k.name}“ gelöscht${auftraege ? `, mit ${auftraege === 1 ? 'einem Auftrag' : `${ganzzahl(auftraege)} Aufträgen`}` : ''}.`,
+      fehler: false,
+    });
+  }
+
   const menue = [
     { name: 'auftraege' as const, titel: 'Aufträge', icon: <IconListe /> },
     { name: 'kunden' as const, titel: 'Kunden', icon: <IconKunden /> },
@@ -296,14 +326,16 @@ export function App() {
           <AuftraegeAnsicht
             zeilen={zeilen}
             ausgeblendet={ausgeblendet.auftraege}
+            spaltenAnsicht={spaltenAnsicht}
+            onSpaltenAnsicht={aendereSpaltenAnsicht}
             onOeffnen={(auftrag) => setDialog({ art: 'auftrag', auftrag })}
             onKunde={(kundeId) => zeige({ name: 'kunden', kundeId })}
             onAendern={aendereZelle}
             freieZeilen={{
               bezahlstufen: daten.bezahlstufen,
-              kundenNamen,
               onAnlegen: (werte, kundeName) => legeZeileAn(werte, kundeName),
             }}
+            vorschlaege={auftragsVorschlaege}
           />
         ) : (
           <KundenAnsicht
@@ -311,6 +343,8 @@ export function App() {
             zeilen={zeilen}
             gewaehlt={ansicht.kundeId}
             ausgeblendet={ausgeblendet.kunde}
+            spaltenAnsicht={spaltenAnsicht}
+            onSpaltenAnsicht={aendereSpaltenAnsicht}
             onWaehlen={(kundeId) => zeige({ name: 'kunden', kundeId })}
             onNeueBestellung={(kundeId) => setDialog({ art: 'auftrag', kundeId })}
             onKundeBearbeiten={(kunde) => setDialog({ art: 'kunde', kunde })}
@@ -318,6 +352,7 @@ export function App() {
             onAendern={aendereZelle}
             bezahlstufen={daten.bezahlstufen}
             onZeileAnlegen={(werte, kundeId) => legeZeileAn(werte, kundeId)}
+            vorschlaege={vorschlaege}
           />
         )}
       </main>
@@ -349,7 +384,9 @@ export function App() {
       {dialog?.art === 'kunde' && (
         <KundeDialog
           kunde={dialog.kunde}
+          auftraege={daten?.auftraege.filter((a) => a.kundeId === dialog.kunde.id).length ?? 0}
           onSpeichern={(eingabe) => speichereKunde(eingabe, dialog.kunde)}
+          onLoeschen={() => loescheKunde(dialog.kunde)}
           onSchliessen={() => setDialog(null)}
         />
       )}

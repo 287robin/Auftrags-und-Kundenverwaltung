@@ -56,10 +56,11 @@ function isoDatum(tageZurueck: number): string {
   return `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
 }
 
-/** Offene Aufträge verteilen sich nach Alter auf die drei offenen Stufen (0b, 0bg, 0bgb). */
+/** Offene Aufträge verteilen sich nach Alter auf die vier offenen Stufen (0, 0b, 0bg, 0bb). */
 function offeneStufe(tageZurueck: number): string {
-  if (tageZurueck < 12) return '0b';
-  return tageZurueck < 28 ? '0bg' : '0bgb';
+  if (tageZurueck < 12) return '0';
+  if (tageZurueck < 28) return '0b';
+  return tageZurueck < 38 ? '0bg' : '0bb';
 }
 
 /** Nummern aus dem Bereich 0660 000…, der erkennbar keine echten Anschlüsse bezeichnet. */

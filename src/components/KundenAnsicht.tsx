@@ -8,8 +8,10 @@ import type { Summen } from '../filter.ts';
 import { datumDe, ganzzahl, geld, prozent } from '../format.ts';
 import { KENNZAHLEN } from '../kennzahlen.ts';
 import type { KennzahlId } from '../kennzahlen.ts';
+import { mitName, mitSichtbarkeit, wendeAn } from '../spaltenAnsicht.ts';
+import type { SpaltenAnsicht } from '../spaltenAnsicht.ts';
 import { KUNDEN_SPALTEN } from '../spalten.ts';
-import type { Zeile } from '../spalten.ts';
+import type { Vorschlaege, Zeile } from '../spalten.ts';
 import { Avatar } from './Avatar.tsx';
 import {
   IconEuro,
@@ -39,6 +41,11 @@ interface Props {
   bezahlstufen: Bezahlstufe[];
   /** Neuer Auftrag aus einer freien Zeile, immer für den gewählten Kunden */
   onZeileAnlegen: (werte: Partial<AuftragEingabe>, kundeId: number) => Promise<Auftrag | null>;
+  /** Vorschläge beim Eintippen in der Tabelle, wie im Auftragsdialog */
+  vorschlaege: Vorschlaege;
+  /** Eigene Spaltennamen und ausgeblendete Spalten */
+  spaltenAnsicht: SpaltenAnsicht;
+  onSpaltenAnsicht: (a: SpaltenAnsicht) => void;
 }
 
 type Reihenfolge = 'name' | 'letzter' | 'umsatz' | 'offen';
@@ -64,6 +71,9 @@ export function KundenAnsicht({
   onAendern,
   bezahlstufen,
   onZeileAnlegen,
+  vorschlaege,
+  spaltenAnsicht,
+  onSpaltenAnsicht,
 }: Props) {
   const [suche, setSuche] = useState('');
   const [reihenfolge, setReihenfolge] = useState<Reihenfolge>('name');
@@ -114,6 +124,7 @@ export function KundenAnsicht({
   }, [alle, suche, reihenfolge]);
 
   const aktuell = alle.find((k) => k.kunde.id === gewaehlt);
+  const spalten = useMemo(() => wendeAn(KUNDEN_SPALTEN, spaltenAnsicht, 'kunde'), [spaltenAnsicht]);
   const eigeneZeilen = useMemo(
     () => sortiere(gewaehlt == null ? [] : (zeilenJeKunde.get(gewaehlt) ?? []), KUNDEN_SPALTEN, STANDARD_SORTIERUNG),
     [zeilenJeKunde, gewaehlt],
@@ -257,14 +268,20 @@ export function KundenAnsicht({
           <Tabelle
             key={gewaehlt}
             zeilen={eigeneZeilen}
-            spalten={KUNDEN_SPALTEN}
+            spalten={spalten.sichtbar}
+            spaltenAktionen={{
+              ausgeblendet: spalten.ausgeblendet,
+              onUmbenennen: (id, name) => onSpaltenAnsicht(mitName(spaltenAnsicht, id, name)),
+              onSichtbar: (ids, zeigen) =>
+                onSpaltenAnsicht(ids.reduce((a, id) => mitSichtbarkeit(a, 'kunde', id, zeigen), spaltenAnsicht)),
+            }}
             onOeffnen={onOeffnen}
             onAendern={onAendern}
             freieZeilen={{
               bezahlstufen,
-              kundenNamen: [],
               onAnlegen: (werte) => onZeileAnlegen(werte, aktuell.kunde.id),
             }}
+            vorschlaege={vorschlaege}
             leerText="Für diesen Kunden gibt es noch keine Aufträge."
           />
         </div>

@@ -5,6 +5,7 @@ import {
   STANDARD_BEZAHLSTUFEN,
   findeStufe,
   istBezahlt,
+  kuerzelAusExcel,
   pruefeBezahlstufen,
   schriftAuf,
 } from '../shared/bezahlung.ts';
@@ -13,22 +14,36 @@ import { EingabeFehler, ladeBezahlstufen, legeAuftragAn, legeKundeAn, speichereB
 
 const STANDARD = STANDARD_BEZAHLSTUFEN;
 
-test('bez.: im Ausgangsstand gilt wie in Excel nur x als bezahlt', () => {
+test('bez.: im Ausgangsstand gilt wie in Excel nur x (abgeschlossen) als bezahlt', () => {
   assert.equal(istBezahlt(STANDARD, 'x'), true);
   assert.equal(istBezahlt(STANDARD, 'X'), true);
+  assert.equal(istBezahlt(STANDARD, '0'), false);
   assert.equal(istBezahlt(STANDARD, '0b'), false);
+  assert.equal(istBezahlt(STANDARD, '0bg'), false);
+  // Auch "bekommen und bezahlt" ist noch nicht abgeschlossen.
+  assert.equal(istBezahlt(STANDARD, '0bb'), false);
   assert.equal(istBezahlt(STANDARD, ''), false);
-  // Auch "bekommen und bezahlt" ist für den Kunden noch offen.
-  assert.equal(istBezahlt(STANDARD, '0bgb'), false);
 });
 
 test('bez.: Stufen werden am Kürzel erkannt, unbekannte Einträge bleiben offen', () => {
-  assert.equal(findeStufe(STANDARD, '0b')?.titel, 'offen');
-  assert.equal(findeStufe(STANDARD, ' 0BG ')?.kurz, 'bekommen');
-  assert.equal(findeStufe(STANDARD, '0b g b')?.kuerzel, '0bgb');
+  assert.equal(findeStufe(STANDARD, '0')?.titel, 'offen');
+  assert.equal(findeStufe(STANDARD, ' 0B ')?.kurz, 'bekommen');
+  assert.equal(findeStufe(STANDARD, '0b g')?.kuerzel, '0bg');
   assert.equal(findeStufe(STANDARD, 'später'), null);
   assert.equal(findeStufe(STANDARD, ''), null);
   assert.equal(istBezahlt(STANDARD, 'später'), false);
+});
+
+test('Excel-Import: Kürzel der Tabelle werden in die Stufen des Programms übersetzt', () => {
+  assert.equal(kuerzelAusExcel('0b'), '0');
+  assert.equal(kuerzelAusExcel(' 0BG '), '0b');
+  assert.equal(kuerzelAusExcel('0bgb'), '0bb');
+  assert.equal(kuerzelAusExcel('x'), 'x');
+  assert.equal(findeStufe(STANDARD, kuerzelAusExcel('X'))?.titel, 'abgeschlossen');
+  for (const excel of ['0b', '0bg', '0bgb', 'x']) assert.ok(findeStufe(STANDARD, kuerzelAusExcel(excel)), excel);
+  // Alles andere bleibt, wie es in der Tabelle stand.
+  assert.equal(kuerzelAusExcel('später'), 'später');
+  assert.equal(kuerzelAusExcel(''), '');
 });
 
 test('Prüfung der Stufen: bereinigt Eingaben und lehnt Fehler verständlich ab', () => {
@@ -57,23 +72,23 @@ test('Server: Stufen werden gespeichert, benutzte Stufen können nicht verschwin
     assert.deepEqual(ladeBezahlstufen(db), STANDARD);
 
     const kunde = legeKundeAn(db, { name: 'Muster Max' });
-    legeAuftragAn(db, { kundeId: kunde.id, bez: '0bg' });
+    legeAuftragAn(db, { kundeId: kunde.id, bez: '0b' });
 
     // Umbenennen, umfärben und eine neue Stufe anhängen geht.
-    const neu = STANDARD.map((s) => (s.kuerzel === '0bg' ? { ...s, titel: 'Ware da', farbe: '#ffeb84' } : s));
+    const neu = STANDARD.map((s) => (s.kuerzel === '0b' ? { ...s, titel: 'Ware da', farbe: '#ffeb84' } : s));
     neu.push({ kuerzel: 'ü', titel: 'überwiesen', kurz: 'überwiesen', farbe: '#9dc3e6', bezahlt: true });
     speichereBezahlstufen(db, neu);
-    assert.equal(findeStufe(ladeBezahlstufen(db), '0bg')?.titel, 'Ware da');
-    assert.equal(ladeBezahlstufen(db).length, 5);
+    assert.equal(findeStufe(ladeBezahlstufen(db), '0b')?.titel, 'Ware da');
+    assert.equal(ladeBezahlstufen(db).length, 6);
 
     // Unbenutzte Stufen dürfen weg, benutzte nicht – auch nicht über ein geändertes Kürzel.
-    speichereBezahlstufen(db, neu.filter((s) => s.kuerzel !== '0bgb'));
+    speichereBezahlstufen(db, neu.filter((s) => s.kuerzel !== '0bg'));
     assert.throws(
-      () => speichereBezahlstufen(db, neu.filter((s) => s.kuerzel !== '0bg')),
-      (f: unknown) => f instanceof EingabeFehler && /0bg.*1 Auftrag/.test(f.message),
+      () => speichereBezahlstufen(db, neu.filter((s) => s.kuerzel !== '0b')),
+      (f: unknown) => f instanceof EingabeFehler && /„0b“.*1 Auftrag/.test(f.message),
     );
     assert.throws(
-      () => speichereBezahlstufen(db, neu.map((s) => (s.kuerzel === '0bg' ? { ...s, kuerzel: '0bw' } : s))),
+      () => speichereBezahlstufen(db, neu.map((s) => (s.kuerzel === '0b' ? { ...s, kuerzel: '0bw' } : s))),
       EingabeFehler,
     );
     assert.throws(() => speichereBezahlstufen(db, [{ kuerzel: '', titel: 'x' }]), EingabeFehler);
@@ -86,23 +101,23 @@ test('Server: geändertes Kürzel wird in alle Aufträge der Stufe übernommen',
   const db = oeffneDb(':memory:');
   try {
     const kunde = legeKundeAn(db, { name: 'Muster Max' });
-    for (const bez of ['0b', ' 0B ', '0bg', 'x', 'später']) legeAuftragAn(db, { kundeId: kunde.id, bez });
+    for (const bez of ['0', ' 0 ', '0b', 'x', 'später']) legeAuftragAn(db, { kundeId: kunde.id, bez });
     const bezWerte = () => (db.prepare('SELECT bez FROM auftraege ORDER BY id').all() as { bez: string }[]).map((z) => z.bez);
     const mitVorher = (stufen: Bezahlstufe[]) => stufen.map((s) => ({ ...s, vorher: s.kuerzel }));
 
-    // 0b heißt jetzt "o"; auch abweichende Schreibweisen werden umgestellt.
-    const umbenannt = mitVorher(STANDARD).map((s) => (s.kuerzel === '0b' ? { ...s, kuerzel: 'o' } : s));
+    // 0 heißt jetzt "o"; auch abweichende Schreibweisen werden umgestellt.
+    const umbenannt = mitVorher(STANDARD).map((s) => (s.kuerzel === '0' ? { ...s, kuerzel: 'o' } : s));
     assert.equal(speichereBezahlstufen(db, umbenannt).umbenannt, 2);
-    assert.deepEqual(bezWerte(), ['o', 'o', '0bg', 'x', 'später']);
+    assert.deepEqual(bezWerte(), ['o', 'o', '0b', 'x', 'später']);
     assert.equal(findeStufe(ladeBezahlstufen(db), 'o')?.titel, 'offen');
 
     // Zwei Kürzel tauschen geht in einem Schritt.
     const getauscht = mitVorher(ladeBezahlstufen(db)).map((s) =>
-      s.kuerzel === 'o' ? { ...s, kuerzel: '0bg' } : s.kuerzel === '0bg' ? { ...s, kuerzel: 'o' } : s,
+      s.kuerzel === 'o' ? { ...s, kuerzel: '0b' } : s.kuerzel === '0b' ? { ...s, kuerzel: 'o' } : s,
     );
     assert.equal(speichereBezahlstufen(db, getauscht).umbenannt, 3);
-    assert.deepEqual(bezWerte(), ['0bg', '0bg', 'o', 'x', 'später']);
-    assert.equal(findeStufe(ladeBezahlstufen(db), '0bg')?.titel, 'offen');
+    assert.deepEqual(bezWerte(), ['0b', '0b', 'o', 'x', 'später']);
+    assert.equal(findeStufe(ladeBezahlstufen(db), '0b')?.titel, 'offen');
 
     // Ohne Änderung am Kürzel bleiben die Aufträge unberührt.
     assert.equal(speichereBezahlstufen(db, mitVorher(ladeBezahlstufen(db))).umbenannt, 0);
@@ -110,7 +125,7 @@ test('Server: geändertes Kürzel wird in alle Aufträge der Stufe übernommen',
     // Eine bisherige Stufe darf nicht zwei neuen zugeordnet werden.
     const doppelt = [...mitVorher(ladeBezahlstufen(db)), { ...STANDARD[0], kuerzel: 'n', vorher: 'x' }];
     assert.throws(() => speichereBezahlstufen(db, doppelt), EingabeFehler);
-    assert.deepEqual(bezWerte(), ['0bg', '0bg', 'o', 'x', 'später']);
+    assert.deepEqual(bezWerte(), ['0b', '0b', 'o', 'x', 'später']);
   } finally {
     db.close();
   }

@@ -255,6 +255,26 @@ export function aendereKunde(db: DatabaseSync, id: number, eingabe: Partial<Kund
   return ladeKunde(db, id);
 }
 
+export function zaehleAuftraegeVonKunde(db: DatabaseSync, kundeId: number): number {
+  return (db.prepare('SELECT count(*) AS n FROM auftraege WHERE kunde_id = ?').get(kundeId) as { n: number }).n;
+}
+
+/** Löscht einen Kunden; seine Aufträge gehen mit. Gibt zurück, wie viele es waren. */
+export function loescheKunde(db: DatabaseSync, id: number): { auftraege: number } {
+  ladeKunde(db, id);
+  const auftraege = zaehleAuftraegeVonKunde(db, id);
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM auftraege WHERE kunde_id = ?').run(id);
+    db.prepare('DELETE FROM kunden WHERE id = ?').run(id);
+    db.exec('COMMIT');
+  } catch (fehler) {
+    db.exec('ROLLBACK');
+    throw fehler;
+  }
+  return { auftraege };
+}
+
 const AUFTRAG_SPALTEN = [
   'kunde_id',
   'datum',

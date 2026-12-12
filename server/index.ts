@@ -16,7 +16,9 @@ import {
   legeAuftragAn,
   legeKundeAn,
   loescheAuftrag,
+  loescheKunde,
   speichereBezahlstufen,
+  zaehleAuftraegeVonKunde,
 } from './repo.ts';
 
 const PORT = Number(process.env.PORT ?? 5180);
@@ -112,6 +114,13 @@ async function behandleApi(req: IncomingMessage, res: ServerResponse, pfad: stri
   if (bereich === 'kunden') {
     if (methode === 'POST' && id === undefined) return sendeJson(res, 201, legeKundeAn(db, await leseJson(req)));
     if (methode === 'PUT' && id !== undefined) return sendeJson(res, 200, aendereKunde(db, id, await leseJson(req)));
+    if (methode === 'DELETE' && id !== undefined) {
+      // Hängen Aufträge am Kunden, gehen sie mit; vorher den ganzen Stand sichern.
+      if (zaehleAuftraegeVonKunde(db, id) > 0) {
+        sichereDb(db, `vor-kunde-loeschen-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+      }
+      return sendeJson(res, 200, loescheKunde(db, id));
+    }
   }
 
   if (bereich === 'auftraege') {

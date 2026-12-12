@@ -1,8 +1,9 @@
 // Filtern, Sortieren und Summieren der Auftragstabelle. Bewusst ohne React,
 // damit die Logik für sich getestet werden kann.
 
-import { leseZahl } from './format.ts';
-import type { Spalte, Zeile } from './spalten.ts';
+import type { Bezahlstufe } from '../shared/bezahlung.ts';
+import { fuerEingabe, leseZahl } from './format.ts';
+import type { Spalte, Vorschlaege, Zeile } from './spalten.ts';
 
 export type BezFilter = 'alle' | 'offen' | 'bezahlt';
 
@@ -233,12 +234,12 @@ export function passendeArtikel(liste: Artikelwert[], eingabe: string, hoechsten
     .slice(0, hoechstens);
 }
 
-/** Vorkommende Werte der Spalte "Bestellung" in ihrer häufigsten Schreibweise, häufigste zuerst. */
-export function bestellWerte(zeilen: Zeile[]): { wert: string; anzahl: number }[] {
+/** Vorkommende Werte einer Spalte in ihrer häufigsten Schreibweise, häufigste zuerst. */
+export function haeufigeWerte(zeilen: Zeile[], wertVon: (z: Zeile) => string): { wert: string; anzahl: number }[] {
   // Je Wert die Schreibweisen zählen, damit "Lager" und "lager" ein Eintrag werden.
   const gezaehlt = new Map<string, Map<string, number>>();
   for (const z of zeilen) {
-    const wert = z.a.bestellung.trim();
+    const wert = wertVon(z).trim();
     if (!wert) continue;
     let schreibweisen = gezaehlt.get(klein(wert));
     if (!schreibweisen) gezaehlt.set(klein(wert), (schreibweisen = new Map()));
@@ -251,4 +252,31 @@ export function bestellWerte(zeilen: Zeile[]): { wert: string; anzahl: number }[
       return { wert: haeufigste, anzahl };
     })
     .sort((a, b) => b.anzahl - a.anzahl || SPRACHVERGLEICH.compare(a.wert, b.wert));
+}
+
+/** Vorkommende Werte der Spalte "Bestellung" in ihrer häufigsten Schreibweise, häufigste zuerst. */
+export function bestellWerte(zeilen: Zeile[]): { wert: string; anzahl: number }[] {
+  return haeufigeWerte(zeilen, (z) => z.a.bestellung);
+}
+
+/** Höchstens so viele Vorschläge je Spalte, damit die Liste beim Tippen schnell bleibt. */
+const MAX_VORSCHLAEGE = 300;
+const TEXTFELDER_MIT_VORSCHLAG = ['artikel', 'tel', 'bestellung', 'tel2', 'lager', 'notiz'] as const;
+
+/**
+ * Vorschläge beim Eintippen in der Tabelle für alle bearbeitbaren Spalten außer
+ * Datum (dafür gibt es den Kalender) und den Preisen: die bisher eingetragenen
+ * Werte, häufigste zuerst; bei "bez." die eingestellten Bezahlstufen.
+ */
+export function tabellenVorschlaege(zeilen: Zeile[], bezahlstufen: Bezahlstufe[]): Vorschlaege {
+  const haeufigste = (wertVon: (z: Zeile) => string) =>
+    haeufigeWerte(zeilen, wertVon)
+      .slice(0, MAX_VORSCHLAEGE)
+      .map(({ wert }) => ({ wert }));
+  const vorschlaege: Vorschlaege = {
+    stk: haeufigste((z) => fuerEingabe(z.a.stk)),
+    bez: bezahlstufen.map((s) => ({ wert: s.kuerzel, info: s.titel })),
+  };
+  for (const feld of TEXTFELDER_MIT_VORSCHLAG) vorschlaege[feld] = haeufigste((z) => z.a[feld]);
+  return vorschlaege;
 }

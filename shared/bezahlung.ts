@@ -23,14 +23,31 @@ export interface StufeMitVorher extends Bezahlstufe {
 export const WEISS = '#ffffff';
 /** Grün der Markierung in der Excel-Tabelle */
 export const EXCEL_GRUEN = '#92d050';
+export const ROT = '#f8696b';
 
-/** Ausgangsstand, solange nichts geändert wurde. Wie in Excel gilt nur "x" als bezahlt. */
+/**
+ * Ausgangsstand, solange nichts geändert wurde. Die Buchstaben stehen für
+ * offen (0), bekommen (b), geliefert (g) und bezahlt (b). Wie in Excel zählt nur
+ * "x" (abgeschlossen) als bezahlt.
+ */
 export const STANDARD_BEZAHLSTUFEN: Bezahlstufe[] = [
-  { kuerzel: '0b', titel: 'offen', kurz: 'offen', farbe: WEISS, bezahlt: false },
-  { kuerzel: '0bg', titel: 'offen – bekommen', kurz: 'bekommen', farbe: EXCEL_GRUEN, bezahlt: false },
-  { kuerzel: '0bgb', titel: 'offen – bekommen und bezahlt', kurz: 'bek. + bez.', farbe: WEISS, bezahlt: false },
-  { kuerzel: 'x', titel: 'bezahlt', kurz: 'bezahlt', farbe: WEISS, bezahlt: true },
+  { kuerzel: '0', titel: 'offen', kurz: 'offen', farbe: ROT, bezahlt: false },
+  { kuerzel: '0b', titel: 'offen – bekommen', kurz: 'bekommen', farbe: EXCEL_GRUEN, bezahlt: false },
+  { kuerzel: '0bg', titel: 'offen – bekommen und geliefert', kurz: 'bek. + gel.', farbe: WEISS, bezahlt: false },
+  { kuerzel: 'x', titel: 'abgeschlossen', kurz: 'x', farbe: WEISS, bezahlt: true },
+  { kuerzel: '0bb', titel: 'offen - bekommen und bezahlt', kurz: 'bek. + bez.', farbe: WEISS, bezahlt: false },
 ];
+
+/**
+ * Kürzel der Excel-Tabelle und ihre Stufe im Programm: In Excel hieß "0b" offen
+ * und "0bg" bekommen; "0bgb" und "x" bedeuten dasselbe wie hier.
+ */
+const AUS_EXCEL: Record<string, string> = { '0b': '0', '0bg': '0b', '0bgb': '0bb' };
+
+/** Übersetzt einen Eintrag der Excel-Spalte "bez."; andere Einträge bleiben, wie sie sind. */
+export function kuerzelAusExcel(bez: string): string {
+  return AUS_EXCEL[kuerzelSchluessel(bez)] ?? bez;
+}
 
 export const MAX_STUFEN = 12;
 const MAX_KUERZEL = 10;

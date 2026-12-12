@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { EXCEL_GRUEN, MAX_STUFEN, WEISS, kuerzelSchluessel, pruefeBezahlstufen } from '../../shared/bezahlung.ts';
+import { EXCEL_GRUEN, MAX_STUFEN, ROT, WEISS, kuerzelSchluessel, pruefeBezahlstufen } from '../../shared/bezahlung.ts';
 import type { Bezahlstufe, StufeMitVorher } from '../../shared/bezahlung.ts';
 import { ganzzahl } from '../format.ts';
 import { BezMarke } from './BezMarke.tsx';
@@ -18,7 +18,7 @@ const FARBEN = [
   { name: 'Gelb', wert: '#ffeb84' },
   { name: 'Orange', wert: '#ffc000' },
   { name: 'Hellrot', wert: '#ffc7ce' },
-  { name: 'Rot', wert: '#f8696b' },
+  { name: 'Rot', wert: ROT },
   { name: 'Blau', wert: '#9dc3e6' },
   { name: 'Lila', wert: '#cdb4f0' },
   { name: 'Grau', wert: '#d9d9d9' },

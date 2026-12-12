@@ -66,8 +66,19 @@ export interface Spalte {
   feld?: EditierbaresFeld;
   /** Ergebnis einer Formel – wird nicht eingegeben, sondern berechnet. */
   berechnet?: boolean;
+  /** Ursprünglicher Titel, wenn die Spalte umbenannt wurde */
+  urTitel?: string;
   hervorgehoben?: boolean;
 }
+
+/** Vorschlag beim Eintippen in eine Zelle; info steht daneben, z. B. die Bezeichnung einer Bezahlstufe. */
+export interface Vorschlag {
+  wert: string;
+  info?: string;
+}
+
+/** Vorschläge beim Eintippen je Spalten-id, z. B. { bestellung: [{ wert: 'Lager' }, …] } */
+export type Vorschlaege = Partial<Record<string, Vorschlag[]>>;
 
 function textSpalte(id: EditierbaresFeld & keyof Auftrag, titel: string, breite: number, hinweis?: string): Spalte {
   return {

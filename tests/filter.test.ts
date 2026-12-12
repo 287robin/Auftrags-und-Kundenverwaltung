@@ -15,6 +15,7 @@ import {
   passtZurSpalte,
   sortiere,
   summiere,
+  tabellenVorschlaege,
 } from '../src/filter.ts';
 import { leseZahl } from '../src/format.ts';
 import { SPALTEN } from '../src/spalten.ts';
@@ -164,27 +165,29 @@ test('Artikelvorschläge: Schreibweisen zusammengefasst, alle Wörter müssen pa
 
 test('Bezahlstufen: zählen als offen und sind in der Filterzeile auffindbar', () => {
   const zeilen = [
-    zeile('A', { bez: '0b' }),
-    zeile('B', { bez: '0bg' }),
-    zeile('C', { bez: '0bgb' }),
-    zeile('D', { bez: 'x' }),
+    zeile('A', { bez: '0' }),
+    zeile('B', { bez: '0b' }),
+    zeile('C', { bez: '0bg' }),
+    zeile('D', { bez: '0bb' }),
+    zeile('E', { bez: 'x' }),
   ];
   const s = summiere(zeilen);
-  assert.equal(s.offenAnzahl, 3);
+  assert.equal(s.offenAnzahl, 4);
   assert.deepEqual(s.offenJeStufe, [
     ['offen', 1],
     ['bekommen', 1],
+    ['bek. + gel.', 1],
     ['bek. + bez.', 1],
   ]);
-  assert.equal(offenAufteilung(s), '1 offen · 1 bekommen · 1 bek. + bez.');
+  assert.equal(offenAufteilung(s), '1 offen · 1 bekommen · 1 bek. + gel. · 1 bek. + bez.');
   const bez = spalte('bez');
   assert.deepEqual(
     zeilen.filter((z) => passtZurSpalte(bez, z, 'bekommen')).map((z) => z.kunde),
-    ['B', 'C'],
+    ['B', 'C', 'D'],
   );
   assert.deepEqual(
-    zeilen.filter((z) => passtZurSpalte(bez, z, '0b')).map((z) => z.kunde),
-    ['A', 'B', 'C'],
+    zeilen.filter((z) => passtZurSpalte(bez, z, 'geliefert')).map((z) => z.kunde),
+    ['C'],
   );
 });
 
@@ -193,7 +196,7 @@ test('Eigene Bezahlstufen: was als bezahlt markiert ist, zählt nicht als offen'
     ...STANDARD_BEZAHLSTUFEN,
     { kuerzel: 'ü', titel: 'überwiesen', kurz: 'überwiesen', farbe: '#9dc3e6', bezahlt: true },
   ];
-  const zeilen = [zeile('A', { bez: 'ü' }), zeile('B', { bez: '0b' }), zeile('C', { bez: 'später' })].map((z) => ({
+  const zeilen = [zeile('A', { bez: 'ü' }), zeile('B', { bez: '0' }), zeile('C', { bez: 'später' })].map((z) => ({
     ...z,
     stufe: findeStufe(stufen, z.a.bez),
   }));
@@ -203,4 +206,32 @@ test('Eigene Bezahlstufen: was als bezahlt markiert ist, zählt nicht als offen'
   assert.equal(offenAufteilung(s), '1 offen · 1 später');
   const offen = filtere(zeilen, SPALTEN, { ...LEERER_FILTER, bez: 'offen' }).map((z) => z.kunde);
   assert.deepEqual(offen, ['B', 'C']);
+});
+
+test('Vorschläge in der Tabelle: häufigste Werte je Spalte, Bezahlstufen mit Bezeichnung, keine Preise', () => {
+  const v = tabellenVorschlaege(
+    [
+      zeile('A', { stk: 4, lager: 'Halle 2', notiz: 'eilt' }),
+      zeile('B', { stk: 2, lager: 'halle 2', notiz: '' }),
+      zeile('C', { stk: 4, lager: 'Halle 2', notiz: 'Montage vereinbart' }),
+      zeile('D', { stk: 1.5, lager: 'Keller' }),
+    ],
+    STANDARD_BEZAHLSTUFEN,
+  );
+  assert.deepEqual(
+    v.stk?.map((x) => x.wert),
+    ['4', '1,5', '2'],
+  );
+  // Gleiche Werte in anderer Schreibweise sind ein Vorschlag, in der häufigsten Schreibweise.
+  assert.deepEqual(
+    v.lager?.map((x) => x.wert),
+    ['Halle 2', 'Keller'],
+  );
+  assert.deepEqual(
+    v.notiz?.map((x) => x.wert),
+    ['eilt', 'Montage vereinbart'],
+  );
+  assert.deepEqual(v.bez?.[0], { wert: '0', info: 'offen' });
+  assert.equal(v.bez?.length, STANDARD_BEZAHLSTUFEN.length);
+  for (const preis of ['ekNetto', 'vkNetto', 'vkBrutto', 'vkGesamt', 'datum']) assert.equal(v[preis], undefined, preis);
 });

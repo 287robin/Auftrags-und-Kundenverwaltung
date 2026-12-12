@@ -1,0 +1,87 @@
+// Zeilen auswählen wie in Excel: Klick, Umschalt+Klick für einen Bereich,
+// Strg+Klick zum Hinzufügen oder Entfernen. Für die Auswahl werden je Spalte
+// Summen gebildet, wie Excel sie unten in der Statusleiste zeigt.
+
+import { anzahl, geld } from './format.ts';
+import type { Spalte, Zeile } from './spalten.ts';
+
+export type Auswahl = ReadonlySet<number>;
+
+export const KEINE_AUSWAHL: Auswahl = new Set();
+
+/** Nummern aller Aufträge zwischen von und bis (beide eingeschlossen) in der angezeigten Reihenfolge. */
+export function bereich(zeilen: readonly Zeile[], von: number, bis: number): number[] {
+  const ende = zeilen.findIndex((z) => z.a.id === bis);
+  if (ende < 0) return [];
+  const anfang = zeilen.findIndex((z) => z.a.id === von);
+  // Ist der Anfang nicht mehr zu sehen (Filter), zählt nur die angeklickte Zeile.
+  if (anfang < 0) return [bis];
+  const [unten, oben] = anfang <= ende ? [anfang, ende] : [ende, anfang];
+  return zeilen.slice(unten, oben + 1).map((z) => z.a.id);
+}
+
+/** basis plus der Bereich von–bis */
+export function mitBereich(basis: Auswahl, zeilen: readonly Zeile[], von: number, bis: number): Auswahl {
+  const neu = new Set(basis);
+  for (const id of bereich(zeilen, von, bis)) neu.add(id);
+  return neu;
+}
+
+/** Strg+Klick: eine Zeile hinzufügen oder wieder entfernen */
+export function umgeschaltet(basis: Auswahl, id: number): Auswahl {
+  const neu = new Set(basis);
+  if (!neu.delete(id)) neu.add(id);
+  return neu;
+}
+
+export interface SpaltenSumme {
+  summe: number;
+  /** Zahl der Zellen mit einem Wert, für den Mittelwert */
+  werte: number;
+}
+
+export interface AuswahlSummen {
+  /** Ausgewählte Zeilen, die gerade zu sehen sind, in angezeigter Reihenfolge */
+  zeilen: Zeile[];
+  /** Summe je Zahlenspalte; Spalten ohne einen einzigen Wert fehlen. */
+  summen: Map<string, SpaltenSumme>;
+}
+
+/**
+ * Summen der ausgewählten Zeilen je Zahlenspalte. Wie in Excel zählen nur
+ * Zeilen, die gerade zu sehen sind – herausgefilterte bleiben außen vor.
+ */
+export function auswahlSummen(zeilen: readonly Zeile[], spalten: readonly Spalte[], auswahl: Auswahl): AuswahlSummen {
+  const summen = new Map<string, SpaltenSumme>();
+  if (auswahl.size === 0) return { zeilen: [], summen };
+  const gewaehlt = zeilen.filter((z) => auswahl.has(z.a.id));
+  for (const s of spalten) {
+    if (s.art !== 'zahl') continue;
+    let summe = 0;
+    let werte = 0;
+    for (const z of gewaehlt) {
+      const wert = s.wert(z);
+      if (typeof wert === 'number' && Number.isFinite(wert)) {
+        summe += wert;
+        werte += 1;
+      }
+    }
+    // Auf Cent runden, damit sich keine Rundungsreste aus vielen Beträgen zeigen.
+    if (werte > 0) summen.set(s.id, { summe: Math.round(summe * 100) / 100, werte });
+  }
+  return { zeilen: gewaehlt, summen };
+}
+
+/** Eine Summe so geschrieben wie die Werte ihrer Spalte */
+export function summeText(spalte: Spalte, wert: number): string {
+  return spalte.id === 'stk' ? anzahl(wert) : geld(wert);
+}
+
+/**
+ * Die Zeilen als Text mit Tabulatoren, wie Excel ihn beim Kopieren liefert –
+ * so lassen sie sich in Excel oder eine E-Mail einfügen.
+ */
+export function alsTabText(zeilen: readonly Zeile[], spalten: readonly Spalte[]): string {
+  const zelle = (s: Spalte, z: Zeile) => (s.id === 'bez' ? z.a.bez : s.text(z)).replace(/[\t\r\n]+/g, ' ');
+  return zeilen.map((z) => spalten.map((s) => zelle(s, z)).join('\t')).join('\r\n');
+}

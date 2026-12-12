@@ -1,0 +1,86 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { STANDARD_BEZAHLSTUFEN, findeStufe } from '../shared/bezahlung.ts';
+import { berechne } from '../shared/calc.ts';
+import type { Auftrag } from '../shared/types.ts';
+import {
+  KEINE_AUSWAHL,
+  alsTabText,
+  auswahlSummen,
+  bereich,
+  mitBereich,
+  summeText,
+  umgeschaltet,
+} from '../src/auswahl.ts';
+import { SPALTEN } from '../src/spalten.ts';
+import type { Zeile } from '../src/spalten.ts';
+
+function zeile(id: number, kunde: string, teil: Partial<Auftrag> = {}): Zeile {
+  const a: Auftrag = {
+    id,
+    kundeId: 1,
+    position: id,
+    datum: '2026-01-01',
+    stk: 4,
+    artikel: 'Winterreifen 205/55 R16',
+    artikelLink: null,
+    ekNetto: 50,
+    vkNetto: 100,
+    vkBrutto: 120,
+    vkGesamtManuell: null,
+    bez: 'x',
+    tel: '',
+    bestellung: '',
+    tel2: '',
+    lager: '',
+    notiz: '',
+    ...teil,
+  };
+  return { a, kunde, b: berechne(a), stufe: findeStufe(STANDARD_BEZAHLSTUFEN, a.bez) };
+}
+
+// Angezeigte Reihenfolge, nicht nach Nummer sortiert – wie nach einem Sortieren
+const ZEILEN = [zeile(7, 'Muster Max'), zeile(3, 'Beispiel Erika', { stk: 2 }), zeile(9, 'Huber Bau', { ekNetto: null }), zeile(1, 'Test Tom')];
+const spalte = (id: string) => SPALTEN.find((s) => s.id === id)!;
+
+test('Bereich folgt der angezeigten Reihenfolge, egal in welche Richtung gezogen wird', () => {
+  assert.deepEqual(bereich(ZEILEN, 3, 1), [3, 9, 1]);
+  assert.deepEqual(bereich(ZEILEN, 1, 3), [3, 9, 1]);
+  assert.deepEqual(bereich(ZEILEN, 7, 7), [7]);
+  // Anfang herausgefiltert: nur die angeklickte Zeile
+  assert.deepEqual(bereich(ZEILEN, 42, 9), [9]);
+  assert.deepEqual(bereich(ZEILEN, 7, 42), []);
+});
+
+test('Strg+Klick fügt hinzu und entfernt wieder; Umschalt+Strg ergänzt einen Bereich', () => {
+  let a = mitBereich(KEINE_AUSWAHL, ZEILEN, 7, 7);
+  a = umgeschaltet(a, 1);
+  assert.deepEqual([...a].sort(), [1, 7]);
+  a = umgeschaltet(a, 7);
+  assert.deepEqual([...a], [1]);
+  a = mitBereich(a, ZEILEN, 7, 3);
+  assert.deepEqual([...a].sort(), [1, 3, 7]);
+  assert.equal(KEINE_AUSWAHL.size, 0);
+});
+
+test('Summen je Zahlenspalte nur über ausgewählte und sichtbare Zeilen', () => {
+  const { zeilen, summen } = auswahlSummen(ZEILEN, SPALTEN, new Set([7, 3, 9, 99]));
+  assert.deepEqual(
+    zeilen.map((z) => z.a.id),
+    [7, 3, 9],
+  );
+  assert.deepEqual(summen.get('stk'), { summe: 10, werte: 3 });
+  // Leerer Netto EK zählt nicht mit, auch nicht für den Mittelwert
+  assert.deepEqual(summen.get('ekNetto'), { summe: 100, werte: 2 });
+  assert.equal(summen.get('vkGesamt')?.summe, 1200);
+  assert.equal(summen.has('artikel'), false);
+  assert.equal(summeText(spalte('stk'), 10), '10');
+  assert.equal(summeText(spalte('vkGesamt'), 1200), '€ 1.200,00');
+  assert.equal(auswahlSummen(ZEILEN, SPALTEN, KEINE_AUSWAHL).zeilen.length, 0);
+});
+
+test('Kopieren liefert Text mit Tabulatoren wie Excel, bez. als Kürzel', () => {
+  const spalten = ['kunde', 'stk', 'bez', 'notiz'].map(spalte);
+  const text = alsTabText([zeile(5, 'Muster Max', { notiz: 'Zeile 1\nZeile 2' }), zeile(6, 'Test Tom', { bez: '0b' })], spalten);
+  assert.equal(text, 'Muster Max\t4\tx\tZeile 1 Zeile 2\r\nTest Tom\t4\t0b\t');
+});

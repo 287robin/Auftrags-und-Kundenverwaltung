@@ -31,6 +31,8 @@ export const api = {
   },
   kundeAnlegen: (k: KundeEingabe) => anfrage<Kunde>('kunden', 'POST', k),
   kundeAendern: (id: number, k: KundeEingabe) => anfrage<Kunde>(`kunden/${id}`, 'PUT', k),
+  /** auftraege: Zahl der mitgelöschten Aufträge */
+  kundeLoeschen: (id: number) => anfrage<{ auftraege: number }>(`kunden/${id}`, 'DELETE'),
   auftragAnlegen: (a: AuftragEingabe) => anfrage<Auftrag>('auftraege', 'POST', a),
   auftragAendern: (id: number, a: AuftragEingabe) => anfrage<Auftrag>(`auftraege/${id}`, 'PUT', a),
   auftragLoeschen: (id: number) => anfrage<{ ok: true }>(`auftraege/${id}`, 'DELETE'),

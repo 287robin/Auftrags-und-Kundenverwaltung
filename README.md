@@ -29,7 +29,9 @@ Dateneingabe zu ergänzen.
 - Tabelle mit allen Spalten der Excel-Vorlage, fixierter Kundenspalte und
   flüssigem Scrollen auch bei mehreren tausend Zeilen
 - Bearbeiten direkt in der Zelle per Doppelklick oder im Dialog; Tab springt
-  wie in Excel in die nächste Zelle der Zeile
+  wie in Excel in die nächste Zelle der Zeile. Beim Eintippen schlägt jede
+  Spalte außer Datum und Preisen die bisher eingetragenen Werte vor, häufigste
+  zuerst; bei `bez.` die Bezahlstufen mit ihrer Bezeichnung
 - Unter den Aufträgen stehen wie in Excel immer fünf freie Zeilen. Ein Klick
   in eine Zelle genügt, um einen neuen Auftrag Spalte für Spalte einzutippen;
   Formeln wie `inkl.EK` rechnen dabei schon mit. Sobald der Kunde eingetragen
@@ -38,6 +40,14 @@ Dateneingabe zu ergänzen.
 - Volltextsuche, Zeitraum, Bezahlstatus und Bestellquelle als Filter
 - Filterzeile je Spalte: Text, Zahlenvergleiche (`>100`, `<=50`), Bereiche
   (`100-200`) und `leer`
+- Zeilen auswählen wie in Excel: Klick, Umschalt+Klick für einen Bereich,
+  Strg+Klick zum Hinzufügen, Ziehen mit gedrückter Maustaste, Strg+A für
+  alle. Unten erscheinen die Summen der Auswahl unter der jeweiligen Spalte
+  (Mittelwert im Tooltip); Strg+C kopiert die Zeilen zum Einfügen in Excel,
+  Esc hebt die Auswahl auf
+- Rechtsklick auf eine Überschrift öffnet ein Menü: Spalte umbenennen,
+  sortieren, ausblenden und ausgeblendete Spalten wieder einblenden. Namen
+  gelten in beiden Tabellen, Ausblenden je Tabelle; gespeichert im Browser
 - Sortieren per Klick auf die Überschrift. Standard wie in Excel: nach
   Datum, die neuesten Aufträge unten; die Tabelle beginnt am Ende
 - Kennzahlen der aktuellen Auswahl über der Tabelle: Aufträge, Umsatz,
@@ -48,10 +58,10 @@ Dateneingabe zu ergänzen.
   Breitenverhältnis – und rechnen live mit denselben Formeln
 - Artikel werden beim Tippen aus den bisherigen Aufträgen vorgeschlagen,
   mit Häufigkeit und letztem Verkauf; Auswahl auch per Pfeiltasten
-- Bezahlung in Stufen, ab Werk wie in Excel: `0b` offen · `0bg` offen –
-  bekommen · `0bgb` offen – bekommen und bezahlt · `x` bezahlt. In der
-  Tabelle ist „offen – bekommen“ grün markiert, alle anderen weiß; nur `x`
-  zählt als bezahlt.
+- Bezahlung in Stufen: `0` offen (rot) · `0b` offen – bekommen (grün) ·
+  `0bg` offen – bekommen und geliefert · `x` abgeschlossen · `0bb` offen –
+  bekommen und bezahlt. Wie in Excel zählt nur `x` als bezahlt, alle anderen
+  bei den Summen und beim Filter „Offen“ als offen.
 - Über das Zahnrad bei „Bezahlung“ im Auftragsdialog lassen sich die Stufen
   einstellen: Bezeichnung, Text in der Liste, Farbe, Reihenfolge und ob eine
   Stufe als bezahlt zählt. Auch das Kürzel ist änderbar; es wird dann in
@@ -62,6 +72,9 @@ Dateneingabe zu ergänzen.
 
 - Neue Kunden entstehen direkt beim Anlegen eines Auftrags; bearbeiten und
   nach Name oder Telefon suchen in der Kundenansicht
+- Kunden löschen im Dialog „Bearbeiten“ nach Rückfrage. Hat der Kunde
+  Aufträge, nennt die Rückfrage ihre Zahl; sie werden mitgelöscht, vorher
+  legt das Programm eine Sicherung der Datenbank an
 - Kennzahlen je Kunde (Umsatz, Deckungsbeitrag, offen, letzter Auftrag)
 - Neue Bestellung direkt beim Kunden anlegen; im Auftragsdialog werden
   bestehende Kunden beim Tippen vorgeschlagen
@@ -89,6 +102,7 @@ Dateneingabe zu ergänzen.
 | Makro: leeres Datum wird mit heute gefüllt        | Vorbelegung bei neuem Auftrag und beim Bearbeiten leerer Zellen    |
 | Von Hand überschriebener Gesamtpreis              | eigenes Feld, in der Tabelle mit Punkt markiert                    |
 | Grüne Markierung in der Spalte `bez.`             | Farbe je Bezahlstufe, einstellbar; Filter „Offen“                  |
+| Kürzel `0b`, `0bg`, `0bgb` in der Spalte `bez.`   | beim Import übersetzt in `0`, `0b`, `0bb` – `kuerzelAusExcel()`    |
 | Autofilter                                        | Filterleiste und Filterzeile je Spalte                             |
 | Leere Zeilen unter der Liste für neue Aufträge    | fünf freie Zeilen, die beim Eintragen immer nachrücken             |
 

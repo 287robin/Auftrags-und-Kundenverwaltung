@@ -16,8 +16,10 @@ import type { BezFilter, Filter, Sortierung } from '../filter.ts';
 import { anzahl, ganzzahl, geld, prozent } from '../format.ts';
 import { KENNZAHLEN } from '../kennzahlen.ts';
 import type { KennzahlId } from '../kennzahlen.ts';
+import { mitName, mitSichtbarkeit, wendeAn } from '../spaltenAnsicht.ts';
+import type { SpaltenAnsicht } from '../spaltenAnsicht.ts';
 import { SPALTEN } from '../spalten.ts';
-import type { Zeile } from '../spalten.ts';
+import type { Vorschlaege, Zeile } from '../spalten.ts';
 import { IconEuro, IconPaket, IconSchliessen, IconStapel, IconSuche, IconTrend, IconUhr } from './Icons.tsx';
 import { Kennzahl } from './Kennzahl.tsx';
 import { Tabelle } from './Tabelle.tsx';
@@ -32,6 +34,11 @@ interface Props {
   onAendern: (a: Auftrag, aenderung: Partial<AuftragEingabe>) => Promise<void>;
   /** Freie Zeilen unter der Tabelle für neue Aufträge */
   freieZeilen: FreieZeilen;
+  /** Vorschläge beim Eintippen in der Tabelle, wie im Auftragsdialog */
+  vorschlaege: Vorschlaege;
+  /** Eigene Spaltennamen und ausgeblendete Spalten */
+  spaltenAnsicht: SpaltenAnsicht;
+  onSpaltenAnsicht: (a: SpaltenAnsicht) => void;
 }
 
 const BEZ_AUSWAHL: { wert: BezFilter; titel: string }[] = [
@@ -40,7 +47,17 @@ const BEZ_AUSWAHL: { wert: BezFilter; titel: string }[] = [
   { wert: 'bezahlt', titel: 'Bezahlt' },
 ];
 
-export function AuftraegeAnsicht({ zeilen, ausgeblendet, onOeffnen, onKunde, onAendern, freieZeilen }: Props) {
+export function AuftraegeAnsicht({
+  zeilen,
+  ausgeblendet,
+  onOeffnen,
+  onKunde,
+  onAendern,
+  freieZeilen,
+  vorschlaege,
+  spaltenAnsicht,
+  onSpaltenAnsicht,
+}: Props) {
   const [filter, setFilter] = useState<Filter>(LEERER_FILTER);
   const [sortierung, setSortierung] = useState<Sortierung>(STANDARD_SORTIERUNG);
   // Beim Tippen bleibt das Eingabefeld flüssig, die Tabelle zieht kurz danach nach.
@@ -59,6 +76,18 @@ export function AuftraegeAnsicht({ zeilen, ausgeblendet, onOeffnen, onKunde, onA
     [zeilen, verzoegert, sortierung],
   );
   const summen = useMemo(() => summiere(sichtbar), [sichtbar]);
+  const spalten = useMemo(() => wendeAn(SPALTEN, spaltenAnsicht, 'auftraege'), [spaltenAnsicht]);
+
+  function schalteSpalten(ids: string[], zeigen: boolean) {
+    let neu = spaltenAnsicht;
+    for (const id of ids) neu = mitSichtbarkeit(neu, 'auftraege', id, zeigen);
+    if (!zeigen) {
+      // Filter und Sortierung einer ausgeblendeten Spalte würden unsichtbar weiterwirken.
+      setFilter((f) => ({ ...f, spalten: Object.fromEntries(Object.entries(f.spalten).filter(([id]) => !ids.includes(id))) }));
+      if (ids.includes(sortierung.spalte)) setSortierung(STANDARD_SORTIERUNG);
+    }
+    onSpaltenAnsicht(neu);
+  }
 
   const setze = (teil: Partial<Filter>) => setFilter((f) => ({ ...f, ...teil }));
   const gewaehltesJahr =
@@ -183,7 +212,7 @@ export function AuftraegeAnsicht({ zeilen, ausgeblendet, onOeffnen, onKunde, onA
 
       <Tabelle
         zeilen={sichtbar}
-        spalten={SPALTEN}
+        spalten={spalten.sichtbar}
         sortierung={sortierung}
         onSortierung={setSortierung}
         spaltenFilter={filter.spalten}
@@ -192,6 +221,12 @@ export function AuftraegeAnsicht({ zeilen, ausgeblendet, onOeffnen, onKunde, onA
         onKunde={onKunde}
         onAendern={onAendern}
         freieZeilen={freieZeilen}
+        vorschlaege={vorschlaege}
+        spaltenAktionen={{
+          ausgeblendet: spalten.ausgeblendet,
+          onUmbenennen: (id, name) => onSpaltenAnsicht(mitName(spaltenAnsicht, id, name)),
+          onSichtbar: schalteSpalten,
+        }}
         leerText={aktiv ? 'Keine Aufträge passen zu diesen Filtern.' : 'Noch keine Aufträge vorhanden.'}
       />
 

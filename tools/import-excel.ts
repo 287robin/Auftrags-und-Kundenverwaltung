@@ -9,6 +9,7 @@
 // Die Spalten G, M, N, O sind Formeln und werden im Programm neu berechnet.
 
 import ExcelJS from 'exceljs';
+import { kuerzelAusExcel } from '../shared/bezahlung.ts';
 import { berechne, bruttoAusNetto, namensSchluessel } from '../shared/calc.ts';
 import { oeffneDb, sichereDb } from '../server/db.ts';
 
@@ -143,7 +144,8 @@ function leseZeilen(blatt: ExcelJS.Worksheet): Gelesen {
       // Steht in J noch die Formel, wird der Wert aus H berechnet; sonst gilt der eingetragene Wert.
       vkBrutto: istFormel(c('J')) ? bruttoAusNetto(vkNetto) : alsZahl(c('J')),
       vkGesamtManuell: istFormel(c('K')) ? null : alsZahl(c('K')),
-      bez: alsText(c('L')),
+      // Kürzel der Excel-Tabelle in die Bezahlstufen des Programms übersetzen.
+      bez: kuerzelAusExcel(alsText(c('L'))),
       tel: alsText(c('P')),
       bestellung: alsText(c('Q')),
       tel2: alsText(c('R')),
