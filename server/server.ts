@@ -16,8 +16,10 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
+  closeSync,
   copyFileSync,
   existsSync,
+  openSync,
   readFileSync,
   readdirSync,
   renameSync,
@@ -29,7 +31,7 @@ import {
 import { basename, dirname, extname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { DatabaseSync as Datenbank } from 'node:sqlite';
-import type { Programminfo, Speicherergebnis, Speicherort, Updatestand } from '../shared/types.ts';
+import type { ExcelHinweis, Programminfo, Speicherergebnis, Speicherort, Updatestand } from '../shared/types.ts';
 import type { GeloeschteAuftraege } from './repo.ts';
 import { DienstFehler, starteAbgleichDienst } from './abgleichDienst.ts';
 import { dateiTresor, pruefeZugang } from './cloud.ts';
@@ -90,6 +92,16 @@ function vorlageIn(ordner: string): string | null {
 /** Name der Excel-Kopie im Ordner */
 function excelName(ordner: string): string {
   return `${EXCEL_NAME}${vorlageIn(ordner)?.endsWith('.xlsm') ? '.xlsm' : '.xlsx'}`;
+}
+
+/** Lässt sich die Datei gerade überschreiben? Excel sperrt eine geöffnete Mappe gegen Schreiben. */
+function istBeschreibbar(datei: string): boolean {
+  try {
+    closeSync(openSync(datei, 'r+'));
+    return true;
+  } catch (fehler) {
+    return (fehler as NodeJS.ErrnoException).code === 'ENOENT';
+  }
 }
 
 /** Datei über eine Zwischendatei schreiben, damit nie eine halbe Datei liegen bleibt */
@@ -157,6 +169,8 @@ export interface ServerOptionen {
   tresor?: Tresor;
   /** Vorgegebene Projekt-Adresse und Schlüssel; ohne: aus marke/cloud.json */
   cloudVorgabe?: CloudZugang | null;
+  /** Abstand, in dem Auto-Save prüft, ob es etwas zu tun gibt, in ms (für Tests); ohne: 20 Sekunden */
+  autosaveTakt?: number;
 }
 
 export interface LaufenderServer {
@@ -380,6 +394,14 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
   /** Zählt Änderungen; ungespeichert, solange der Zähler weiter ist als beim letzten Speichern */
   let aenderungen = 0;
   let gespeichertBei = 0;
+  /**
+   * Stand und Pfad der letzten Sicherung beim Speichern. Ohne neue Änderungen
+   * braucht es keine weitere, etwa wenn nur die Excel-Datei nachgeholt wird.
+   */
+  let gesichertBei = -1;
+  let letzteSicherung: string | null = null;
+  /** Warum die Excel-Datei beim letzten Speichern nicht geschrieben wurde; null, wenn das geklappt hat */
+  let excelHinweis: ExcelHinweis | null = null;
   let ungespeichertSeit: number | null = null;
   let zuletztGespeichert: string | null = null;
   let speichertGerade: Promise<Speicherergebnis> | null = null;
@@ -413,6 +435,7 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
       autosaveStufen: [...AUTOSAVE_STUFEN],
       zuletztGespeichert,
       ungespeichert: aenderungen !== gespeichertBei,
+      excelHinweis,
       kannOrdnerWaehlen: o.waehleOrdner != null || process.platform === 'win32',
       warnung: startWarnung,
     };
@@ -422,28 +445,47 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
   function speichere(): Promise<Speicherergebnis> {
     speichertGerade ??= (async (): Promise<Speicherergebnis> => {
       const stand = aenderungen;
-      const sicherung = sichereDb(db, ordner, 'gespeichert');
+      if (stand !== gesichertBei) {
+        letzteSicherung = sichereDb(db, ordner, 'gespeichert');
+        // Ohne Datei (leere Datenbank, gleiche Sekunde) beim nächsten Mal wieder versuchen
+        if (letzteSicherung) gesichertBei = stand;
+      }
+      const sicherung = letzteSicherung;
       const name = excelName(ordner);
       const excel = join(ordner, name);
       const vorlage = vorlageIn(ordner);
-      let warnung: string | null = null;
       try {
         await schreibeExcel(ladeDaten(db), excel, vorlage ? readFileSync(vorlage) : undefined);
+        excelHinweis = null;
       } catch (fehler) {
         if (fehler instanceof VorlagenFehler) {
-          warnung = `„${name}“ wurde nicht geschrieben: ${fehler.message} Unter Einstellungen → Daten eine andere Excel-Vorlage wählen.`;
+          excelHinweis = {
+            grund: 'vorlage',
+            text: `„${name}“ wurde nicht geschrieben: ${fehler.message} Unter Einstellungen → Daten eine andere Excel-Vorlage wählen.`,
+          };
         } else {
           const code = (fehler as NodeJS.ErrnoException).code;
           if (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES') throw fehler;
-          warnung = `„${name}“ ist gerade geöffnet (z. B. in Excel) und wurde nicht überschrieben. Die Datei schließen und noch einmal speichern.`;
+          excelHinweis = {
+            grund: 'geoeffnet',
+            text:
+              `„${name}“ ist gerade geöffnet (z. B. in Excel) und konnte nicht überschrieben werden. ` +
+              `Die Datei schließen, dann wird sie beim nächsten Speichern geschrieben${
+                konfig.autosaveMinuten ? ', mit Auto-Save gleich von selbst' : ''
+              }.`,
+          };
         }
       }
       zuletztGespeichert = new Date().toISOString();
-      if (!warnung) {
+      if (!excelHinweis) {
         gespeichertBei = stand;
         if (aenderungen === stand) ungespeichertSeit = null;
+      } else if (ungespeichertSeit != null) {
+        // Die Sicherung liegt. Mit neuer Sicherung versucht Auto-Save es erst nach
+        // der nächsten Frist wieder, nicht bei jedem Takt.
+        ungespeichertSeit = Date.now();
       }
-      return { ...speicherort(), excel: warnung ? null : excel, sicherung, hinweis: warnung };
+      return { ...speicherort(), excel: excelHinweis ? null : excel, sicherung, hinweis: excelHinweis?.text ?? null };
     })().finally(() => {
       speichertGerade = null;
     });
@@ -452,12 +494,18 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
 
   const autosaveUhr = setInterval(() => {
     const minuten = konfig.autosaveMinuten;
-    if (!minuten || ungespeichertSeit == null || Date.now() - ungespeichertSeit < minuten * 60_000) return;
+    if (!minuten || ungespeichertSeit == null || speichertGerade) return;
+    const faellig = Date.now() - ungespeichertSeit >= minuten * 60_000;
+    // War die Excel-Datei geöffnet, sie gleich nach dem Schließen schreiben. Eine
+    // neue Sicherung entsteht dabei nur, wenn sich seither etwas geändert hat.
+    const nachholen = excelHinweis?.grund === 'geoeffnet' && istBeschreibbar(join(ordner, excelName(ordner)));
+    if (!faellig && !nachholen) return;
     speichere().then(
-      (e) => console.log(`Automatisch gespeichert${e.hinweis ? ` (${e.hinweis})` : ''}.`),
+      (e) =>
+        console.log(e.hinweis ? `Auto-Save: Sicherung angelegt, Excel-Datei nicht geschrieben. ${e.hinweis}` : 'Automatisch gespeichert.'),
       (fehler: unknown) => console.error('Auto-Save fehlgeschlagen:', fehler),
     );
-  }, 20_000);
+  }, o.autosaveTakt ?? 20_000);
   autosaveUhr.unref();
 
   // ---------- Datenordner wechseln ----------
@@ -500,6 +548,7 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
     db.close();
     db = neu;
     zuletztGeloescht = null;
+    excelHinweis = null;
     ordner = ziel;
     startWarnung = null;
     konfig.datenordner = ziel;
@@ -553,6 +602,8 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
   function entferneVorlage(req: IncomingMessage): Speicherort {
     nurVomProgramm(req);
     for (const endung of EXCEL_ENDUNGEN) rmSync(join(ordner, `${VORLAGE_NAME}${endung}`), { force: true });
+    // Der Hinweis galt der bisherigen Datei.
+    excelHinweis = null;
     vermerke();
     return speicherort();
   }

@@ -399,6 +399,16 @@ h3 {
   vertical-align: 1px;
 }
 
+/* Excel-Datei konnte nicht geschrieben werden, Grund im Tooltip */
+.speicherstand.warnung {
+  color: var(--rot);
+  cursor: help;
+}
+
+.speicherstand.warnung::before {
+  background: var(--rot);
+}
+
 .titelzahl {
   font-weight: 500;
   color: var(--text-3);

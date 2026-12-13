@@ -601,14 +601,24 @@ export function App() {
               />
             )}
             {speicher && (
-              <span className={`speicherstand${speicher.ungespeichert ? ' offen' : ''}`} role="status">
+              <span
+                className={`speicherstand${speicher.ungespeichert ? ' offen' : ''}${
+                  speicher.ungespeichert && speicher.excelHinweis ? ' warnung' : ''
+                }`}
+                role="status"
+                title={speicher.ungespeichert ? speicher.excelHinweis?.text : undefined}
+              >
                 {speichert
                   ? 'Speichert …'
-                  : speicher.ungespeichert
-                    ? 'Ungespeicherte Änderungen'
-                    : speicher.zuletztGespeichert
-                      ? `Gespeichert ${new Date(speicher.zuletztGespeichert).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })}`
-                      : ''}
+                  : speicher.ungespeichert && speicher.excelHinweis
+                    ? speicher.excelHinweis.grund === 'geoeffnet'
+                      ? `${speicher.excelDatei} ist geöffnet, nicht gespeichert`
+                      : 'Excel-Datei nicht gespeichert'
+                    : speicher.ungespeichert
+                      ? 'Ungespeicherte Änderungen'
+                      : speicher.zuletztGespeichert
+                        ? `Gespeichert ${new Date(speicher.zuletztGespeichert).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })}`
+                        : ''}
               </span>
             )}
             <button

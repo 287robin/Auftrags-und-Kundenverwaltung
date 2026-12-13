@@ -48,6 +48,13 @@ export interface KundeEingabe {
   notiz: string;
 }
 
+/** Warum die Excel-Datei beim Speichern nicht geschrieben wurde */
+export interface ExcelHinweis {
+  /** geoeffnet: z. B. in Excel offen und dadurch gesperrt; vorlage: mit der gewählten Vorlage nicht möglich */
+  grund: 'geoeffnet' | 'vorlage';
+  text: string;
+}
+
 /** Wo die Daten liegen und wie gespeichert wird */
 export interface Speicherort {
   ordner: string;
@@ -66,6 +73,8 @@ export interface Speicherort {
   zuletztGespeichert: string | null;
   /** Änderungen seit dem letzten Speichern (sie stehen trotzdem schon in der Datenbank) */
   ungespeichert: boolean;
+  /** Beim letzten Speichern fehlte die Excel-Datei; null, wenn sie geschrieben wurde */
+  excelHinweis: ExcelHinweis | null;
   /** Ordnerauswahl über das Fenster von Windows möglich */
   kannOrdnerWaehlen: boolean;
   /** Hinweis, z. B. wenn der gewählte Ordner beim Start fehlte */
