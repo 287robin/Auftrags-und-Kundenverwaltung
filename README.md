@@ -1,193 +1,90 @@
 # Auftrags- und Kundenverwaltung
 
-Lokales Programm für einen kleinen Handelsbetrieb, das eine über Jahre
-gewachsene Excel-Tabelle mit Makros ablöst. Die Beispieldaten zeigen einen
-Reifenhandel. Aufträge und Kunden werden in einem eigenen Programmfenster
-(Windows, mit Installer und Updates) oder im Browser gepflegt, die Daten
-bleiben in einer SQLite-Datei in einem frei wählbaren Ordner auf dem eigenen
-Rechner. Wer an mehreren Geräten arbeitet, kann sie zusätzlich über eine
-eigene Supabase-Datenbank abgleichen lassen.
+Windows-Programm, mit dem ein kleiner Handelsbetrieb seine Aufträge und
+Kunden verwaltet. Die Daten liegen in einer lokalen SQLite-Datenbank, auf
+Wunsch gleichen mehrere Geräte über Supabase ab. Das Programm installiert
+sich ohne Administratorrechte und aktualisiert sich selbst über GitHub
+Releases.
 
 ![Auftragsansicht im Farbschema Mattglas mit eingeklappter Seitenleiste, Kennzahlen, Filtern samt Knöpfen je Bezahlstufe und Tabelle; drei Zeilen sind über die Haken links ausgewählt, darunter ihre Summen](docs/auftraege.png)
 
-Die Screenshots zeigen frei erfundene Beispieldaten (`npm run demo`).
+<sub>Alle Screenshots zeigen erfundene Beispieldaten (`npm run demo`) im Farbschema Mattglas.</sub>
 
-## Ausgangslage
+**Auf einen Blick**
 
-Die bisherige Arbeitsmappe enthielt mehrere tausend Auftragszeilen, sechs
-Formelspalten und zwei VBA-Makros. Sie funktionierte, hatte aber typische
-Schwächen: Kunden existierten nur als frei getippter Name je Zeile,
-Telefonnummern verloren als Zahl ihre führende Null, einzelne Formeln
-lieferten `#WERT!`, und Filtern war nur über den Autofilter möglich.
-
-Ziel war, die gewohnte Tabelle **eins zu eins** zu übernehmen – gleiche
-Spalten, gleiche Überschriften, gleiche Rechenergebnisse – und darauf
-aufbauend Kunden als eigene Einträge, bessere Filter und eine sichere
-Dateneingabe zu ergänzen.
+- React 19 und TypeScript, Node.js-Server mit `node:sqlite`, Electron
+- Preise, Summen und Deckungsbeitrag an einer Stelle berechnet und getestet
+- Import und Export als Excel-Datei, auch in eine eigene Vorlage mit Makros
+- Optionaler Abgleich über Supabase, offline-fähig, mit Konflikterkennung
+  und Kontrollsummen auf den Cent
+- Automatische Updates und Sicherungen, über 100 Tests
 
 ## Funktionen
 
 **Aufträge**
 
-- Tabelle mit allen Spalten der Excel-Vorlage, fixierter Kundenspalte und
-  flüssigem Scrollen auch bei mehreren tausend Zeilen
-- Bearbeiten direkt in der Zelle mit einem Klick oder im Dialog; Tab springt
-  wie in Excel in die nächste Zelle der Zeile. Beim Eintippen schlägt jede
-  Spalte außer Datum und Preisen die bisher eingetragenen Werte vor, häufigste
-  zuerst; bei `bez.` die Bezahlstufen mit ihrer Bezeichnung
-- Unter den Aufträgen stehen wie in Excel immer fünf freie Zeilen. Ein Klick
-  in eine Zelle genügt, um einen neuen Auftrag Spalte für Spalte einzutippen;
-  Formeln wie `inkl.EK` rechnen dabei schon mit. Sobald der Kunde eingetragen
-  ist, wird der Auftrag angelegt – ein unbekannter Name legt den Kunden neu an.
-  In der Kundenansicht steht der Kunde fest, dort zählt schon der erste Eintrag
-- Volltextsuche, Zeitraum, Bezahlstatus und Bestellquelle als Filter. Neben
-  „Alle“ gibt es einen Knopf je Bezahlstufe, mit ihrer Farbe; mehrere Stufen
-  lassen sich zusammen wählen, „Alle“ hebt die Auswahl wieder auf. Filter und
-  Sortierung gelten beim nächsten Öffnen wieder
-- Filterzeile je Spalte: Text, Zahlenvergleiche (`>100`, `<=50`), Bereiche
-  (`100-200`) und `leer`
-- Zeilen auswählen über Haken links: Klick, Umschalt+Klick für einen
-  Bereich, Ziehen über die Haken, der Haken im Kopf oder Strg+A für alle.
-  Wie in Excel geht es auch durch Ziehen mit gedrückter Maustaste über die
-  Zeilen (mit Strg zusätzlich); ein einfacher Klick trägt dagegen ein. Am
-  oberen oder unteren Rand läuft die Liste beim Ziehen weiter, je weiter
-  draußen, desto schneller.
-  Unten erscheinen die Summen der Auswahl unter der jeweiligen Spalte
-  (Mittelwert im Tooltip); Strg+C kopiert die Zeilen zum Einfügen in Excel.
-  Esc oder ein Klick in eine freie Zeile hebt die Auswahl auf
-- Löschen mit Rückfrage: Entf, der Papierkorb in der Summenzeile und
-  „Löschen“ im Rechtsklick-Menü einer Zeile fragen erst nach und nennen die
-  betroffenen Aufträge mit Kunde, Datum, Artikel und Betrag; der Fokus steht
-  auf „Abbrechen“. Als zweites Sicherheitsnetz bietet die Meldung danach
-  „Rückgängig“ an (auch Strg+Z); die Aufträge kommen mit Nummer und an ihren
-  Platz zurück
-- Strg + Mausrad vergrößert oder verkleinert die Tabelle wie in Excel, in
-  Schritten von 10 % zwischen 50 und 200 %. Die Zeile unter der Maus bleibt
-  dabei stehen; die Größe gilt für beide Tabellen und wird gemerkt
-- Rechtsklick auf eine Überschrift öffnet ein Menü: Spalte umbenennen,
-  sortieren, den Inhalt links, mittig oder rechts ausrichten, entfernen und
-  entfernte Spalten wieder anzeigen (die Werte bleiben dabei gespeichert).
-  Spalten lassen sich per Ziehen an der Überschrift verschieben; die Spalte
-  steht dann zur Probe am neuen Platz, übernommen wird nach einer kurzen
-  Rückfrage. Die Breite zieht man wie in Excel am rechten Rand der
-  Überschrift, ein Doppelklick dort stellt sie zurück. Namen und Ausrichtung
-  gelten in beiden Tabellen, Entfernen, Reihenfolge und Breite je Tabelle;
-  gespeichert im Browser
-- Eigene Spalten: „Neue Spalte rechts einfügen …“ im selben Menü legt eine
-  Spalte für Text, Zahlen oder ein Datum an. Sie lässt sich wie die übrigen
-  eintragen, filtern, sortieren und summieren, steht im Auftragsdialog unter
-  „Weitere Spalten“ und wird in der Excel-Datei ab Spalte U mitgespeichert.
-  Gelöscht wird sie samt Inhalt nur nach einer Rückfrage und mit Sicherung
-- Sortieren per Klick auf die Überschrift. Standard wie in Excel: nach
-  Datum, die neuesten Aufträge unten; die Tabelle beginnt am Ende
-- Kennzahlen der aktuellen Auswahl über der Tabelle: Aufträge, Umsatz,
-  Einkauf, Deckungsbeitrag mit Marge und offene Beträge
-- Auftragsdialog in klar getrennten Gruppen (Kunde, Auftrag, Notiz,
-  Bezahlung, Bestellung & Lager). Die Preise stehen wie die Excel-Spalten
-  E, G, H, J, K, M, N, O in einer Zeile – gleiche Reihenfolge, Namen und
-  Breitenverhältnis – und rechnen live mit denselben Formeln
-- Artikel werden beim Tippen aus den bisherigen Aufträgen vorgeschlagen,
-  mit Häufigkeit und letztem Verkauf; Auswahl auch per Pfeiltasten
-- Bezahlung in Stufen: `0` offen (rot) · `0b` offen – bekommen (grün) ·
-  `0bg` offen – bekommen und geliefert · `x` abgeschlossen · `0bb` offen –
-  bekommen und bezahlt. Wie in Excel zählt nur `x` als bezahlt, alle anderen
-  bei den Summen und beim Filter „Offen“ als offen.
-- Über das Zahnrad bei „Bezahlung“ im Auftragsdialog lassen sich die Stufen
-  einstellen: Bezeichnung, Text in der Liste, Farbe, Reihenfolge und ob eine
-  Stufe als bezahlt zählt. Auch das Kürzel ist änderbar; es wird dann in
-  allen Aufträgen dieser Stufe mitgeändert. Neue Stufen kommen hinzu,
-  unbenutzte können weg; Stufen, die schon in Aufträgen stehen, bleiben.
+- Tabelle mit Bearbeiten direkt in der Zelle: Tab springt weiter, freie
+  Zeilen für neue Aufträge, Vorschläge aus den bisherigen Einträgen
+- Filter nach Text, Zeitraum, Bezahlstufen, Bestellquelle und je Spalte
+  (`>100`, `100-200`, `leer`); Filter und Sortierung bleiben gemerkt
+- Zeilen auswählen per Haken, Ziehen oder Strg+A, mit Summen je Spalte;
+  Strg+C kopiert die Auswahl in eine Tabellenkalkulation
+- Löschen mit Rückfrage, danach „Rückgängig“ (Strg+Z)
+- Spalten umbenennen, verschieben, ausrichten, ausblenden und in der Breite
+  ziehen; eigene Spalten für Text, Zahl oder Datum
+- Kennzahlen über der Tabelle: Umsatz, Einkauf, Deckungsbeitrag mit Marge,
+  offene Beträge
+- Bezahlstufen (`0` offen bis `x` abgeschlossen) mit Kürzel, Bezeichnung und
+  Farbe frei einstellbar
 
 **Kunden**
 
-- Neue Kunden entstehen direkt beim Anlegen eines Auftrags; bearbeiten und
-  nach Name oder Telefon suchen in der Kundenansicht. Wird ein Kunde von
-  außen geöffnet (Link in der Tabelle, Strg+K), springt die Liste zu ihm
-- Kunden löschen im Dialog „Bearbeiten“ nach Rückfrage. Hat der Kunde
-  Aufträge, nennt die Rückfrage ihre Zahl; sie werden mitgelöscht, vorher
-  legt das Programm eine Sicherung der Datenbank an
-- Kennzahlen je Kunde (Umsatz, Deckungsbeitrag, offen, letzter Auftrag)
-- Neue Bestellung direkt beim Kunden anlegen; im Auftragsdialog werden
-  bestehende Kunden beim Tippen vorgeschlagen
+- Kundenansicht mit Suche nach Name oder Telefon, Kennzahlen je Kunde und
+  allen Aufträgen
+- Neue Kunden entstehen beim Eintragen eines Auftrags; Löschen nur nach
+  Rückfrage und mit Sicherung
 
 **Speichern und Daten**
 
-- Jede Änderung steht sofort in der Datenbank – auch ohne Speichern geht
-  nichts verloren. Der Knopf „Speichern“ oben (oder Strg+S) legt wie in Excel
-  zusätzlich einen Stand ab: eine Sicherung der Datenbank und `Aufträge.xlsx`
-  im Aufbau der alten Tabelle, mit Formeln, Farben der Bezahlstufen und Links.
-  Neben dem Knopf steht, wann zuletzt gespeichert wurde oder ob seitdem
-  etwas geändert ist
-- Auto-Save in den Einstellungen: aus oder alle 5, 10, 15, 30 oder 60
-  Minuten, nur wenn sich etwas geändert hat
-- Excel-Vorlage in den Einstellungen: Ist die bisherige Excel-Tabelle als
-  Vorlage gewählt, entsteht beim Speichern statt `Aufträge.xlsx` eine
-  `Aufträge.xlsm` als Kopie davon – dasselbe Blatt mit Formaten, bedingten
-  Formatierungen, Filter, vorbereiteten Leerzeilen und Makros, darin alle
-  Aufträge aus dem Programm. Zeilen, in denen derselbe Kunde steht wie in der
-  Vorlage, behalten ihre Formate von dort; die Kürzel in `bez.` heißen wie in
-  der Excel-Tabelle (`0b` offen, `0bg` bekommen, `0bgb` bekommen und bezahlt).
-  Kunden, Bezahlstufen und eigene Spalten liegen unsichtbar als eigener
-  XML-Teil in der Datei, damit ein Import wieder alles herausholt
-- Datenordner in den Einstellungen wählbar, über das Auswahlfenster von
-  Windows oder als Pfad – auch in OneDrive oder auf einem USB-Stick. In
-  einen leeren Ordner ziehen die Daten gleich nach der Auswahl um, und die
-  Excel-Datei wird sofort dort gespeichert; eine gewählte Excel-Vorlage zieht
-  mit. Liegen dort schon Daten, fragt das Programm nach und arbeitet dann mit
-  diesen weiter. Der alte Ordner bleibt unverändert
-- Excel-Tabelle importieren in den Einstellungen: die alte `.xlsm` oder eine
-  vom Programm gespeicherte `Aufträge.xlsx` bzw. `Aufträge.xlsm`. Die Kürzel
-  der Spalte `bez.` werden den Bezahlstufen zugeordnet; vorhandene Daten
-  werden erst nach Rückfrage und einer Sicherung ersetzt
+- Jede Änderung steht sofort in der Datenbank. Strg+S legt zusätzlich eine
+  Sicherung und eine Excel-Datei ab; Auto-Save alle 5 bis 60 Minuten
+- Export auch in eine eigene Excel-Vorlage (`.xlsm`), deren Formate und
+  Makros erhalten bleiben
+- Import aus Excel; Datenordner frei wählbar, auch OneDrive oder USB-Stick
+- Sicherungen ohne Zutun: täglich, bei jedem Speichern und vor jedem Import
+  oder Löschen eines Kunden
 
 **Online-Abgleich (optional)**
 
-- Die Daten bleiben auf dem Rechner und liegen zusätzlich in einer eigenen
-  Supabase-Datenbank. Jedes Gerät holt beim Start und danach alle 30 Sekunden
-  den neuesten Stand und lädt eigene Änderungen wenige Sekunden später hoch.
-  Ohne Internet läuft alles wie vorher; abgeglichen wird, sobald die
-  Verbindung wieder da ist
-- Anmeldung einmal je Gerät mit E-Mail-Adresse und Passwort. Gespeichert wird
-  nur die Anmeldung, mit Windows verschlüsselt, nie das Passwort
-- Drei Stufen in den Einstellungen: **Aus**, **Probelauf** (lädt nur hoch und
-  vergleicht, ändert hier nie etwas) und **Voll** (beide Richtungen)
-- Nichts wird still überschrieben. Ändern zwei Geräte verschiedene Felder
-  desselben Auftrags, gelten beide Änderungen. Ändern sie dasselbe Feld
-  verschieden, oder löscht eines, was das andere geändert hat, fragt das
-  Programm: Ein Dialog zeigt je Feld beide Stände zur Wahl. Bis dahin bleibt
-  der Stand auf diesem Gerät
-- Auch ein offenes Fenster ist geschützt: Speichert man einen Auftrag, den
-  ein anderes Gerät inzwischen geändert hat, übernimmt das Programm nur die
-  eigenen Änderungen. Hat das andere Gerät dasselbe Feld geändert, wird
-  nichts gespeichert, und die Anzeige lädt neu
-- Nach jedem Abgleich vergleicht das Programm Anzahl und Summen (Stück, EK,
-  VK netto und brutto) auf den Cent genau mit der Datenbank. „Alles einzeln
-  prüfen“ vergleicht zusätzlich jeden Datensatz Feld für Feld. Die Kopfleiste
-  zeigt den Stand („Abgeglichen“, „offline“, „1 Konflikt“ …)
-- Bevor Daten aus der Cloud übernommen werden, legt das Programm eine
-  Sicherung an (höchstens eine je Stunde, 48 aufbewahrt)
+- Die Daten bleiben lokal und liegen zusätzlich in einer eigenen
+  Supabase-Datenbank. Abgeglichen wird alle 30 Sekunden; ohne Internet läuft
+  alles weiter
+- Nichts wird still überschrieben: Änderungen an verschiedenen Feldern werden
+  zusammengeführt, bei demselben Feld zeigt ein Dialog beide Stände zur Wahl
+- Nach jedem Abgleich prüft das Programm Anzahl und Summen auf den Cent; ein
+  Probelauf lädt nur hoch und vergleicht
 
-**Darstellung**
+**Programm und automatische Updates**
 
-- Oberfläche in Glasoptik mit orangem Akzent und nur leicht gerundeten Ecken
-- Die Seitenleiste ist eingeklappt und zeigt nur Symbole, damit die Tabelle
-  mehr Platz hat. Mit der Maus über Aufträge oder Kunden klappt sie über den
-  Inhalt auf, mit Logo und Beschriftungen
-- Drei Farbschemata, umschaltbar über das Zahnrad unten links:
-  Orange · Weiß, Orange · Schwarz und Mattglas. Mattglas fasst Seitenleiste
-  und Inhalt in ein dunkles Glasfenster, zeigt alle Kennzahlen in derselben
-  ruhigen Kartenform mit kleinen Beschriftungen und hat genau einen hellen
-  Hauptknopf. Die Wahl wird gespeichert; beim ersten Start gilt die
-  Einstellung des Betriebssystems.
-- Kennzahl-Karten in den Einstellungen einzeln ein- und ausblendbar,
-  getrennt für die Aufträge-Übersicht und die Kundenansicht
-- Befehlsfenster mit Strg+K: Schnellaktionen (neuer Auftrag, Speichern,
-  Ansicht, Einstellungen, Farbschema) und Suche nach Kunden und Aufträgen.
-  Pfeiltasten wählen, Enter öffnet den Treffer, Esc schließt
+- Windows-Installer ohne Administratorrechte; Daten und Einstellungen
+  bleiben bei Updates und beim Deinstallieren erhalten
+- Das Programm ist mit einem GitHub-Repo verbunden, auch einem privaten. Es
+  sucht kurz nach dem Start und alle vier Stunden nach einem neuen Release
+  und zeigt dann „Update“: Ein Klick lädt nur die geänderten Teile, ein
+  zweiter speichert und startet neu
 
-![Befehlsfenster mit der Suche „probst“: oben passende Kunden mit Telefon und Zahl der Aufträge, darunter passende Aufträge mit Kunde, Datum und Betrag](docs/befehle.png)
+**Oberfläche**
 
-![Kundenansicht im Farbschema Mattglas: links die Kundenliste, rechts der gewählte Kunde mit Kennzahlen und seinen Aufträgen](docs/kunden.png)
+- Drei Farbschemata: Orange · Weiß, Orange · Schwarz und Mattglas
+- Eingeklappte Seitenleiste für mehr Platz, Kennzahl-Karten ein- und
+  ausblendbar, Zoom mit Strg + Mausrad
+- Befehlsfenster mit Strg+K für Aktionen und die Suche nach Kunden und
+  Aufträgen
+
+<p>
+  <img src="docs/kunden.png" width="49%" alt="Kundenansicht im Farbschema Mattglas: links die Kundenliste, rechts der gewählte Kunde mit Kennzahlen und seinen Aufträgen">
+  <img src="docs/befehle.png" width="49%" alt="Befehlsfenster mit der Suche „probst“: oben passende Kunden, darunter passende Aufträge mit Kunde, Datum und Betrag">
+</p>
 
 ## Technik
 
@@ -196,74 +93,43 @@ Dateneingabe zu ergänzen.
 | Oberfläche | React 19, TypeScript, Vite – ohne UI-Bibliothek, eigenes CSS            |
 | Server     | Node.js (`node:http`), TypeScript wird von Node direkt ausgeführt       |
 | Datenbank  | SQLite über das eingebaute `node:sqlite`                                |
-| Tests      | `node:test`                                                             |
-| Excel      | `exceljs` für Import und Export, `jszip` für die Kopie der Vorlage      |
+| Tests      | `node:test`, der Abgleich gegen echtes Postgres (PGlite)                |
+| Excel      | `exceljs` für Import und Export, `jszip` für den Export in Vorlagen     |
 | Programm   | Electron mit Installer (electron-builder, NSIS), gebündelt mit Rolldown |
 | Updates    | electron-updater über GitHub Releases, auch aus einem privaten Repo     |
 | Abgleich   | Supabase (Postgres) über Auth und RPC per `fetch`, ohne Client-Paket    |
 
 ```
-shared/   Rechenregeln und Datentypen – von Server, Import und Oberfläche genutzt
-server/   HTTP-Server, Datenbankschema, Datenzugriff mit Eingabeprüfung,
-          Excel lesen und schreiben, Datenordner und Einstellungen
-programm/ Programmfenster (Electron): Fenster, Dialoge von Windows, Updates
-src/      Oberfläche; filter.ts und format.ts sind reine Logik ohne React
-supabase/ Schema und Funktionen der Abgleich-Datenbank (einmal ausführen)
-tools/    Excel-Import für die Kommandozeile, Demo-Daten, Bau des Installers
-tests/    Tests für Rechenregeln, Bezahlstufen, Filter, Sortierung, Excel,
-          Server-Zugang, Ordnerwechsel, Löschen mit Rückgängig, eigene
-          Spalten, Spaltenansicht, gemerkte Filter, Tabellenzoom und den
-          Online-Abgleich (gegen echtes Postgres in WASM über PGlite)
+shared/    Rechenregeln und Datentypen für Server, Import und Oberfläche
+server/    HTTP-Server, Datenbankschema, Datenzugriff, Excel, Abgleich
+programm/  Programmfenster (Electron), Dialoge von Windows, Updates
+src/       Oberfläche
+supabase/  Schema und Funktionen der Abgleich-Datenbank
+tools/     Import über die Kommandozeile, Demo-Daten, Bau des Installers
+tests/     Tests
 ```
 
-Einige bewusste Entscheidungen:
+**Bewusste Entscheidungen**
 
 - **Wenige Abhängigkeiten.** Server und Datenbank kommen ohne Zusatzpakete
-  aus; zur Laufzeit werden nur React und – für Import und Export – exceljs
-  und jszip geladen.
-- **Eine Stelle für die Rechenregeln.** Was Excel in Formeln und Makros
-  verteilt hatte, steht getestet in `shared/calc.ts`.
-- **Vorlage statt Nachbau.** Für die Excel-Kopie nach Vorlage schreibt
-  `server/excelVorlage.ts` direkt in das XML der Vorlage und ersetzt nur die
-  Zeilen des ersten Blatts und deren Links. exceljs würde beim Speichern
-  Makros und unbekannte Teile verlieren; so bleibt alles andere Byte für
-  Byte, wie es war.
-- **Datenzugriff gekapselt.** Die Oberfläche spricht nur mit der REST-API,
-  SQL steht in `server/repo.ts` und, für den Abgleich, in
-  `server/abgleich*.ts`.
-- **Ein Server, zwei Wege.** `server/server.ts` startet den Server; aus der
-  Kommandozeile läuft er auf Port 5180 für den Browser, im Programmfenster
-  im selben Prozess auf einem freien Port. Das Fenster lädt die Oberfläche
-  über die feste Adresse `app://programm/` und reicht jede Anfrage weiter –
-  so bleiben die Einstellungen im `localStorage` über Neustarts erhalten.
-- **Daten bleiben lokal.** Der Server lauscht nur auf `127.0.0.1`, und
-  Anfragen, die am Rechner etwas auslösen (Auswahlfenster, Import), brauchen
-  einen eigenen Header, den fremde Webseiten nicht senden dürfen. Im
-  Programmfenster legt das Programm jeder Anfrage zusätzlich einen
-  zufälligen Zugangsschlüssel bei; andere Programme auf dem Rechner bekommen
-  keine Daten. Der Datenordner ist von Git ausgeschlossen.
-- **Sicherungen ohne Zutun.** Im Unterordner `Sicherungen` entsteht beim
-  Start einmal täglich eine Kopie der Datenbank (30 Tage aufbewahrt), bei
-  jedem Speichern eine weitere (die letzten 20) und vor jedem Import oder
-  Löschen eines Kunden eine, die bleibt. Geschrieben wird mit `VACUUM INTO`
-  bzw. erst in eine Zwischendatei – ein Absturz hinterlässt keine halbe
-  Datei.
-- **Lokal zuerst, Cloud nebenbei.** Das Programm arbeitet immer mit der
-  SQLite-Datei; die Online-Datenbank ist eine zweite Ablage. Trigger merken
-  sich jede Änderung, auch die aus dem Excel-Import. Jeder Datensatz
-  hat in der Cloud eine Versionsnummer: Gespeichert wird dort nur, wenn das
-  Gerät die aktuelle Version kannte, sonst führt das Gerät die Felder
-  zusammen oder fragt nach. Jede Änderung trägt eine eigene Kennung; geht
-  eine Antwort unterwegs verloren, wird sie beim zweiten Senden erkannt und
-  nicht doppelt gebucht.
-- **Zahlen exakt.** In der Cloud liegen die Datensätze als `jsonb`, dessen
-  Zahlen exakte Dezimalzahlen sind (95.106 bleibt 95.106). Die Kontrollsummen
-  rechnet das Programm mit ganzen Zahlen nach und vergleicht sie mit den
-  `numeric`-Summen von Postgres als Text – ohne Rundung auf dem Weg.
-- **Kein direkter Tabellenzugriff.** In Supabase ist Row Level Security ohne
-  Freigaben aktiv; das Programm ruft nur vier Funktionen auf, die prüfen, ob
-  der angemeldete Benutzer zum Betrieb gehört. Der öffentliche Schlüssel
-  allein öffnet damit nichts.
+  aus; zur Laufzeit werden nur React, exceljs und jszip geladen.
+- **Rechenregeln an einer Stelle.** Preise, Summen und Deckungsbeitrag
+  stehen getestet in `shared/calc.ts` und gelten für Server, Import und
+  Oberfläche.
+- **Vorlage bleibt unangetastet.** Beim Export in eine `.xlsm`-Vorlage
+  schreibt `server/excelVorlage.ts` direkt in deren XML und ersetzt nur die
+  Zeilen; Makros und alles andere bleiben Byte für Byte erhalten.
+- **Lokal zuerst.** Das Programm arbeitet immer mit SQLite. Trigger merken
+  sich jede Änderung; in der Cloud trägt jeder Datensatz eine Versionsnummer
+  und jede Änderung eine Kennung, damit nichts doppelt gebucht wird.
+- **Zahlen exakt.** Kontrollsummen rechnet das Programm mit ganzen Zahlen nach
+  und vergleicht sie mit den `numeric`-Summen von Postgres als Text.
+- **Abgesichert.** Der Server lauscht nur auf `127.0.0.1`; das Programmfenster
+  legt jeder Anfrage einen zufälligen Schlüssel bei. In Supabase gilt Row
+  Level Security ohne Freigaben, das Programm ruft nur vier Funktionen auf,
+  die den Benutzer prüfen.
+- **Ein Server, zwei Wege.** Derselbe Server läuft für den Browser auf Port
+  5180 oder im Programmfenster hinter `app://programm/`.
 
 ## Ausprobieren
 
@@ -271,74 +137,57 @@ Voraussetzung: [Node.js](https://nodejs.org) ab Version 24.
 
 ```bash
 npm install
-npm run demo
+npm run demo       # erfundene Beispieldaten, öffnet http://localhost:5180
+npm run dev        # Entwicklung mit automatischem Neuladen
+npm test           # Tests
+npm run typecheck  # Typprüfung
 ```
 
-`npm run demo` legt erfundene Beispieldaten im Ordner `demo-daten/` an und
-öffnet das Programm unter <http://localhost:5180>.
+## Einrichtung
 
-## Mit eigenen Daten arbeiten
+<details>
+<summary><b>Daten aus Excel importieren</b></summary>
 
-Die bisherige Excel-Tabelle lässt sich in den Einstellungen unter „Daten &
-Speichern“ importieren. Dasselbe geht auf der Kommandozeile:
+Eine Excel-Tabelle lässt sich in den Einstellungen unter „Daten & Speichern“
+importieren, oder auf der Kommandozeile:
 
 ```bash
 npm run import -- "C:\Pfad\zur\Tabelle.xlsm"
 ```
 
-Der Import erwartet den Aufbau der ursprünglichen Tabelle (siehe Kopf von
-[`server/excel.ts`](server/excel.ts)), meldet bereinigte Werte und
-überschreibt vorhandene Daten nur mit `--ersetzen` – nach einer
-automatischen Sicherung.
+Den erwarteten Aufbau beschreibt der Kopf von
+[`server/excel.ts`](server/excel.ts). Vorhandene Daten ersetzt der Import nur
+mit `--ersetzen`, nach einer Sicherung. Ohne Installer startet `start.bat` den
+Server und öffnet den Browser.
 
-Danach genügt unter Windows ein Doppelklick auf `start.bat`. Läuft das
-Programm schon, öffnet sich nur der Browser; läuft noch ein älterer Stand
-(etwa nach einem Update), wird er automatisch abgelöst. Alternativ:
+</details>
 
-```bash
-npm run build
-npm start
-```
-
-## Als Windows-Programm weitergeben
+<details>
+<summary><b>Windows-Programm bauen</b></summary>
 
 ```bash
-npm run programm
+npm run programm        # Installer nach programm-bau/ausgabe/
+npm run programm:start  # nur bündeln und das Fenster direkt starten
 ```
 
-baut einen Installer nach `programm-bau/ausgabe/` (rund 110 MB). Er
-installiert das Programm mit einem Klick und ohne Administratorrechte, mit
-Verknüpfung auf dem Desktop und im Startmenü. Das Programm öffnet ein eigenes
-Fenster, ein Browser wird nicht gebraucht. Es enthält keine Daten: Beim
-ersten Start ist die Liste leer, und die bisherige Excel-Tabelle lässt sich in
-den Einstellungen importieren.
+Der Installer enthält keine Daten. Beim ersten Start liegen sie in
+`Dokumente\Auftragsverwaltung`, die Einstellungen in
+`%APPDATA%\Auftragsverwaltung`. Er ist nicht signiert; Windows SmartScreen
+warnt deshalb beim ersten Start („Weitere Informationen“ → „Trotzdem
+ausführen“).
 
-- Datenordner beim ersten Start: `Dokumente\Auftragsverwaltung`, die
-  Einstellungen stehen in `%APPDATA%\Auftragsverwaltung`. Beides liegt
-  außerhalb des Programms und bleibt bei Updates und beim Deinstallieren
-  erhalten.
-- Beim Schließen mit ungespeicherten Änderungen fragt das Programm wie Excel,
-  ob gespeichert werden soll. Ein zweiter Start holt das offene Fenster nach
-  vorn; Größe, Lage und Zoom (Strg + Plus/Minus) merkt es sich.
-- Der Installer ist nicht signiert. Windows SmartScreen warnt deshalb beim
-  ersten Start; über „Weitere Informationen“ → „Trotzdem ausführen“ geht es
-  weiter.
+</details>
 
-`npm run programm:start` bündelt nur und startet das Programmfenster direkt,
-ohne Installer.
+<details>
+<summary><b>Updates veröffentlichen</b></summary>
 
-### Updates
-
-Neue Versionen kommen über GitHub Releases. `marke/update.json` nennt das
-Repo und einen Schlüssel, der dort nur lesen darf (Fine-grained Token mit
-„Contents: Read-only“ für dieses eine Repo):
+`marke/update.json` nennt das Repo für die Releases und einen Schlüssel, der
+dort nur lesen darf (Fine-grained Token, „Contents: Read-only“). Er wird in
+das Programm gebaut, so lädt es auch aus einem privaten Repo:
 
 ```json
 { "repo": "besitzer/name", "schluessel": "github_pat_…" }
 ```
-
-Der Schlüssel wird in das Programm gebaut; so kann es auch aus einem
-privaten Repo laden. Eine neue Version veröffentlichen:
 
 ```bash
 npm version patch --no-git-tag-version
@@ -346,85 +195,51 @@ npm run release -- "Was neu ist"
 ```
 
 `release` baut den Installer und lädt ihn mit dem Zugang der GitHub-CLI
-(`gh auth login`) als Release hoch. Installierte Programme suchen kurz nach
-dem Start und dann alle vier Stunden danach. Die Kopfleiste zeigt dann
-„Update“: Ein Klick lädt es herunter, ein zweiter startet das Programm neu,
-ungespeicherte Änderungen werden vorher gespeichert. Unter Einstellungen →
-„Programm & Updates“ stehen die Version und die Suche von Hand. Ohne
-`update.json` bietet das Programm keine Updates an.
+(`gh auth login`) als Release hoch. Ohne `update.json` bietet das Programm
+keine Updates an.
 
-## Online-Abgleich einrichten
+</details>
 
-Einmal je Betrieb, im kostenlosen Tarif von [Supabase](https://supabase.com)
-(500 MB Datenbank; mehrere tausend Aufträge belegen wenige MB):
+<details>
+<summary><b>Online-Abgleich einrichten</b></summary>
 
-1. Neues Projekt anlegen. Im **SQL Editor** den Inhalt von
-   [`supabase/abgleich.sql`](supabase/abgleich.sql) ausführen. Erneutes
-   Ausführen schadet nicht.
-2. Unter **Authentication → Users → Add user** einen Benutzer mit
-   E-Mail-Adresse und Passwort anlegen („Auto Confirm User“ an).
-3. Unter **Authentication → Sign In / Providers** „Allow new users to sign
-   up“ ausschalten, damit sich niemand sonst ein Konto anlegt.
-4. Im Programm unter Einstellungen → „Online-Abgleich“ die Projekt-Adresse
-   und den öffentlichen Schlüssel (`sb_publishable_…`, unter **Project
-   Settings → API Keys**) eintragen und anmelden. Der geheime Schlüssel
-   gehört nie ins Programm; das Programm lehnt ihn ab.
-5. Auf dem Gerät mit den Daten zuerst **Probelauf** wählen: Das Programm
-   lädt alles hoch und meldet, ob Anzahl und Summen übereinstimmen. Passt
-   alles, auf **Voll** stellen.
-6. Weitere Geräte: anmelden und **Voll** wählen. Ein Gerät ohne Daten holt
-   alles aus der Cloud; ist die Cloud noch leer, wartet es und holt die
-   Daten, sobald sie hochgeladen sind. Hat es schon eigene Daten, fragt es,
-   bevor es sie durch den Stand der Cloud ersetzt (nach einer Sicherung).
+Einmal je Betrieb, im kostenlosen Tarif von [Supabase](https://supabase.com):
 
-Adresse und Schlüssel lassen sich auch in `marke/cloud.json` hinterlegen,
-dann bringt das gebaute Programm sie schon mit:
+1. Projekt anlegen und im **SQL Editor**
+   [`supabase/abgleich.sql`](supabase/abgleich.sql) ausführen.
+2. Unter **Authentication → Users** einen Benutzer mit E-Mail und Passwort
+   anlegen und unter **Sign In / Providers** neue Anmeldungen abschalten.
+3. Im Programm unter Einstellungen → „Online-Abgleich“ Projekt-Adresse und
+   öffentlichen Schlüssel (`sb_publishable_…`) eintragen und anmelden. Den
+   geheimen Schlüssel lehnt das Programm ab.
+4. Auf dem Gerät mit den Daten zuerst **Probelauf** wählen, passt alles,
+   **Voll**. Weitere Geräte melden sich an und holen die Daten.
 
-```json
-{ "url": "https://….supabase.co", "schluessel": "sb_publishable_…" }
-```
+Adresse und Schlüssel können auch in `marke/cloud.json` stehen, dann bringt
+das gebaute Programm sie mit. Pausiert Supabase ein Projekt, arbeitet das
+Programm lokal weiter und gleicht später nach.
 
-Kostenlose Projekte pausiert Supabase nach einer Woche ohne Zugriff. Das
-Programm arbeitet dann lokal weiter und meldet „offline“; nach dem
-Fortsetzen im Supabase-Dashboard gleicht es nach. Im Demo-Modus gibt es
-keinen Abgleich.
+</details>
 
-## Eigener Name und eigenes Logo
+<details>
+<summary><b>Eigener Name und eigenes Logo</b></summary>
 
-Das Repository enthält einen neutralen Namen, ein Demo-Logo und ein neutrales
-Programmsymbol. Ein Betrieb legt seine eigenen in den Ordner `marke/`, der
-von Git ausgeschlossen ist:
+Das Repository enthält einen neutralen Namen und ein Demo-Logo. Eigene liegen
+im Ordner `marke/`, der von Git ausgeschlossen ist:
 
 ```
 marke/marke.json   {"name": "Name des Betriebs"}
 marke/logo.svg     oder logo.png / logo.webp, etwa 640 × 187 Pixel
-marke/symbol.png   Programmsymbol, quadratisch, mindestens 256 × 256 Pixel
-marke/update.json  Zugang für Updates (siehe oben)
-marke/cloud.json   Projekt-Adresse und öffentlicher Schlüssel für den Abgleich
+marke/symbol.png   Programmsymbol, mindestens 256 × 256 Pixel
+marke/update.json  Zugang für Updates
+marke/cloud.json   Projekt-Adresse und öffentlicher Schlüssel
 ```
 
-Der Name erscheint im Fenstertitel, im Startmenü, im Namen des Installers
-und in den Ordnern, die das Programm anlegt; das Logo oben in der
-Seitenleiste, das Symbol in der Taskleiste. `npm run programm` nimmt alles
-mit. Im Demo-Modus gelten immer Demo-Name und Demo-Logo.
-
-Viele Logos sind für dunklen Grund gemacht. Im hellen Farbschema bekommt ein
-eigenes Logo deshalb eine feine dunkle Kontur, damit helle oder durchsichtige
-Teile nicht im Hintergrund verschwinden.
-
-## Entwicklung
-
-```bash
-npm run dev        # Server und Oberfläche mit automatischem Neuladen
-npm test           # Tests
-npm run typecheck  # Typprüfung
-```
+</details>
 
 ## Ausblick
 
-- Weitere Menüpunkte (z. B. Auswertungen, Lagerbestand)
-- Kunden zusammenführen, die in der alten Tabelle unterschiedlich
-  geschrieben wurden
-- Installer signieren, damit der SmartScreen-Hinweis entfällt
-- Weitere Benutzer für denselben Betrieb in der Oberfläche einladen
-  (bisher melden sich alle Geräte mit demselben Konto an)
+- Auswertungen und Lagerbestand als weitere Menüpunkte
+- Kunden zusammenführen, die früher unterschiedlich geschrieben wurden
+- Installer signieren
+- Mehrere Benutzer je Betrieb
