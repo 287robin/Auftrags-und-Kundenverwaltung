@@ -55,10 +55,12 @@ Dateneingabe zu ergänzen.
   Unten erscheinen die Summen der Auswahl unter der jeweiligen Spalte
   (Mittelwert im Tooltip); Strg+C kopiert die Zeilen zum Einfügen in Excel.
   Esc oder ein Klick in eine freie Zeile hebt die Auswahl auf
-- Löschen ohne Rückfrage: Entf löscht die ausgewählten Aufträge, ebenso der
-  Papierkorb in der Summenzeile oder „Löschen“ im Rechtsklick-Menü einer
-  Zeile. Als Sicherheitsnetz bietet die Meldung danach „Rückgängig“ an
-  (auch Strg+Z); die Aufträge kommen mit Nummer und an ihren Platz zurück
+- Löschen mit Rückfrage: Entf, der Papierkorb in der Summenzeile und
+  „Löschen“ im Rechtsklick-Menü einer Zeile fragen erst nach und nennen die
+  betroffenen Aufträge mit Kunde, Datum, Artikel und Betrag; der Fokus steht
+  auf „Abbrechen“. Als zweites Sicherheitsnetz bietet die Meldung danach
+  „Rückgängig“ an (auch Strg+Z); die Aufträge kommen mit Nummer und an ihren
+  Platz zurück
 - Strg + Mausrad vergrößert oder verkleinert die Tabelle wie in Excel, in
   Schritten von 10 % zwischen 50 und 200 %. Die Zeile unter der Maus bleibt
   dabei stehen; die Größe gilt für beide Tabellen und wird gemerkt
@@ -169,8 +171,8 @@ Dateneingabe zu ergänzen.
 
 - Oberfläche in Glasoptik mit orangem Akzent und nur leicht gerundeten Ecken
 - Die Seitenleiste ist eingeklappt und zeigt nur Symbole, damit die Tabelle
-  mehr Platz hat. Mit der Maus darüber klappt sie über den Inhalt auf, mit
-  Logo und Beschriftungen
+  mehr Platz hat. Mit der Maus über Aufträge oder Kunden klappt sie über den
+  Inhalt auf, mit Logo und Beschriftungen
 - Drei Farbschemata, umschaltbar über das Zahnrad unten links:
   Orange · Weiß, Orange · Schwarz und Mattglas. Mattglas fasst Seitenleiste
   und Inhalt in ein dunkles Glasfenster, zeigt alle Kennzahlen in derselben

@@ -232,10 +232,10 @@ h3 {
   white-space: nowrap;
 }
 
-/* Offen halten nur Maus und Tastatur-Fokus; ein angeklickter Knopf behält den
+/* Auf klappt sie nur, solange die Maus über den Menüpunkten (Aufträge,
+   Kunden) steht, oder mit dem Tastatur-Fokus. Ein angeklickter Knopf behält den
    Fokus, die Leiste soll danach aber von selbst wieder zuklappen. */
-.seitenleiste:hover,
-.seitenleiste:has(:focus-visible) {
+.seitenleiste:has(ul:hover, :focus-visible) {
   width: 250px;
   background: var(--glas-stark);
   box-shadow: var(--schatten);
@@ -272,7 +272,7 @@ h3 {
 }
 
 /* Eingeklappt: kein Logo, keine Beschriftungen */
-.seitenleiste:not(:hover, :has(:focus-visible)) :is(.markenbild, .menuetitel, li button span, .einstellungsknopf > span:last-child) {
+.seitenleiste:not(:has(ul:hover, :focus-visible)) :is(.markenbild, .menuetitel, li button span, .einstellungsknopf > span:last-child) {
   opacity: 0;
 }
 
@@ -2048,6 +2048,52 @@ select option {
   margin-top: 2px;
 }
 
+/* Rückfrage vor dem Löschen aus der Tabelle */
+.dialog.loeschfrage {
+  width: min(480px, calc(100vw - 32px));
+}
+
+.loeschliste {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.loeschliste li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--karte);
+}
+
+.loeschliste li span:not(.loeschbetrag) {
+  grid-column: 1;
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.loeschbetrag {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.loeschliste li.loeschrest {
+  display: block;
+  background: none;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
 /* ---------- Einstellungen ---------- */
 
 .kennzahlwahl {
@@ -2578,7 +2624,7 @@ select option {
       box-shadow 0.18s ease 0.12s;
   }
 
-  .seitenleiste:not(:hover, :has(:focus-visible)) {
+  .seitenleiste:not(:has(ul:hover, :focus-visible)) {
     transition-delay: 0.05s;
   }
 
@@ -3043,14 +3089,13 @@ select option {
 }
 
 /* Seitenleiste wie in den anderen Schemas: eingeklappt nur Symbole, beim
-   Überfahren klappt sie über den Inhalt auf. */
+   Überfahren der Menüpunkte klappt sie über den Inhalt auf. */
 [data-theme='glas'] .app > .seitenleiste {
   border-right: 1px solid var(--linie);
   background: var(--seitenleiste);
 }
 
-[data-theme='glas'] .app > .seitenleiste:hover,
-[data-theme='glas'] .app > .seitenleiste:has(:focus-visible) {
+[data-theme='glas'] .app > .seitenleiste:has(ul:hover, :focus-visible) {
   background: var(--glas-stark);
   box-shadow: var(--schatten);
 }

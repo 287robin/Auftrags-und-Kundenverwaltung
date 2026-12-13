@@ -16,12 +16,13 @@ import { berechne, heute, verknuepfePreise } from '../../shared/calc.ts';
 import type { Auftrag, AuftragEingabe } from '../../shared/types.ts';
 import type { Sortierung } from '../filter.ts';
 import { STANDARD_SORTIERUNG, istStandardSortierung } from '../filter.ts';
-import { fuerEingabe, leseZahl } from '../format.ts';
+import { datumDe, fuerEingabe, ganzzahl, geld, leseZahl } from '../format.ts';
 import { BREITE_MAX, BREITE_MIN, IMMER_SICHTBAR, IMMER_VORN, verschiebe } from '../spaltenAnsicht.ts';
 import { LEERER_AUFTRAG, istEditierbar, vereine } from '../spalten.ts';
 import type { Spalte, Vorschlaege, Zeile } from '../spalten.ts';
 import { Radzaehler, beobachteZoom, naechsterZoom, setzeZoom, zoomJetzt } from '../tabellenZoom.ts';
 import { BezMarke } from './BezMarke.tsx';
+import { Dialog } from './Dialog.tsx';
 import { IconLink, IconMuell, IconSchliessen, IconStift } from './Icons.tsx';
 import { Eintrag, Kontextmenue } from './Kontextmenue.tsx';
 import { SpaltenMenue } from './SpaltenMenue.tsx';
@@ -61,7 +62,7 @@ interface Props {
   onOeffnen: (a: Auftrag) => void;
   onKunde?: (kundeId: number) => void;
   onAendern: (a: Auftrag, aenderung: Partial<AuftragEingabe>) => Promise<void>;
-  /** Löscht ohne Rückfrage (Entf, Rechtsklick); die App bietet danach „Rückgängig“ an. */
+  /** Löscht nach der Rückfrage der Tabelle (Entf, Papierkorb, Rechtsklick); die App bietet danach „Rückgängig“ an. */
   onLoeschen?: (auftraege: Auftrag[]) => void;
   /** Freie Zeilen am Ende, in die ein neuer Auftrag direkt eingetragen wird */
   freieZeilen?: FreieZeilen;
@@ -355,6 +356,8 @@ export function Tabelle({
   const menueKnopf = useRef<HTMLElement | null>(null);
   /** Rechtsklick auf einen Auftrag */
   const [zeilenMenue, setZeilenMenue] = useState<{ zeile: Zeile; x: number; y: number } | null>(null);
+  /** Zeilen, nach deren Löschen gerade gefragt wird */
+  const [loeschFrage, setLoeschFrage] = useState<Zeile[] | null>(null);
   const koerper = useRef<HTMLDivElement>(null);
   const [auswahl, setAuswahl] = useState<Auswahl>(KEINE_AUSWAHL);
   /** Zeile, von der ein Bereich mit Umschalt+Klick ausgeht */
@@ -623,9 +626,24 @@ export function Tabelle({
     };
   }, []);
 
-  /** Löscht sofort; die App zeigt danach „Rückgängig“. */
-  function loesche(auftraege: Auftrag[]) {
-    if (!onLoeschen || auftraege.length === 0) return;
+  /** Fragt erst nach; gelöscht wird in loescheBestaetigt. */
+  function loesche(betroffene: Zeile[]) {
+    if (!onLoeschen || betroffene.length === 0) return;
+    setLoeschFrage(betroffene);
+  }
+
+  /** Schließt die Rückfrage; danach kommen Entf, Esc und Strg+A wieder in der Tabelle an. */
+  function schliesseLoeschFrage() {
+    setLoeschFrage(null);
+    // Solange das Fenster offen ist, lässt sich die Tabelle nicht fokussieren.
+    requestAnimationFrame(() => rahmen.current?.focus({ preventScroll: true }));
+  }
+
+  /** Nach „Löschen“ in der Rückfrage; die App zeigt danach „Rückgängig“. */
+  function loescheBestaetigt() {
+    if (!onLoeschen || !loeschFrage) return;
+    const auftraege = loeschFrage.map((z) => z.a);
+    schliesseLoeschFrage();
     onLoeschen(auftraege);
     anker.current = null;
     setAuswahl((a) => {
@@ -635,8 +653,8 @@ export function Tabelle({
     });
   }
 
-  /** Aufträge, für die ein Befehl an dieser Zeile gilt: die ganze Auswahl, wenn die Zeile dazugehört. */
-  const betroffen = (zeile: Zeile) => (auswahl.has(zeile.a.id) ? summen.zeilen.map((z) => z.a) : [zeile.a]);
+  /** Zeilen, für die ein Befehl an dieser Zeile gilt: die ganze Auswahl, wenn die Zeile dazugehört. */
+  const betroffen = (zeile: Zeile) => (auswahl.has(zeile.a.id) ? summen.zeilen : [zeile]);
 
   function oeffneZeilenMenue(e: MouseEvent<HTMLDivElement>) {
     const ziel = e.target as HTMLElement;
@@ -671,7 +689,7 @@ export function Tabelle({
       if (kopiereText(alsTabText(summen.zeilen, spalten), e.currentTarget)) setKopiert(anzahlGewaehlt);
     } else if (e.key === 'Delete' && anzahlGewaehlt > 0 && onLoeschen) {
       e.preventDefault();
-      loesche(summen.zeilen.map((z) => z.a));
+      loesche(summen.zeilen);
     }
   }
 
@@ -1100,7 +1118,7 @@ export function Tabelle({
                 className="zeilenknopf loeschen"
                 title="Ausgewählte Aufträge löschen (Entf)"
                 aria-label="Ausgewählte Aufträge löschen"
-                onClick={() => loesche(summen.zeilen.map((z) => z.a))}
+                onClick={() => loesche(summen.zeilen)}
               >
                 <IconMuell />
               </button>
@@ -1196,6 +1214,14 @@ export function Tabelle({
         </Kontextmenue>
       )}
 
+      {loeschFrage && (
+        <LoeschFrage
+          zeilen={loeschFrage}
+          onLoeschen={loescheBestaetigt}
+          onAbbrechen={schliesseLoeschFrage}
+        />
+      )}
+
       {menue && spaltenAktionen && (
         <SpaltenMenue
           key={`${menue.spalte.id}-${menue.x}-${menue.y}`}
@@ -1210,5 +1236,46 @@ export function Tabelle({
         />
       )}
     </div>
+  );
+}
+
+/** So viele Aufträge nennt die Rückfrage einzeln, der Rest steht als Anzahl darunter. */
+const LOESCHFRAGE_ZEIGT = 5;
+
+/** Rückfrage vor dem Löschen aus der Tabelle; der Fokus steht auf „Abbrechen“. */
+function LoeschFrage({ zeilen, onLoeschen, onAbbrechen }: { zeilen: Zeile[]; onLoeschen: () => void; onAbbrechen: () => void }) {
+  const anzahl = zeilen.length;
+  const rest = anzahl - LOESCHFRAGE_ZEIGT;
+  return (
+    <Dialog
+      titel={anzahl === 1 ? 'Auftrag löschen?' : `${ganzzahl(anzahl)} Aufträge löschen?`}
+      untertitel="Gleich danach lässt sich das Löschen mit „Rückgängig“ (Strg+Z) zurücknehmen."
+      klasse="loeschfrage"
+      onSchliessen={onAbbrechen}
+    >
+      <div className="formular">
+        <ul className="loeschliste">
+          {zeilen.slice(0, LOESCHFRAGE_ZEIGT).map((z) => (
+            <li key={z.a.id}>
+              <strong>{z.kunde || 'Ohne Kunde'}</strong>
+              <span>{[datumDe(z.a.datum), z.a.artikel].filter(Boolean).join(' · ')}</span>
+              <span className="loeschbetrag">{geld(z.b.vkGesamt)}</span>
+            </li>
+          ))}
+          {rest > 0 && <li className="loeschrest">und {rest === 1 ? 'ein weiterer Auftrag' : `${ganzzahl(rest)} weitere Aufträge`}</li>}
+        </ul>
+        <footer className="dialogfuss">
+          <span />
+          <div className="knopfgruppe">
+            <button type="button" className="knopf" onClick={onAbbrechen} data-startfokus="true">
+              Abbrechen
+            </button>
+            <button type="button" className="knopf gefahr" onClick={onLoeschen}>
+              {anzahl === 1 ? 'Löschen' : `${ganzzahl(anzahl)} löschen`}
+            </button>
+          </div>
+        </footer>
+      </div>
+    </Dialog>
   );
 }

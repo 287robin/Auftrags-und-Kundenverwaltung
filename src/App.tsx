@@ -436,7 +436,7 @@ export function App() {
     setMeldung({ text: 'Auftrag gelöscht.', fehler: false });
   }
 
-  /** Löschen aus der Tabelle (Entf, Rechtsklick): ohne Rückfrage, dafür mit „Rückgängig“. */
+  /** Löschen aus der Tabelle (Entf, Papierkorb, Rechtsklick) nach deren Rückfrage, danach mit „Rückgängig“. */
   async function loescheAuftraege(auftraege: Auftrag[]) {
     const ids = auftraege.map((a) => a.id);
     try {
