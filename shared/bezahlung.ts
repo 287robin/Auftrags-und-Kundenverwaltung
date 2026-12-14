@@ -81,6 +81,22 @@ export function findeStufe(stufen: Bezahlstufe[], bez: string): Bezahlstufe | nu
   return schluessel ? (stufen.find((s) => kuerzelSchluessel(s.kuerzel) === schluessel) ?? null) : null;
 }
 
+/**
+ * Stufen zur Auswahl beim Eintragen in "bez.": bei leerem Feld alle, sonst
+ * die, deren Kürzel so beginnt oder deren Bezeichnung das Getippte enthält.
+ */
+export function passendeStufen(stufen: Bezahlstufe[], eingabe: string): Bezahlstufe[] {
+  const schluessel = kuerzelSchluessel(eingabe);
+  if (!schluessel) return stufen;
+  const wort = eingabe.trim().replace(/\s+/g, ' ').toLowerCase();
+  return stufen.filter(
+    (s) =>
+      kuerzelSchluessel(s.kuerzel).startsWith(schluessel) ||
+      s.titel.toLowerCase().includes(wort) ||
+      s.kurz.toLowerCase().includes(wort),
+  );
+}
+
 /** Unbekannte oder leere Einträge gelten wie in Excel als offen. */
 export function istBezahlt(stufen: Bezahlstufe[], bez: string): boolean {
   return findeStufe(stufen, bez)?.bezahlt ?? false;

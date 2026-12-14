@@ -1722,6 +1722,25 @@ select option {
   color: var(--text-3);
 }
 
+/* Auswahl der Bezahlstufe unter der Zelle "bez." der Tabelle */
+.zellenauswahl {
+  width: 100%;
+}
+
+.stufenauswahl {
+  right: auto;
+  min-width: 200px;
+}
+
+.stufenauswahl.oben {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.stufenauswahl button {
+  align-items: center;
+}
+
 /*
  * Preise wie die Excel-Spalten E, G, H, J, K, M, N, O nebeneinander, die
  * Breiten im selben Verhältnis wie in der Tabelle.

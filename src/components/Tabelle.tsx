@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, DragEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
-import { findeStufe } from '../../shared/bezahlung.ts';
+import { findeStufe, passendeStufen } from '../../shared/bezahlung.ts';
 import { KEINE_AUSWAHL, alsTabText, auswahlSummen, mitBereich, ohneBereich, summeText } from '../auswahl.ts';
 import type { Auswahl } from '../auswahl.ts';
 import type { Bezahlstufe } from '../../shared/bezahlung.ts';
@@ -67,6 +67,8 @@ interface Props {
   /** Freie Zeilen am Ende, in die ein neuer Auftrag direkt eingetragen wird */
   freieZeilen?: FreieZeilen;
   vorschlaege?: Vorschlaege;
+  /** Stufen zur Auswahl beim Eintragen in "bez."; ohne sie gibt es dort nur die Vorschläge beim Tippen. */
+  bezahlstufen?: Bezahlstufe[];
   /** Rechtsklick auf eine Überschrift: umbenennen, ausblenden, einblenden */
   spaltenAktionen?: SpaltenAktionen;
   leerText: string;
@@ -172,6 +174,7 @@ function Eingabezelle({
   spalte,
   zeile,
   liste,
+  stufen,
   vorgabe,
   onTippen,
   onFertig,
@@ -180,18 +183,29 @@ function Eingabezelle({
   zeile: Zeile;
   /** id einer datalist mit Vorschlägen */
   liste?: string;
+  /** Bezahlstufen für "bez.": Das Feld startet leer, darunter stehen alle Stufen zur Wahl. */
+  stufen?: Bezahlstufe[];
   /** Schon getippter Text, der aus der freien Zeile mitgenommen wird */
   vorgabe?: string;
   onTippen?: (text: string) => void;
   onFertig: (aenderung: Aenderung | null, richtung: Richtung) => void;
 }) {
   const anfang = startwert(spalte, zeile);
-  const [text, setText] = useState(vorgabe ?? anfang);
+  const mitAuswahl = stufen != null && stufen.length > 0;
+  const leerStart = mitAuswahl && vorgabe === undefined;
+  const [text, setText] = useState(vorgabe ?? (leerStart ? '' : anfang));
   const [getippt, setGetippt] = useState(vorgabe !== undefined);
   const [ungueltig, setUngueltig] = useState(false);
+  /** Mit den Pfeiltasten markierte Stufe der Auswahl */
+  const [aktiv, setAktiv] = useState(-1);
+  const [nachOben, setNachOben] = useState(false);
   const erledigt = useRef(false);
   const feld = useRef<HTMLInputElement>(null);
+  const auswahlListe = useRef<HTMLUListElement>(null);
   const mitVorgabe = useRef(vorgabe !== undefined);
+  const listenId = useId();
+  const angeboten = useMemo(() => (mitAuswahl ? passendeStufen(stufen, text) : []), [mitAuswahl, stufen, text]);
+  const zeigeAuswahl = angeboten.length > 0;
 
   useEffect(() => {
     feld.current?.focus();
@@ -201,13 +215,30 @@ function Eingabezelle({
 
   // Ändert sich der Wert von außen (Brutto nach Netto), solange hier noch nichts getippt wurde.
   useEffect(() => {
-    if (!getippt) setText(anfang);
-  }, [anfang, getippt]);
+    if (!getippt) setText(leerStart ? '' : anfang);
+  }, [anfang, getippt, leerStart]);
+
+  // Reicht der Platz unter der Zelle nicht (unten in der Liste), klappt die Auswahl nach oben auf.
+  useLayoutEffect(() => {
+    const liste = auswahlListe.current;
+    const rahmen = feld.current?.closest('.tabelle');
+    if (!liste || !rahmen || !feld.current) return;
+    const zelle = feld.current.getBoundingClientRect();
+    const unten = Math.min(
+      rahmen.getBoundingClientRect().bottom,
+      rahmen.querySelector('.summenzeile')?.getBoundingClientRect().top ?? Infinity,
+    );
+    const oben = rahmen.querySelector('.tabellenkopf')?.getBoundingClientRect().bottom ?? 0;
+    const hoehe = liste.getBoundingClientRect().height;
+    setNachOben(zelle.bottom + hoehe > unten && zelle.top - oben > unten - zelle.bottom);
+  }, [zeigeAuswahl]);
 
   function uebernehmen(richtung: Richtung) {
     if (erledigt.current) return;
     // Ein vorbelegtes Datum (heute) gilt als Änderung, wenn vorher keines eingetragen war.
-    const unveraendert = text === anfang && !(spalte.feld === 'datum' && zeile.a.datum == null);
+    // "bez." leer gelassen, ohne etwas zu tippen: Die Stufe bleibt, wie sie war.
+    const unveraendert =
+      (text === anfang || (leerStart && !getippt)) && !(spalte.feld === 'datum' && zeile.a.datum == null);
     const aenderung = unveraendert ? null : alsAenderung(spalte, text);
     if (aenderung === undefined) {
       setUngueltig(true);
@@ -217,12 +248,33 @@ function Eingabezelle({
     onFertig(aenderung, richtung);
   }
 
+  /** Eine Stufe der Auswahl übernehmen */
+  function waehle(stufe: Bezahlstufe, richtung: Richtung) {
+    if (erledigt.current) return;
+    erledigt.current = true;
+    onFertig(stufe.kuerzel === anfang ? null : alsAenderung(spalte, stufe.kuerzel)!, richtung);
+  }
+
+  /** Die mit den Pfeiltasten markierte Stufe, falls es eine gibt */
+  const markiert = zeigeAuswahl && aktiv >= 0 && aktiv < angeboten.length ? angeboten[aktiv] : null;
+
   function taste(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Enter') uebernehmen(0);
+    if (zeigeAuswahl && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      const n = angeboten.length;
+      setAktiv((i) => (e.key === 'ArrowDown' ? (i + 1) % n : i <= 0 ? n - 1 : i - 1));
+      return;
+    }
+    if (e.key === 'Enter') {
+      if (markiert) waehle(markiert, 0);
+      else uebernehmen(0);
+    }
     // Wie in Excel springt Tab in die nächste Zelle der Zeile.
     if (e.key === 'Tab') {
       e.preventDefault();
-      uebernehmen(e.shiftKey ? -1 : 1);
+      const richtung = e.shiftKey ? -1 : 1;
+      if (markiert) waehle(markiert, richtung);
+      else uebernehmen(richtung);
     }
     if (e.key === 'Escape') {
       erledigt.current = true;
@@ -230,26 +282,81 @@ function Eingabezelle({
     }
   }
 
-  return (
+  const eingabe = (
     <input
       ref={feld}
       className={`zelleneingabe${ungueltig ? ' ungueltig' : ''}`}
       type={spalte.art === 'datum' ? 'date' : 'text'}
       inputMode={spalte.art === 'zahl' ? 'decimal' : undefined}
-      list={liste}
+      list={mitAuswahl ? undefined : liste}
       value={text}
-      placeholder={spalte.feld === 'vkGesamtManuell' ? 'automatisch' : spalte.id === 'kunde' ? 'Name' : undefined}
+      placeholder={
+        spalte.feld === 'vkGesamtManuell'
+          ? 'automatisch'
+          : spalte.id === 'kunde'
+            ? 'Name'
+            : leerStart
+              ? anfang || 'Stufe wählen'
+              : undefined
+      }
       aria-label={spalte.titel}
       aria-invalid={ungueltig}
+      autoComplete={mitAuswahl ? 'off' : undefined}
+      role={mitAuswahl ? 'combobox' : undefined}
+      aria-autocomplete={mitAuswahl ? 'list' : undefined}
+      aria-expanded={mitAuswahl ? zeigeAuswahl : undefined}
+      aria-controls={mitAuswahl ? listenId : undefined}
+      aria-activedescendant={markiert ? `${listenId}-${aktiv}` : undefined}
       onChange={(e) => {
         setText(e.target.value);
         setGetippt(true);
         setUngueltig(false);
+        setAktiv(-1);
         onTippen?.(e.target.value);
       }}
       onKeyDown={taste}
       onBlur={() => uebernehmen(0)}
     />
+  );
+  if (!mitAuswahl) return eingabe;
+  return (
+    <div className="vorschlagsanker zellenauswahl">
+      {eingabe}
+      {zeigeAuswahl && (
+        <ul
+          ref={auswahlListe}
+          className={`vorschlaege stufenauswahl${nachOben ? ' oben' : ''}`}
+          id={listenId}
+          role="listbox"
+          aria-label="Bezahlstufe wählen"
+        >
+          {angeboten.map((s, i) => (
+            <li
+              key={s.kuerzel}
+              id={`${listenId}-${i}`}
+              role="option"
+              // Die Stufe, die der Auftrag gerade hat, ist hervorgehoben.
+              aria-selected={s.kuerzel === anfang}
+              className={i === aktiv ? 'aktiv' : undefined}
+            >
+              {/* onMouseDown statt onClick, damit die Wahl vor dem Blur des Eingabefelds greift. */}
+              <button
+                type="button"
+                tabIndex={-1}
+                title={s.titel}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  waehle(s, 0);
+                }}
+              >
+                <BezMarke stufe={s} />
+                <small>{s.kuerzel}</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -300,6 +407,7 @@ export function Tabelle({
   onLoeschen,
   freieZeilen,
   vorschlaege = KEINE_VORSCHLAEGE,
+  bezahlstufen,
   spaltenAktionen,
   leerText,
 }: Props) {
@@ -488,7 +596,7 @@ export function Tabelle({
       return;
     }
     klickNachZiehen.current = false;
-    if (ziel.closest('input, a, .zeilenknopf')) return;
+    if (ziel.closest('input, a, .zeilenknopf, .vorschlaege')) return;
     const zeile = zeileBei(e.clientY, false);
     if (!zeile) return;
     const id = zeile.a.id;
@@ -905,6 +1013,7 @@ export function Tabelle({
                   spalte={s}
                   zeile={zeile}
                   liste={liste(s.id)}
+                  stufen={s.id === 'bez' ? bezahlstufen : undefined}
                   vorgabe={mitgenommen && !entwurf ? getippt.current!.text : undefined}
                   onTippen={entwurf ? (text) => (getippt.current = { id, spalteId: s.id, text }) : undefined}
                   onFertig={(aenderung, richtung) =>

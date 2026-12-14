@@ -7,6 +7,7 @@ import {
   istBezahlt,
   frueheresExcelKuerzel,
   kuerzelAusFruehererExcel,
+  passendeStufen,
   pruefeBezahlstufen,
   schriftAuf,
 } from '../shared/bezahlung.ts';
@@ -33,6 +34,19 @@ test('bez.: Stufen werden am Kürzel erkannt, unbekannte Einträge bleiben offen
   assert.equal(findeStufe(STANDARD, 'später'), null);
   assert.equal(findeStufe(STANDARD, ''), null);
   assert.equal(istBezahlt(STANDARD, 'später'), false);
+});
+
+test('Auswahl in "bez.": leeres Feld zeigt alle Stufen, Tippen grenzt ein', () => {
+  const kuerzel = (eingabe: string) => passendeStufen(STANDARD, eingabe).map((s) => s.kuerzel);
+  assert.deepEqual(kuerzel(''), ['0', '0b', '0bg', 'x', '0bb']);
+  assert.deepEqual(kuerzel('  '), ['0', '0b', '0bg', 'x', '0bb']);
+  assert.deepEqual(kuerzel('0b'), ['0b', '0bg', '0bb']);
+  assert.deepEqual(kuerzel('0B G'), ['0bg']);
+  assert.deepEqual(kuerzel('X'), ['x']);
+  // Auch über die Bezeichnung
+  assert.deepEqual(kuerzel('geliefert'), ['0bg']);
+  assert.deepEqual(kuerzel('bek. + bez.'), ['0bb']);
+  assert.deepEqual(kuerzel('später'), []);
 });
 
 test('Excel-Dateien der Versionen 1.0.8 bis 1.0.14: deren Kürzel sind bekannt', () => {

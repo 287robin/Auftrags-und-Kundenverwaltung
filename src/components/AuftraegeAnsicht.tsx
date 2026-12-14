@@ -304,6 +304,7 @@ export function AuftraegeAnsicht({
         onLoeschen={onLoeschen}
         freieZeilen={freieZeilen}
         vorschlaege={vorschlaege}
+        bezahlstufen={bezahlstufen}
         spaltenAktionen={{
           ausgeblendet: spalten.ausgeblendet,
           onUmbenennen: (id, name) =>

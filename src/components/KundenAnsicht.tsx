@@ -314,6 +314,7 @@ export function KundenAnsicht({
               onAnlegen: (werte) => onZeileAnlegen(werte, aktuell.kunde.id),
             }}
             vorschlaege={vorschlaege}
+            bezahlstufen={bezahlstufen}
             leerText="Für diesen Kunden gibt es noch keine Aufträge."
           />
         </div>
