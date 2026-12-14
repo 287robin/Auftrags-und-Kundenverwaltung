@@ -3,6 +3,7 @@ node_modules/
 dist/
 dist-exe/
 programm-bau/
+supabase/.temp/
 
 # Name und Logo des eigenen Betriebs (siehe server/marke.ts)
 marke/
