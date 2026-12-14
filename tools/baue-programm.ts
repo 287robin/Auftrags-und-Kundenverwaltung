@@ -194,6 +194,14 @@ if (START) {
     releaseInfo: NOTIZ ? { releaseNotes: NOTIZ } : undefined,
   };
 
+  // Electron lädt sein Programm erst beim ersten Gebrauch, npm install holt es
+  // nicht mehr. Auf einem frischen Rechner (etwa im GitHub-Workflow) hier nachholen.
+  const electron = join(PROJEKT, 'node_modules', 'electron');
+  if (!existsSync(join(electron, 'dist'))) {
+    console.log('\nElectron wird geladen …');
+    execFileSync(process.execPath, [join(electron, 'install.js')], { stdio: 'inherit' });
+  }
+
   console.log('\nInstaller wird gebaut …');
   if (RELEASE) process.env.GH_TOKEN = ghToken;
   await builder.build({
