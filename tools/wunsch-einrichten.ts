@@ -247,20 +247,33 @@ if (!supabase(['projects', 'list']).ok) {
   if (!supabase(['login'], true).ok) abbrechen('Anmeldung bei Supabase fehlgeschlagen.');
 }
 
-console.log('Lege Tabellen und Funktionen an (supabase/wunsch.sql); bitte bestätigen:');
-if (!supabase(['db', 'query', `--remote=${ref}`, '--file', join('supabase', 'wunsch.sql')], true).ok) {
-  console.log(`Automatisch ging es nicht. Bitte den Inhalt von supabase/wunsch.sql hier ausführen:`);
+// Legt nur eigene Tabellen und Funktionen an und lässt sich wiederholen.
+console.log('Lege Tabellen und Funktionen an (supabase/wunsch.sql) …');
+const sqlGelaufen = supabase(['db', 'query', `--remote=${ref}`, '--file', join('supabase', 'wunsch.sql'), '--yes'], true).ok;
+
+// Prüfen, ob die Datenbankfunktion da ist: Der öffentliche Schlüssel darf sie
+// nicht ausführen (42501), unbekannt wäre sie mit PGRST202. Supabase lädt das
+// Schema nach Änderungen mit kurzer Verzögerung neu.
+const pruefeDatenbank = async () => {
+  for (let versuch = 0; versuch < 5; versuch++) {
+    if (versuch) await new Promise((r) => setTimeout(r, 2000));
+    const probe = await json(`${supabaseUrl}/rest/v1/rpc/wunsch_anfrage`, {
+      method: 'POST',
+      headers: { apikey: oeffentlich, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_installation: 'probe', p_je_installation: 1, p_gesamt: 1 }),
+    });
+    if (probe.daten.code !== 'PGRST202') return probe;
+  }
+  return null;
+};
+let probe = sqlGelaufen ? await pruefeDatenbank() : null;
+for (let versuch = 0; !probe && versuch < 3; versuch++) {
+  console.log('Die Datenbankfunktionen fehlen noch. Bitte den Inhalt von supabase/wunsch.sql hier ausführen:');
   console.log(`  https://supabase.com/dashboard/project/${ref}/sql/new`);
   await weiter('Wenn das SQL gelaufen ist');
+  probe = await pruefeDatenbank();
 }
-// Prüfen, ob die Datenbankfunktion da ist: Der öffentliche Schlüssel darf sie
-// nicht ausführen (42501), unbekannt wäre sie mit PGRST202.
-const probe = await json(`${supabaseUrl}/rest/v1/rpc/wunsch_anfrage`, {
-  method: 'POST',
-  headers: { apikey: oeffentlich, 'Content-Type': 'application/json' },
-  body: JSON.stringify({ p_installation: 'probe', p_je_installation: 1, p_gesamt: 1 }),
-});
-if (probe.daten.code === 'PGRST202') abbrechen('Die Datenbankfunktionen fehlen noch: supabase/wunsch.sql ausführen und Skript erneut starten.');
+if (!probe) abbrechen('Die Datenbankfunktionen fehlen: supabase/wunsch.sql ausführen und Skript erneut starten.');
 if (probe.daten.code !== '42501') console.log(`Hinweis: Prüfung der Datenbank ergab HTTP ${probe.status}, weiter.`);
 else console.log('✔ Datenbank eingerichtet');
 
