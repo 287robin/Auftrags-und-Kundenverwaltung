@@ -111,7 +111,7 @@ Releases.
 | Programm   | Electron mit Installer (electron-builder, NSIS), gebündelt mit Rolldown |
 | Updates    | electron-updater über GitHub Releases, auch aus einem privaten Repo     |
 | Abgleich   | Supabase (Postgres) über Auth und RPC per `fetch`, ohne Client-Paket    |
-| Wunsch-KI  | Claude Opus 5.5 in einer Supabase Edge Function, Claude Code in Actions |
+| Wunsch-KI  | Claude Opus 5.5 in einer Supabase Edge Function, Claude Code mit Sonnet 5.5 in Actions |
 
 ```
 shared/    Rechenregeln und Datentypen für Server, Import und Oberfläche
@@ -261,8 +261,8 @@ schreibt `marke/wunsch.json`. Mit dem nächsten Release erscheint der Chat im
 Programm.
 
 Kosten: Eine Chatnachricht kostet mit Claude Opus 5.5 ein bis drei Cent, eine
-Umsetzung mit Claude Code je nach Umfang einige Dollar (höchstens 15 $ je
-Lauf). Je Installation sind 60 Nachrichten und 5 Wünsche pro Tag möglich.
+Umsetzung mit Claude Code (Sonnet 5.5) je nach Umfang etwa ein bis zwei
+Dollar (höchstens 15 $ je Lauf). Je Installation sind 60 Nachrichten und 5 Wünsche pro Tag möglich.
 
 </details>
 
