@@ -33,6 +33,25 @@ bestehenden Code passt.
   Daten, Tests nicht grün zu bekommen), mach die Änderungen rückgängig und gib
   erledigt=false mit dem Grund zurück.
 
+## Bildschirmfoto
+
+Ist die Änderung in der Oberfläche zu sehen, lege `.wunsch-bild.json` an: Der
+Inhaber bekommt damit ein Bild der Änderung in Telegram. Das Werkzeug startet
+das Programm im Demo-Modus mit Beispieldaten und führt die Schritte aus, bis
+die Änderung zu sehen ist (Aufbau im Kopf von tools/bildschirmfoto.ts), etwa:
+
+```json
+{
+  "schritte": [{ "klick": "button[aria-label='Wünsche und Ideen']" }, { "warteAuf": ".wunschchat" }],
+  "bereich": ".wunschchat"
+}
+```
+
+Mit `bereich` zeigt das Bild nur diesen Teil, gut lesbar auf dem Handy. Prüfe
+das Ergebnis mit `node tools/bildschirmfoto.ts` und sieh dir `.wunsch-bild.jpg`
+mit Read an. Beide Dateien kommen nicht ins Repo. Ändert sich nichts Sichtbares
+(etwa nur Berechnungen oder Export), lege keine Datei an.
+
 ## Ergebnis
 
 - commit_titel: Deutsch, höchstens 60 Zeichen, beschreibt die Änderung, etwa

@@ -42,7 +42,7 @@ const funktion = chatFunktion({
     angefragt.at(-1)!.verlauf = a.messages;
     return naechsteAntwort;
   },
-  telegram: { sende: async () => 1, knoepfeAendern: async () => {}, beantworte: async () => {} },
+  telegram: { sende: async () => 1, sendeBild: async () => {}, knoepfeAendern: async () => {}, beantworte: async () => {} },
   protokoll: () => {},
 });
 

@@ -2,7 +2,10 @@
 # Meldet ein Ergebnis des Workflows an die Edge Function "wunsch-steuerung";
 # die schickt daraufhin die nächste Telegram-Nachricht.
 #
-#   bash .github/wunsch/melde.sh <art> [name=text …] [name:=json …]
+#   bash .github/wunsch/melde.sh <art> [name=text …] [name:=json …] [name@=datei …]
+#
+# name@=datei liest den Text aus einer Datei, etwa ein Bild als Base64: zu groß
+# für eine Kommandozeile.
 #
 # Braucht WUNSCH, LAUF, WUNSCH_URL und WUNSCH_RUECKMELDUNG in der Umgebung.
 set -euo pipefail
@@ -18,6 +21,8 @@ for paar in "$@"; do
   wert="${paar#*=}"
   if [[ "$name" == *: ]]; then
     argumente+=(--arg "n$i" "${name%:}" --argjson "w$i" "$wert")
+  elif [[ "$name" == *@ ]]; then
+    argumente+=(--arg "n$i" "${name%@}" --rawfile "w$i" "$wert")
   else
     argumente+=(--arg "n$i" "$name" --arg "w$i" "$wert")
   fi

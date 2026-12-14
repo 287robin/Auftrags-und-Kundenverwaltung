@@ -76,6 +76,7 @@ interface Gesendet {
 
 function telegramAttrappe() {
   const gesendet: Gesendet[] = [];
+  const bilder: Array<{ typ: string; groesse: number; beschriftung: string }> = [];
   const geaendert: Array<{ nachricht: number; knoepfe: Knopf[] }> = [];
   const antworten: string[] = [];
   let kaputt = false;
@@ -84,6 +85,10 @@ function telegramAttrappe() {
       if (kaputt) throw new Error('Telegram nicht erreichbar');
       gesendet.push({ text, knoepfe });
       return 100 + gesendet.length;
+    },
+    async sendeBild(bild, beschriftung) {
+      if (kaputt) throw new Error('Telegram nicht erreichbar');
+      bilder.push({ typ: bild.typ, groesse: bild.daten.length, beschriftung });
     },
     async knoepfeAendern(nachricht, knoepfe) {
       geaendert.push({ nachricht, knoepfe });
@@ -95,6 +100,7 @@ function telegramAttrappe() {
   return {
     t,
     gesendet,
+    bilder,
     geaendert,
     antworten,
     kaputt(wert: boolean) {
@@ -162,9 +168,9 @@ async function status(id: string): Promise<string> {
 }
 
 /** Legt einen Wunsch direkt an und gibt seine id zurück */
-async function neuerWunsch(): Promise<string> {
+async function neuerWunsch(installation = INSTALLATION): Promise<string> {
   return (await rpc('wunsch_einreichen', {
-    p_installation: INSTALLATION,
+    p_installation: installation,
     p_betrieb: 'Testbetrieb',
     p_programmversion: '1.2.3',
     p_titel: EINREICHUNG.titel,
@@ -540,6 +546,46 @@ describe('wunsch-steuerung', () => {
     await funktion(rueckmeldung({ art: 'veroeffentlicht', wunsch: id, version: '1.2.4' }));
     assert.equal(await status(id), 'veroeffentlicht');
     assert.match(telegram.gesendet.at(-1)!.text, /Version 1\.2\.4 ist veröffentlicht/);
+  });
+
+  test('Bild der Änderung kommt vor der Nachricht, Unbrauchbares wird ignoriert', async () => {
+    const { funktion, telegram } = steuerung();
+    // Je Installation gilt die Grenze von fünf Wünschen am Tag
+    let n = 0;
+    const fertig = async (bild: unknown) => {
+      const id = await neuerWunsch(`bildtest-${++n}`);
+      await funktion(knopf(`u:${id}`));
+      const r = await funktion(
+        rueckmeldung({ art: 'fertig', wunsch: id, pr_nummer: 5, pr_url: 'https://github.com/b/r/pull/5', bild }),
+      );
+      assert.equal(r.status, 200);
+    };
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]).toString('base64');
+
+    await fertig(jpeg);
+    assert.deepEqual(telegram.bilder.at(-1), { typ: 'image/jpeg', groesse: 7, beschriftung: `🖼 <b>So sieht es aus:</b> ${EINREICHUNG.titel}` });
+    await fertig(png);
+    assert.equal(telegram.bilder.at(-1)!.typ, 'image/png');
+    assert.equal(telegram.bilder.length, 2);
+
+    // Kein Bild, kein Base64, falsches Format, zu groß: nur die Nachricht
+    for (const unbrauchbar of [undefined, 'kein base64!', Buffer.from('GIF89a').toString('base64'), 'A'.repeat(2_800_004)]) {
+      await fertig(unbrauchbar);
+    }
+    assert.equal(telegram.bilder.length, 2);
+    assert.match(telegram.gesendet.at(-1)!.text, /Umgesetzt/);
+
+    // Klappt das Bild nicht, kommt die Nachricht trotzdem
+    const id = await neuerWunsch(`bildtest-${++n}`);
+    await funktion(knopf(`u:${id}`));
+    telegram.t.sendeBild = async () => {
+      throw new Error('Bild zu groß');
+    };
+    const vorher = telegram.gesendet.length;
+    await funktion(rueckmeldung({ art: 'fertig', wunsch: id, pr_nummer: 6, pr_url: 'https://github.com/b/r/pull/6', bild: jpeg }));
+    assert.equal(telegram.gesendet.length, vorher + 1);
+    assert.equal(await status(id), 'fertig');
   });
 
   test('fehlgeschlagene Umsetzung bietet Nochmal und Ablehnen an', async () => {

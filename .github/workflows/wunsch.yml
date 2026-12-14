@@ -117,6 +117,7 @@ jobs:
             --permission-mode acceptEdits \
             --allowedTools "Read" "Glob" "Grep" "Edit" "Write" \
               "Bash(npm test)" "Bash(npm run typecheck)" "Bash(node --test *)" "Bash(git diff *)" "Bash(git status)" \
+              "Bash(node tools/bildschirmfoto.ts)" "Bash(node tools/bildschirmfoto.ts *)" \
             --max-turns 150 \
             --max-budget-usd 15 \
             --append-system-prompt-file "$RUNNER_TEMP/regeln.md" \
@@ -139,10 +140,20 @@ jobs:
           echo "HINWEIS=Tests fehlgeschlagen" >> "$GITHUB_ENV"
           npm test
 
+      # Zeigt die Änderung für die Nachricht in Telegram. Claude Code legt fest,
+      # wie man im Demo-Modus zu ihr kommt; ohne Auftrag gibt es kein Bild.
+      - name: Bildschirmfoto der Änderung
+        if: hashFiles('.wunsch-bild.json') != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        run: node tools/bildschirmfoto.ts .wunsch-bild.json --datei "$RUNNER_TEMP/bild.jpg"
+
       - name: Änderung als Patch ablegen
         run: |
           echo "HINWEIS=Keine Änderungen" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/ergebnis"
+          rm -f .wunsch-bild.json .wunsch-bild.jpg
+          if [ -s "$RUNNER_TEMP/bild.jpg" ]; then cp "$RUNNER_TEMP/bild.jpg" "$RUNNER_TEMP/ergebnis/bild.jpg"; fi
           git add -A
           git diff --cached --binary > "$RUNNER_TEMP/ergebnis/aenderung.patch"
           test -s "$RUNNER_TEMP/ergebnis/aenderung.patch"
@@ -242,9 +253,15 @@ jobs:
         run: |
           echo "HINWEIS=Rückmeldung an Telegram fehlgeschlagen" >> "$GITHUB_ENV"
           kosten=$(jq '.kosten | if type == "number" then . else 0 end' "$RUNNER_TEMP/ergebnis/ergebnis.json")
+          # Bild nur bis 2 MB; Telegram zeigt es vor der Nachricht mit den Knöpfen.
+          bild=()
+          if [ -s "$RUNNER_TEMP/ergebnis/bild.jpg" ] && [ "$(stat -c %s "$RUNNER_TEMP/ergebnis/bild.jpg")" -le 2000000 ]; then
+            base64 -w0 "$RUNNER_TEMP/ergebnis/bild.jpg" > "$RUNNER_TEMP/bild.b64"
+            bild=("bild@=$RUNNER_TEMP/bild.b64")
+          fi
           bash .github/wunsch/melde.sh fertig \
             pr_url="$PR_URL" pr_nummer:="$PR_NUMMER" kosten:="$kosten" \
-            zusammenfassung="$(cat "$RUNNER_TEMP/zusammenfassung.txt")"
+            zusammenfassung="$(cat "$RUNNER_TEMP/zusammenfassung.txt")" "${bild[@]}"
 
       - name: Stand merken
         id: stand

@@ -96,9 +96,17 @@ export interface Knopf {
   daten: string;
 }
 
+/** Bildschirmfoto einer Änderung, aus der Rückmeldung des Workflows */
+export interface Bild {
+  daten: Uint8Array<ArrayBuffer>;
+  typ: 'image/jpeg' | 'image/png';
+}
+
 export interface Telegram {
   /** Schickt eine Nachricht (HTML) an den Inhaber; gibt ihre Nummer zurück */
   sende(text: string, knoepfe: Knopf[]): Promise<number>;
+  /** Schickt ein Bild mit kurzer Beschriftung (HTML) an den Inhaber */
+  sendeBild(bild: Bild, beschriftung: string): Promise<void>;
   knoepfeAendern(nachricht: number, knoepfe: Knopf[]): Promise<void>;
   /** Kurze Antwort auf einen Knopfdruck */
   beantworte(rueckfrage: string, text: string): Promise<void>;
@@ -562,6 +570,20 @@ export function steuerungFunktion(d: SteuerungDienste): (req: Request) => Promis
     }
   }
 
+  /** Bild aus der Rückmeldung: Base64, nur JPEG oder PNG, höchstens etwa 2 MB */
+  function bildAus(wert: unknown): Bild | null {
+    if (typeof wert !== 'string' || !wert || wert.length > 2_800_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(wert)) return null;
+    let daten: Uint8Array<ArrayBuffer>;
+    try {
+      daten = Uint8Array.from(atob(wert), (z) => z.charCodeAt(0));
+    } catch {
+      return null;
+    }
+    if (daten[0] === 0xff && daten[1] === 0xd8 && daten[2] === 0xff) return { daten, typ: 'image/jpeg' };
+    if (daten[0] === 0x89 && daten[1] === 0x50 && daten[2] === 0x4e && daten[3] === 0x47) return { daten, typ: 'image/png' };
+    return null;
+  }
+
   async function rueckmeldung(roh: unknown): Promise<void> {
     const m = (roh && typeof roh === 'object' ? roh : {}) as Record<string, unknown>;
     const id = typeof m.wunsch === 'string' ? m.wunsch : '';
@@ -574,6 +596,16 @@ export function steuerungFunktion(d: SteuerungDienste): (req: Request) => Promis
       if (!prUrl || !Number.isInteger(prNummer) || prNummer <= 0) throw new Fehler('Pull Request fehlt.');
       const w = await wechsel(id, ['in_arbeit'], 'fertig', { pr_nummer: prNummer, pr_url: prUrl });
       if (!w) throw new Fehler('Wunsch ist nicht in Arbeit.', 409);
+      // Erst das Bild der Änderung, dann die Nachricht mit den Knöpfen darunter.
+      // Ein Fehler beim Bild hält die Nachricht nicht auf.
+      const bild = bildAus(m.bild);
+      if (bild) {
+        try {
+          await d.telegram.sendeBild(bild, `🖼 <b>So sieht es aus:</b> ${html(w.titel)}`);
+        } catch (f) {
+          protokoll(`Telegram-Bild für Wunsch ${id}: ${f instanceof Error ? f.message : String(f)}`);
+        }
+      }
       const zusammenfassung = text(m.zusammenfassung, 1500);
       const kosten = typeof m.kosten === 'number' && m.kosten > 0 ? ` · KI-Kosten etwa ${m.kosten.toFixed(2)} $` : '';
       const n = await d.telegram.sende(
@@ -646,7 +678,8 @@ export function steuerungFunktion(d: SteuerungDienste): (req: Request) => Promis
         return antwort(200, { ok: true });
       }
       if (!gleich(d.rueckmeldungGeheimnis, req.headers.get('x-wunsch-geheimnis'))) throw new Fehler('Nicht erlaubt.', 401);
-      await rueckmeldung(await leseJson(req, 20_000));
+      // Erst nach dem Geheimnis: Platz für das Bildschirmfoto der Änderung
+      await rueckmeldung(await leseJson(req, 3_000_000));
       return antwort(200, { ok: true });
     } catch (f) {
       return fehlerAntwort(f, protokoll);
@@ -701,6 +734,20 @@ export function telegramUeber(token: string, chat: number, abruf: Abruf = fetch)
         ...(knoepfe.length ? { reply_markup: tastatur(knoepfe) } : {}),
       })) as { message_id: number };
       return r.message_id;
+    },
+    async sendeBild(bild, beschriftung) {
+      const form = new FormData();
+      form.set('chat_id', String(chat));
+      form.set('caption', beschriftung);
+      form.set('parse_mode', 'HTML');
+      form.set('photo', new Blob([bild.daten], { type: bild.typ }), bild.typ === 'image/png' ? 'aenderung.png' : 'aenderung.jpg');
+      const r = await abruf(`https://api.telegram.org/bot${token}/sendPhoto`, {
+        method: 'POST',
+        body: form,
+        signal: AbortSignal.timeout(30_000),
+      });
+      const j = (await r.json().catch(() => null)) as { ok?: boolean; description?: string } | null;
+      if (!r.ok || !j?.ok) throw new Error(`Telegram sendPhoto: ${j?.description ?? r.status}`);
     },
     async knoepfeAendern(nachricht, knoepfe) {
       await rufe('editMessageReplyMarkup', { chat_id: chat, message_id: nachricht, reply_markup: tastatur(knoepfe) });

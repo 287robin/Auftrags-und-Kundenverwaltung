@@ -74,6 +74,8 @@ Releases.
   **Umsetzen** lässt Claude Code die Änderung samt Tests in GitHub umsetzen
   und einen Pull Request öffnen, **Veröffentlichen** führt ihn zusammen und
   liefert die neue Version als Update aus. Ohne diese Klicks ändert sich nichts
+- Vor dem Veröffentlichen zeigt ein Bildschirmfoto aus dem Demo-Modus die
+  Änderung (`tools/bildschirmfoto.ts`, steuert Chrome ohne Zusatzpaket)
 
 **Programm und automatische Updates**
 
