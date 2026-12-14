@@ -111,8 +111,10 @@ test('Programmeinstellungen: Unbrauchbares fällt auf die Vorgabe zurück', () =
     datenordner: undefined,
     autosaveMinuten: STANDARD_AUTOSAVE,
   });
-  assert.deepEqual(leseKonfig(JSON.stringify({ datenordner: 'D:\\Daten', autosaveMinuten: 0 })), {
-    datenordner: 'D:\\Daten',
+  // Absolut je nach System: unter Windows mit Laufwerk, sonst ab /
+  const absolut = process.platform === 'win32' ? 'D:\\Daten' : '/daten';
+  assert.deepEqual(leseKonfig(JSON.stringify({ datenordner: absolut, autosaveMinuten: 0 })), {
+    datenordner: absolut,
     autosaveMinuten: 0,
   });
 });
