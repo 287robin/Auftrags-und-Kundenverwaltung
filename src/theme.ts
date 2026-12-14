@@ -1,12 +1,14 @@
 // Farbschema der Oberfläche. Die Farben selbst stehen in styles.css unter
-// [data-theme='hell'], [data-theme='dunkel'] und [data-theme='glas'].
+// [data-theme='hell'], [data-theme='dunkel'], [data-theme='glas'] und
+// [data-theme='buero'].
 
-export type Theme = 'hell' | 'dunkel' | 'glas';
+export type Theme = 'hell' | 'dunkel' | 'glas' | 'buero';
 
 export const THEMES: { wert: Theme; titel: string; beschreibung: string }[] = [
   { wert: 'hell', titel: 'Orange · Weiß', beschreibung: 'Helles Glas, angenehm bei Tageslicht' },
   { wert: 'dunkel', titel: 'Orange · Schwarz', beschreibung: 'Dunkles Glas, schont abends die Augen' },
   { wert: 'glas', titel: 'Mattglas', beschreibung: 'Dunkles Glas in einem Fenster, ruhige Karten' },
+  { wert: 'buero', titel: 'Büro · Orange', beschreibung: 'Weiße Karten, orange Seitenleiste' },
 ];
 
 const GUELTIG = new Set<string>(THEMES.map((t) => t.wert));
@@ -28,4 +30,10 @@ export function setzeTheme(theme: Theme): void {
   } catch {
     // Ohne Speicherzugriff gilt die Auswahl nur bis zum Neuladen.
   }
+}
+
+/** Das Schema nach dem gegebenen, für „Farbschema wechseln“; nach dem letzten kommt das erste. */
+export function naechstesTheme(theme: Theme): Theme {
+  const stelle = THEMES.findIndex((t) => t.wert === theme);
+  return THEMES[(stelle + 1) % THEMES.length].wert;
 }

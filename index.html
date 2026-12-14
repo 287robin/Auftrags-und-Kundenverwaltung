@@ -17,7 +17,7 @@
             if (/^[^.]+\.theme$/.test(localStorage.key(i) || '')) theme = localStorage.getItem(localStorage.key(i));
           }
         } catch (e) {}
-        if (theme !== 'hell' && theme !== 'dunkel' && theme !== 'glas') {
+        if (theme !== 'hell' && theme !== 'dunkel' && theme !== 'glas' && theme !== 'buero') {
           theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'hell' : 'dunkel';
         }
         document.documentElement.dataset.theme = theme;

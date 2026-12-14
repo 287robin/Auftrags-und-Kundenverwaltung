@@ -1,8 +1,9 @@
 /*
- * Glas-Optik mit orangem Akzent in drei Farbschemata:
+ * Glas-Optik mit orangem Akzent in drei Farbschemata, dazu ein helles ohne Glas:
  *   [data-theme='hell']    Orange · Weiß
  *   [data-theme='dunkel']  Orange · Schwarz
  *   [data-theme='glas']    Mattglas (eigener Abschnitt am Dateiende)
+ *   [data-theme='buero']   Büro · Orange (eigener Abschnitt am Dateiende)
  * Alle Farben stehen als Variablen in diesen Blöcken. Die Blöcke
  * gelten auch für einzelne Elemente (z. B. die Vorschau in den Einstellungen).
  */
@@ -2196,7 +2197,7 @@ select option {
 
 .themewahl {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -3570,4 +3571,169 @@ select option {
     opacity: 1;
     transform: translateY(-3px);
   }
+}
+
+/* ---------- Farbschema „Büro · Orange“ ---------- */
+/* Helle, deckende Flächen ohne Glas: grauer Grund, weiße Karten mit feinem
+   Rand, eine orange Seitenleiste und ein orangener Hauptknopf. Aufbau und
+   Bedienung bleiben wie in den anderen Schemas. */
+
+[data-theme='buero'] {
+  color-scheme: light;
+
+  --grund: #f3f4f7;
+  --bg-a: transparent;
+  --bg-b: transparent;
+  --bg-c: transparent;
+  --ring: transparent;
+  --hintergrund: var(--grund);
+
+  --glas: #f3f4f7;
+  --glas-stark: #ffffff;
+  --glas-rand: #e3e6ec;
+  --glas-glanz: transparent;
+  --glas-schatten: 0 1px 2px rgb(20 27 45 / 0.05);
+  --seitenleiste: #e6a370;
+
+  --karte: #ffffff;
+  --karte-rand: #e3e6ec;
+  --karte-schatten: 0 1px 2px rgb(20 27 45 / 0.05);
+
+  --linie: #eceef2;
+  --linie-stark: #dfe2e8;
+
+  --text: #161b26;
+  --text-2: #5b6475;
+  --text-3: #6f7889;
+
+  --akzent: #b85a1c;
+  --akzent-text: #a24e16;
+  --akzent-weich: rgb(184 90 28 / 0.13);
+  --akzent-hauch: rgb(184 90 28 / 0.06);
+  --akzent-verlauf: #b85a1c;
+  --auf-akzent: #ffffff;
+
+  --invers: #ffffff;
+  --auf-invers: #161b26;
+  --nav-aktiv: #f8d4b3;
+  --nav-aktiv-text: #3d1f0a;
+  --nav-aktiv-icon: #3d1f0a;
+  --nav-aktiv-schatten: none;
+
+  --eingabe: #ffffff;
+  --eingabe-rand: #d9dde5;
+
+  --zeile: #ffffff;
+  --zeile-2: #f5f6f9;
+  --zeile-hover: #fbeee3;
+  --kopf: #f8f9fb;
+  --filterkopf: #fbfbfc;
+
+  --gut: #1a7f45;
+  --gut-weich: rgb(26 127 69 / 0.11);
+  --rot: #b42318;
+  --rot-weich: rgb(180 35 24 / 0.08);
+  --abdunkeln: rgb(43 29 18 / 0.4);
+
+  --radius: 8px;
+  --schatten: 0 18px 48px rgb(20 27 45 / 0.16);
+}
+
+/* Deckende Flächen brauchen keinen Weichzeichner dahinter. */
+[data-theme='buero'] .seitenleiste,
+[data-theme='buero'] .inhalt {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Seitenleiste: dunkle Schrift auf Orange, auch aufgeklappt orange. Die
+   Farben gelten nur innerhalb der Leiste. */
+[data-theme='buero'] .seitenleiste {
+  --text: #2b1607;
+  --text-2: #3d1f0a;
+  --text-3: #6b3714;
+  --akzent: #9a4410;
+  --akzent-text: #7f3b0f;
+  --akzent-hauch: rgb(255 255 255 / 0.25);
+  --glas-rand: #d48c55;
+  --glas-stark: #e6a370;
+  --karte: rgb(255 255 255 / 0.3);
+  --linie: rgb(90 40 10 / 0.12);
+  --linie-stark: rgb(90 40 10 / 0.2);
+  border-right-color: #d48c55;
+}
+
+[data-theme='buero'] .seitenleiste:has(ul:hover, :focus-visible) {
+  box-shadow: 0 18px 50px rgb(60 30 5 / 0.25);
+}
+
+/* Hauptknopf: einfarbig orange, beim Überfahren etwas dunkler */
+[data-theme='buero'] .knopf.primaer {
+  box-shadow: 0 1px 2px rgb(120 50 10 / 0.3);
+}
+
+[data-theme='buero'] .knopf.primaer:hover:not(:disabled) {
+  background: #a04d16;
+  color: var(--auf-akzent);
+  filter: none;
+}
+
+/* Kennzahlen als eine Karte mit feinen Trennlinien */
+[data-theme='buero'] .kennzahlen {
+  gap: 1px;
+  border: 1px solid var(--karte-rand);
+  border-radius: 10px;
+  background: var(--karte);
+  box-shadow: var(--karte-schatten);
+  overflow: hidden;
+}
+
+[data-theme='buero'] .kennzahl,
+[data-theme='buero'] .kennzahl.akzent {
+  padding: 14px 16px 13px;
+  border: 0;
+  border-radius: 0;
+  background: var(--karte);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--karte-rand);
+}
+
+[data-theme='buero'] .kennzahl.akzent .kennzahl-icon {
+  background: var(--akzent-weich);
+  color: var(--akzent-text);
+}
+
+[data-theme='buero'] .kennzahl.akzent .kennzahl-titel {
+  color: var(--text-2);
+}
+
+[data-theme='buero'] .kennzahl.akzent .kennzahl-unter {
+  color: var(--text-3);
+}
+
+/* Umschalter: graue Schiene, gewählter Knopf weiß */
+[data-theme='buero'] .umschalter {
+  border-color: transparent;
+  background: #eef0f3;
+}
+
+[data-theme='buero'] .umschalter button.aktiv {
+  box-shadow: 0 1px 3px rgb(20 27 45 / 0.16);
+}
+
+/* Tabelle: Überschriften klein in Großbuchstaben */
+[data-theme='buero'] .tabelle {
+  border-radius: 10px;
+}
+
+[data-theme='buero'] .kopfzeile .zelle {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Skizze in den Einstellungen: Karten weiß, die mittlere orange */
+.themevorschau[data-theme='buero'] .tv-seite {
+  border-color: #d48c55;
 }

@@ -25,7 +25,7 @@ import type { SpaltenAnsicht } from './spaltenAnsicht.ts';
 import type { Ausgeblendet, Bereich } from './kennzahlen.ts';
 import { LEERER_AUFTRAG, eigeneSpalte, vereine } from './spalten.ts';
 import type { Zeile } from './spalten.ts';
-import { aktuellesTheme, setzeTheme } from './theme.ts';
+import { aktuellesTheme, naechstesTheme, setzeTheme } from './theme.ts';
 import type { Theme } from './theme.ts';
 import { AuftraegeAnsicht } from './components/AuftraegeAnsicht.tsx';
 import { AuftragDialog } from './components/AuftragDialog.tsx';
@@ -587,7 +587,7 @@ export function App() {
     {
       titel: 'Farbschema wechseln',
       icon: <IconKontrast />,
-      aktion: () => waehleTheme(theme === 'hell' ? 'dunkel' : theme === 'dunkel' ? 'glas' : 'hell'),
+      aktion: () => waehleTheme(naechstesTheme(theme)),
     },
   ];
 
