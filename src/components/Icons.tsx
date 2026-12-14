@@ -222,3 +222,25 @@ export const IconWolke = () => (
     <path d="M17.5 19a4.5 4.5 0 1 0-1.1-8.9A6 6 0 0 0 5 12a4 4 0 0 0 1 7.9z" />
   </Icon>
 );
+
+export const IconSprechblase = () => (
+  <Icon groesse={18}>
+    <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+    <path d="M8 12h.01M12 12h.01M16 12h.01" />
+  </Icon>
+);
+
+export const IconMikrofon = () => (
+  <Icon>
+    <rect x="9" y="2" width="6" height="12" rx="3" />
+    <path d="M19 10v1a7 7 0 0 1-14 0v-1" />
+    <path d="M12 18v4" />
+  </Icon>
+);
+
+export const IconSenden = () => (
+  <Icon>
+    <path d="m5 12 7-7 7 7" />
+    <path d="M12 19V5" />
+  </Icon>
+);

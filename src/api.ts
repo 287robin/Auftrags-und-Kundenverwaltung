@@ -15,6 +15,9 @@ import type {
   Programminfo,
   Speicherergebnis,
   Speicherort,
+  WunschAntwort,
+  WunschEintrag,
+  WunschStatus,
 } from '../shared/types.ts';
 
 /** Ereignis am window, sobald eine Änderung an den Daten gespeichert wurde */
@@ -118,6 +121,11 @@ export const api = {
 
   /** Name des Betriebs und ob er ein eigenes Logo hat (sonst gilt das Demo-Logo) */
   marke: () => anfrage<{ name: string; logo: boolean }>('marke'),
+  /** Wunsch-Chat: ob er eingerichtet ist, Nachricht senden, Diktat von Windows öffnen */
+  wunschStatus: () => anfrage<WunschStatus>('wunsch'),
+  wunschSenden: (verlauf: WunschEintrag[]) =>
+    anfrage<WunschAntwort>('wunsch', 'POST', { verlauf }, { kopf: vomProgramm }),
+  diktat: () => anfrage<{ ok: true }>('wunsch/diktat', 'POST', undefined, { kopf: vomProgramm }),
   /** Version und Stand der Updates (Updates gibt es nur im Programmfenster) */
   programm: () => anfrage<Programminfo>('programm'),
   update: (schritt: 'suchen' | 'laden' | 'installieren') =>

@@ -7,7 +7,7 @@ import type { AbgleichStatus } from '../shared/abgleich.ts';
 import { findeStufe, kuerzelSchluessel } from '../shared/bezahlung.ts';
 import type { StufeMitVorher } from '../shared/bezahlung.ts';
 import { berechne, heute, namensSchluessel } from '../shared/calc.ts';
-import type { Auftrag, AuftragEingabe, Daten, Kunde, KundeEingabe, Speicherort } from '../shared/types.ts';
+import type { Auftrag, AuftragEingabe, Daten, Kunde, KundeEingabe, Speicherort, WunschStatus } from '../shared/types.ts';
 import { ApiFehler, GEAENDERT, api } from './api.ts';
 import demoLogo from './assets/logo-demo.svg';
 import { artikelWerte, bestellWerte, tabellenVorschlaege } from './filter.ts';
@@ -32,6 +32,7 @@ import {
   IconListe,
   IconPlus,
   IconSpeichern,
+  IconSprechblase,
   IconWolke,
   IconZahnrad,
 } from './components/Icons.tsx';
@@ -39,6 +40,7 @@ import { KonflikteDialog } from './components/KonflikteDialog.tsx';
 import { KundeDialog } from './components/KundeDialog.tsx';
 import { KundenAnsicht } from './components/KundenAnsicht.tsx';
 import type { EigeneSpaltenVerwaltung } from './components/SpaltenMenue.tsx';
+import { WunschChat } from './components/WunschChat.tsx';
 
 type Ansicht = { name: 'auftraege' } | { name: 'kunden'; kundeId: number | null };
 
@@ -137,6 +139,8 @@ export function App() {
   const [speichert, setSpeichert] = useState(false);
   const programm = useProgramm();
   const [abgleich, setAbgleich] = useState<AbgleichStatus | null>(null);
+  const [wunsch, setWunsch] = useState<WunschStatus | null>(null);
+  const [chatOffen, setChatOffen] = useState(false);
   /** Stand der Daten, die gerade angezeigt werden (zählt hoch, wenn der Abgleich etwas übernimmt) */
   const datenStand = useRef<number | null>(null);
 
@@ -198,6 +202,11 @@ export function App() {
     api.daten().then(setDaten, (grund: unknown) => setLadefehler(grund instanceof Error ? grund.message : 'Laden fehlgeschlagen.'));
   }, []);
   useEffect(laden, [laden]);
+
+  // Wunsch-Chat: nur anzeigen, wenn er eingerichtet ist
+  useEffect(() => {
+    api.wunschStatus().then(setWunsch, () => null);
+  }, []);
 
   // Speicherstand: beim Start, regelmäßig (Auto-Save läuft im Programmfenster) und nach jeder Änderung.
   useEffect(() => {
@@ -525,6 +534,9 @@ export function App() {
     { titel: 'Aufträge anzeigen', icon: <IconListe />, aktion: () => zeige({ name: 'auftraege' }) },
     { titel: 'Kunden anzeigen', icon: <IconKunden />, aktion: () => zeige({ name: 'kunden', kundeId: null }) },
     { titel: 'Einstellungen', icon: <IconZahnrad />, aktion: () => setDialog({ art: 'einstellungen' }) },
+    ...(wunsch?.verfuegbar
+      ? [{ titel: 'Wunsch oder Idee schreiben', icon: <IconSprechblase />, aktion: () => setChatOffen(true) }]
+      : []),
     {
       titel: 'Farbschema wechseln',
       icon: <IconKontrast />,
@@ -572,6 +584,21 @@ export function App() {
           ))}
         </ul>
 
+        {wunsch?.verfuegbar && (
+          <button
+            type="button"
+            className={`einstellungsknopf chatknopf${chatOffen ? ' aktiv' : ''}`}
+            onClick={() => setChatOffen((o) => !o)}
+            aria-label="Wünsche und Ideen"
+            aria-expanded={chatOffen}
+            title="Wünsche und Ideen"
+          >
+            <span className="zahnrad">
+              <IconSprechblase />
+            </span>
+            <span>Wünsche &amp; Ideen</span>
+          </button>
+        )}
         <button
           type="button"
           className={`einstellungsknopf${dialog?.art === 'einstellungen' ? ' aktiv' : ''}`}
@@ -585,6 +612,7 @@ export function App() {
           <span>Einstellungen</span>
         </button>
       </nav>
+      {wunsch?.verfuegbar && <WunschChat offen={chatOffen} status={wunsch} onSchliessen={() => setChatOffen(false)} />}
 
       <main className="inhalt">
         <header className="kopfleiste">
