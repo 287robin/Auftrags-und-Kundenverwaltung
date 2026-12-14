@@ -12,7 +12,8 @@
 // Versionen aufnehmen, und einen Schlüssel, der dort nur lesen darf:
 //   {"repo": "besitzer/name", "schluessel": "github_pat_…"}
 // Der Schlüssel steckt im Programm, damit es aus einem privaten Repo laden
-// kann. Veröffentlicht wird mit dem Zugang der GitHub-CLI (gh auth login).
+// kann. Veröffentlicht wird mit dem Zugang der GitHub-CLI (gh auth login),
+// im GitHub-Workflow (.github/workflows/wunsch.yml) mit GH_TOKEN.
 // Vor jedem Release die Version erhöhen: npm version patch (oder minor).
 
 import { execFileSync, execSync, spawn } from 'node:child_process';
@@ -72,7 +73,7 @@ let ghToken = '';
 if (RELEASE) {
   if (!zugang) abbrechen('Für ein Release fehlt marke/update.json (siehe Kopf dieser Datei).');
   try {
-    ghToken = execFileSync('gh', ['auth', 'token'], { encoding: 'utf8' }).trim();
+    ghToken = process.env.GH_TOKEN?.trim() || execFileSync('gh', ['auth', 'token'], { encoding: 'utf8' }).trim();
   } catch {
     abbrechen('Die GitHub-CLI ist nicht angemeldet: gh auth login');
   }
@@ -122,7 +123,7 @@ await build({
 cpSync(join(PROJEKT, 'dist'), join(APP, 'dist'), { recursive: true });
 if (existsSync(MARKEN)) {
   mkdirSync(join(APP, MARKEN_ORDNER));
-  for (const datei of ['marke.json', 'cloud.json', ...(MARKE.logo ? [`logo${MARKE.logo.endung}`] : [])]) {
+  for (const datei of ['marke.json', 'cloud.json', 'wunsch.json', ...(MARKE.logo ? [`logo${MARKE.logo.endung}`] : [])]) {
     if (existsSync(join(MARKEN, datei))) cpSync(join(MARKEN, datei), join(APP, MARKEN_ORDNER, datei));
   }
 }

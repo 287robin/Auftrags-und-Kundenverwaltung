@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "erledigt": {
+      "type": "boolean",
+      "description": "true, wenn der Wunsch umgesetzt ist und npm run typecheck sowie npm test fehlerfrei durchlaufen"
+    },
+    "commit_titel": {
+      "type": "string",
+      "description": "Commit-Titel auf Deutsch, höchstens 60 Zeichen, allgemein formuliert"
+    },
+    "zusammenfassung": {
+      "type": "string",
+      "description": "Zwei bis vier Sätze auf Deutsch für den Inhaber: was sich ändert und wie man es bedient; bei erledigt=false der Grund"
+    }
+  },
+  "required": ["erledigt", "commit_titel", "zusammenfassung"],
+  "additionalProperties": false
+}

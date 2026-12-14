@@ -1,0 +1,432 @@
+# Wunsch-Chat: setzt einen freigegebenen Wunsch um, veröffentlicht oder verwirft ihn.
+#
+# Gestartet wird der Workflow von der Edge Function "wunsch-steuerung", wenn der
+# Inhaber in Telegram einen Knopf drückt (Ablauf in
+# supabase/functions/_shared/wunsch.ts). Jeder Lauf meldet sein Ergebnis dorthin
+# zurück, die Funktion schickt dann die nächste Nachricht.
+#
+# Umsetzen läuft in zwei Jobs: Claude Code arbeitet und testet in einem Job ohne
+# Schreibrechte und ohne weitere Geheimnisse; ein frischer Job übernimmt nur die
+# Änderung als Patch, prüft sie und öffnet den Pull Request. Veröffentlicht wird
+# erst nach dem zweiten Klick des Inhabers.
+#
+# Einrichtung mit tools/wunsch-einrichten.ts. Geheimnisse:
+#   ANTHROPIC_API_KEY    für Claude Code
+#   WUNSCH_RUECKMELDUNG  weist die Rückmeldungen an wunsch-steuerung aus
+#   RELEASE_SCHLUESSEL   Fine-grained Token, Contents lesen und schreiben im Update-Repo
+#   VERBOTENE_WOERTER    Wörter (je Zeile oder durch Komma getrennt), die nie ins Repo dürfen
+# Variablen:
+#   WUNSCH_URL   Adresse des Supabase-Projekts
+#   UPDATE_REPO  Repo der Releases (besitzer/name); sein Zweig "marke" hält den Ordner marke/
+
+name: Wunsch
+
+on:
+  workflow_dispatch:
+    inputs:
+      aktion:
+        description: umsetzen, veroeffentlichen oder verwerfen
+        required: true
+        type: choice
+        options: [umsetzen, veroeffentlichen, verwerfen]
+      wunsch:
+        description: Kennung des Wunschs
+        required: true
+        type: string
+      titel:
+        description: Titel des Wunschs
+        required: false
+        type: string
+        default: ''
+      auftrag:
+        description: Freigegebene Zusammenfassung und Plan (umsetzen)
+        required: false
+        type: string
+        default: ''
+      pr:
+        description: Nummer des Pull Requests (veroeffentlichen, verwerfen)
+        required: false
+        type: string
+        default: ''
+
+# Je Wunsch ein Lauf zur Zeit; Releases reihen sich zusätzlich im Job
+# "veroeffentlichen" ein, nie zwei gleichzeitig.
+concurrency:
+  group: wunsch-${{ inputs.wunsch }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+# Eingaben nur über die Umgebung in Skripte, nie direkt eingesetzt.
+env:
+  WUNSCH: ${{ inputs.wunsch }}
+  TITEL: ${{ inputs.titel }}
+  PR: ${{ inputs.pr }}
+  LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  # ---------- Umsetzen ----------
+
+  umsetzen:
+    if: inputs.aktion == 'umsetzen'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      hinweis: ${{ steps.stand.outputs.hinweis }}
+    env:
+      AUFTRAG: ${{ inputs.auftrag }}
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - name: Eingaben prüfen
+        run: |
+          echo "HINWEIS=Ungültige Eingaben" >> "$GITHUB_ENV"
+          [[ "$WUNSCH" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
+          [[ -n "$TITEL" && -n "$AUFTRAG" ]]
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Abhängigkeiten
+        run: |
+          echo "HINWEIS=Abhängigkeiten ließen sich nicht installieren" >> "$GITHUB_ENV"
+          npm ci
+
+      - name: Claude Code setzt um
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          echo "HINWEIS=Claude Code hat abgebrochen" >> "$GITHUB_ENV"
+          # Regeln und Schema vor der Arbeit sichern, Claude Code ändert nur den Arbeitsordner.
+          cp .github/wunsch/regeln.md .github/wunsch/ergebnis.json "$RUNNER_TEMP/"
+          npm install -g @anthropic-ai/claude-code@2
+          auftrag=$(printf 'Setze diesen freigegebenen Wunsch um.\n\nTitel: %s\n\n%s\n' "$TITEL" "$AUFTRAG")
+          claude -p "$auftrag" \
+            --bare \
+            --model claude-opus-5-5 \
+            --permission-mode acceptEdits \
+            --allowedTools "Read" "Glob" "Grep" "Edit" "Write" \
+              "Bash(npm test)" "Bash(npm run typecheck)" "Bash(node --test *)" "Bash(git diff *)" "Bash(git status)" \
+            --max-turns 150 \
+            --max-budget-usd 15 \
+            --append-system-prompt-file "$RUNNER_TEMP/regeln.md" \
+            --output-format json \
+            --json-schema "$(cat "$RUNNER_TEMP/ergebnis.json")" \
+            > "$RUNNER_TEMP/claude.json"
+          if ! jq -e '.is_error == false and .structured_output.erledigt == true' "$RUNNER_TEMP/claude.json" > /dev/null; then
+            grund=$(jq -r '.structured_output.zusammenfassung // .result // "keine Antwort"' "$RUNNER_TEMP/claude.json" | tr -d '\r' | tr '\n' ' ' | head -c 250)
+            echo "HINWEIS=Nicht umgesetzt: $grund" >> "$GITHUB_ENV"
+            exit 1
+          fi
+
+      - name: Typprüfung
+        run: |
+          echo "HINWEIS=Typprüfung fehlgeschlagen" >> "$GITHUB_ENV"
+          npm run typecheck
+
+      - name: Tests
+        run: |
+          echo "HINWEIS=Tests fehlgeschlagen" >> "$GITHUB_ENV"
+          npm test
+
+      - name: Änderung als Patch ablegen
+        run: |
+          echo "HINWEIS=Keine Änderungen" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/ergebnis"
+          git add -A
+          git diff --cached --binary > "$RUNNER_TEMP/ergebnis/aenderung.patch"
+          test -s "$RUNNER_TEMP/ergebnis/aenderung.patch"
+          jq '{commit_titel: .structured_output.commit_titel, zusammenfassung: .structured_output.zusammenfassung, kosten: (.total_cost_usd // 0)}' \
+            "$RUNNER_TEMP/claude.json" > "$RUNNER_TEMP/ergebnis/ergebnis.json"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wunsch-ergebnis
+          path: ${{ runner.temp }}/ergebnis/
+          retention-days: 7
+
+      - name: Stand merken
+        id: stand
+        if: always()
+        run: echo "hinweis=$(printf '%s' "$HINWEIS" | tr -d '\r\n' | head -c 300)" >> "$GITHUB_OUTPUT"
+
+  uebernehmen:
+    needs: umsetzen
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      hinweis: ${{ steps.stand.outputs.hinweis }}
+    env:
+      AUFTRAG: ${{ inputs.auftrag }}
+      VERBOTEN: ${{ secrets.VERBOTENE_WOERTER }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: wunsch-ergebnis
+          path: ${{ runner.temp }}/ergebnis
+
+      - name: Patch anwenden und prüfen
+        run: |
+          echo "HINWEIS=Patch ließ sich nicht anwenden" >> "$GITHUB_ENV"
+          zweig="wunsch/${WUNSCH:0:8}-${GITHUB_RUN_NUMBER}"
+          echo "ZWEIG=$zweig" >> "$GITHUB_ENV"
+          git switch -c "$zweig"
+          git apply --index "$RUNNER_TEMP/ergebnis/aenderung.patch"
+
+          echo "HINWEIS=Geschützte Dateien geändert" >> "$GITHUB_ENV"
+          if git diff --cached --name-only | grep -qE '^(\.github/|supabase/|marke/|data/|demo-daten/)'; then
+            git diff --cached --name-only | grep -E '^(\.github/|supabase/|marke/|data/|demo-daten/)'
+            exit 1
+          fi
+
+          titel=$(jq -r '.commit_titel // ""' "$RUNNER_TEMP/ergebnis/ergebnis.json" | tr -d '\r' | head -n 1 | cut -c 1-72)
+          [ -n "$titel" ] || titel="$TITEL"
+          printf '%s' "$titel" > "$RUNNER_TEMP/titel.txt"
+          jq -r '.zusammenfassung // ""' "$RUNNER_TEMP/ergebnis/ergebnis.json" | head -c 1500 > "$RUNNER_TEMP/zusammenfassung.txt"
+
+          # Nichts, was auf den Betrieb hinweist, darf ins Repo (Liste im Geheimnis).
+          echo "HINWEIS=Ein verbotenes Wort steht in der Änderung" >> "$GITHUB_ENV"
+          printf '%s\n' "$VERBOTEN" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | { grep -v '^$' || true; } > "$RUNNER_TEMP/verboten.txt"
+          if [ -s "$RUNNER_TEMP/verboten.txt" ]; then
+            if { git diff --cached; cat "$RUNNER_TEMP/titel.txt" "$RUNNER_TEMP/zusammenfassung.txt"; printf '%s\n%s\n' "$TITEL" "$AUFTRAG"; } |
+              grep -qiF -f "$RUNNER_TEMP/verboten.txt"; then
+              exit 1
+            fi
+          fi
+
+      - name: Commit und Pull Request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "HINWEIS=Pull Request ließ sich nicht anlegen" >> "$GITHUB_ENV"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -q -F - <<< "$(cat "$RUNNER_TEMP/titel.txt")
+
+          $(cat "$RUNNER_TEMP/zusammenfassung.txt")"
+          git push -q origin "HEAD:refs/heads/$ZWEIG"
+          {
+            cat "$RUNNER_TEMP/zusammenfassung.txt"
+            printf '\n\n### Freigegebener Auftrag\n\n%s\n\n---\n' "$AUFTRAG"
+            printf 'Automatisch umgesetzt mit Claude Code; Typprüfung und Tests bestanden. [Ablauf](%s)\n' "$LAUF"
+          } > "$RUNNER_TEMP/pr.md"
+          url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$ZWEIG" \
+            --title "$(cat "$RUNNER_TEMP/titel.txt")" --body-file "$RUNNER_TEMP/pr.md")
+          nummer="${url##*/}"
+          [[ "$nummer" =~ ^[0-9]+$ ]]
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "nummer=$nummer" >> "$GITHUB_OUTPUT"
+
+      - name: Rückmeldung
+        env:
+          WUNSCH_URL: ${{ vars.WUNSCH_URL }}
+          WUNSCH_RUECKMELDUNG: ${{ secrets.WUNSCH_RUECKMELDUNG }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+          PR_NUMMER: ${{ steps.pr.outputs.nummer }}
+        run: |
+          echo "HINWEIS=Rückmeldung an Telegram fehlgeschlagen" >> "$GITHUB_ENV"
+          kosten=$(jq '.kosten | if type == "number" then . else 0 end' "$RUNNER_TEMP/ergebnis/ergebnis.json")
+          bash .github/wunsch/melde.sh fertig \
+            pr_url="$PR_URL" pr_nummer:="$PR_NUMMER" kosten:="$kosten" \
+            zusammenfassung="$(cat "$RUNNER_TEMP/zusammenfassung.txt")"
+
+      - name: Stand merken
+        id: stand
+        if: always()
+        run: echo "hinweis=$(printf '%s' "$HINWEIS" | tr -d '\r\n' | head -c 300)" >> "$GITHUB_OUTPUT"
+
+  umsetzen-fehlgeschlagen:
+    needs: [umsetzen, uebernehmen]
+    if: failure() && inputs.aktion == 'umsetzen'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/wunsch
+          persist-credentials: false
+
+      - name: Rückmeldung
+        env:
+          WUNSCH_URL: ${{ vars.WUNSCH_URL }}
+          WUNSCH_RUECKMELDUNG: ${{ secrets.WUNSCH_RUECKMELDUNG }}
+          HINWEIS: ${{ needs.uebernehmen.outputs.hinweis || needs.umsetzen.outputs.hinweis || 'unbekannt' }}
+        run: bash .github/wunsch/melde.sh fehler schritt=umsetzen hinweis="$HINWEIS"
+
+  # ---------- Veröffentlichen ----------
+
+  # Ein Job von Zusammenführen bis Release, damit die Warteschlange der
+  # Veröffentlichungen ganze Läufe ordnet. Wird ein wartender Job verdrängt,
+  # meldet der nächste Job das, und der Knopf in Telegram lässt sich erneut drücken.
+  veroeffentlichen:
+    if: inputs.aktion == 'veroeffentlichen'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    concurrency:
+      group: wunsch-veroeffentlichen
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      hinweis: ${{ steps.stand.outputs.hinweis }}
+    steps:
+      - name: Eingaben prüfen
+        run: |
+          echo "HINWEIS=Ungültige Eingaben" >> "$GITHUB_ENV"
+          [[ "$WUNSCH" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
+          [[ "$PR" =~ ^[0-9]+$ ]]
+
+      # Ohne gespeicherten Zugang: Tests und Bau laufen später ohne Schreibrechte.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Pull Request zusammenführen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "HINWEIS=Pull Request ließ sich nicht zusammenführen" >> "$GITHUB_ENV"
+          read -r zustand kopf basis < <(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" \
+            --json state,headRefName,baseRefName -q '[.state, .headRefName, .baseRefName] | join(" ")')
+          # Nur Pull Requests, die dieser Workflow selbst angelegt hat
+          [[ "$kopf" == wunsch/* && "$basis" == main ]]
+          case "$zustand" in
+            OPEN) gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --delete-branch ;;
+            MERGED) echo "Schon zusammengeführt" ;;
+            *) exit 1 ;;
+          esac
+          kopf="http.extraHeader=Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "$kopf" pull -q --ff-only origin main
+
+      # Neue Version nur, wenn die aktuelle schon veröffentlicht ist. So nimmt ein
+      # wiederholter Lauf nach einem Fehler beim Bauen dieselbe Version.
+      - name: Version erhöhen
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_SCHLUESSEL }}
+          SCHREIBEN: ${{ github.token }}
+          UPDATE_REPO: ${{ vars.UPDATE_REPO }}
+        run: |
+          echo "HINWEIS=Version ließ sich nicht erhöhen" >> "$GITHUB_ENV"
+          aktuell=$(node -p "require('./package.json').version")
+          letzte=$(gh release view --repo "$UPDATE_REPO" --json tagName -q .tagName 2> /dev/null || true)
+          if node -e '
+            const [a, b] = process.argv.slice(1).map((v) => v.replace(/^v/, "").split(".").map(Number));
+            for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) process.exit((a[i] ?? 0) > (b[i] ?? 0) ? 0 : 1);
+            process.exit(1);
+          ' "$aktuell" "${letzte:-0.0.0}"; then
+            echo "Version $aktuell ist noch nicht veröffentlicht"
+          else
+            npm version patch --no-git-tag-version > /dev/null
+            aktuell=$(node -p "require('./package.json').version")
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -q -am "Version $aktuell"
+            git -c "http.extraHeader=Authorization: Basic $(printf 'x-access-token:%s' "$SCHREIBEN" | base64 -w0)" \
+              push -q origin HEAD:main
+          fi
+          echo "version=$aktuell" >> "$GITHUB_OUTPUT"
+
+      - name: Abhängigkeiten
+        run: |
+          echo "HINWEIS=Abhängigkeiten ließen sich nicht installieren" >> "$GITHUB_ENV"
+          npm ci
+
+      - name: Marke holen
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_SCHLUESSEL }}
+          UPDATE_REPO: ${{ vars.UPDATE_REPO }}
+        run: |
+          echo "HINWEIS=Ordner marke/ ließ sich nicht laden" >> "$GITHUB_ENV"
+          git -c "http.extraHeader=Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            clone -q --depth 1 --branch marke "https://github.com/$UPDATE_REPO.git" "$RUNNER_TEMP/marke"
+          mkdir -p marke
+          find "$RUNNER_TEMP/marke" -maxdepth 1 -type f -exec cp {} marke/ \;
+          test -f marke/marke.json
+
+      - name: Tests
+        run: |
+          echo "HINWEIS=Tests unter Windows fehlgeschlagen" >> "$GITHUB_ENV"
+          npm test
+
+      - name: Bauen und veröffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_SCHLUESSEL }}
+        run: |
+          echo "HINWEIS=Bauen oder Hochladen fehlgeschlagen" >> "$GITHUB_ENV"
+          npm run release -- "$TITEL"
+
+      - name: Stand merken
+        id: stand
+        if: always()
+        run: echo "hinweis=$(printf '%s' "$HINWEIS" | tr -d '\r\n' | head -c 300)" >> "$GITHUB_OUTPUT"
+
+  veroeffentlichung-melden:
+    needs: veroeffentlichen
+    if: always() && inputs.aktion == 'veroeffentlichen'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/wunsch
+          persist-credentials: false
+
+      - name: Rückmeldung
+        env:
+          WUNSCH_URL: ${{ vars.WUNSCH_URL }}
+          WUNSCH_RUECKMELDUNG: ${{ secrets.WUNSCH_RUECKMELDUNG }}
+          ERGEBNIS: ${{ needs.veroeffentlichen.result }}
+          VERSION: ${{ needs.veroeffentlichen.outputs.version }}
+          HINWEIS: ${{ needs.veroeffentlichen.outputs.hinweis || 'unbekannt' }}
+        run: |
+          case "$ERGEBNIS" in
+            success) bash .github/wunsch/melde.sh veroeffentlicht version="$VERSION" ;;
+            cancelled) bash .github/wunsch/melde.sh fehler schritt=veroeffentlichen \
+              hinweis="Abgebrochen, während eine andere Veröffentlichung lief. Bitte erneut veröffentlichen." ;;
+            *) bash .github/wunsch/melde.sh fehler schritt=veroeffentlichen hinweis="$HINWEIS" ;;
+          esac
+
+  # ---------- Verwerfen ----------
+
+  verwerfen:
+    if: inputs.aktion == 'verwerfen'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Pull Request schließen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]]
+          read -r zustand kopf < <(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json state,headRefName -q '[.state, .headRefName] | join(" ")')
+          [[ "$kopf" == wunsch/* ]]
+          if [ "$zustand" = OPEN ]; then
+            gh pr close "$PR" --repo "$GITHUB_REPOSITORY" --delete-branch --comment 'Vom Inhaber verworfen.'
+          fi
