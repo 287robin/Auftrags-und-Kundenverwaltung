@@ -64,6 +64,17 @@ Releases.
 - Nach jedem Abgleich prüft das Programm Anzahl und Summen auf den Cent; ein
   Probelauf lädt nur hoch und vergleicht
 
+**Wunsch-Chat mit KI (optional)**
+
+- Ein Symbol über den Einstellungen öffnet einen kleinen Chat: Wünsche und
+  Ideen tippen oder diktieren (Spracheingabe von Windows)
+- Claude fragt bei Bedarf nach, fasst den Wunsch zusammen und reicht ihn mit
+  Plan und Risikoeinschätzung ein
+- Der Inhaber bekommt ihn per Telegram und entscheidet mit zwei Knöpfen:
+  **Umsetzen** lässt Claude Code die Änderung samt Tests in GitHub umsetzen
+  und einen Pull Request öffnen, **Veröffentlichen** führt ihn zusammen und
+  liefert die neue Version als Update aus. Ohne diese Klicks ändert sich nichts
+
 **Programm und automatische Updates**
 
 - Windows-Installer ohne Administratorrechte; Daten und Einstellungen
@@ -98,13 +109,15 @@ Releases.
 | Programm   | Electron mit Installer (electron-builder, NSIS), gebündelt mit Rolldown |
 | Updates    | electron-updater über GitHub Releases, auch aus einem privaten Repo     |
 | Abgleich   | Supabase (Postgres) über Auth und RPC per `fetch`, ohne Client-Paket    |
+| Wunsch-KI  | Claude Opus 5.5 in einer Supabase Edge Function, Claude Code in Actions |
 
 ```
 shared/    Rechenregeln und Datentypen für Server, Import und Oberfläche
 server/    HTTP-Server, Datenbankschema, Datenzugriff, Excel, Abgleich
 programm/  Programmfenster (Electron), Dialoge von Windows, Updates
 src/       Oberfläche
-supabase/  Schema und Funktionen der Abgleich-Datenbank
+supabase/  Datenbank für Abgleich und Wünsche, Edge Functions des Wunsch-Chats
+.github/   Workflow, der freigegebene Wünsche umsetzt und veröffentlicht
 tools/     Import über die Kommandozeile, Demo-Daten, Bau des Installers
 tests/     Tests
 ```
@@ -128,6 +141,11 @@ tests/     Tests
   legt jeder Anfrage einen zufälligen Schlüssel bei. In Supabase gilt Row
   Level Security ohne Freigaben, das Programm ruft nur vier Funktionen auf,
   die den Benutzer prüfen.
+- **Mensch entscheidet.** Der Wunsch-Chat setzt nichts von selbst um: Erst
+  der Klick des Inhabers startet die Umsetzung, ein zweiter veröffentlicht.
+  Claude Code arbeitet ohne Schreibrechte und ohne weitere Schlüssel; ein
+  eigener Schritt prüft die Änderung, lässt Typprüfung und Tests laufen und
+  öffnet erst dann den Pull Request.
 - **Ein Server, zwei Wege.** Derselbe Server läuft für den Browser auf Port
   5180 oder im Programmfenster hinter `app://programm/`.
 
@@ -222,6 +240,31 @@ Programm lokal weiter und gleicht später nach.
 </details>
 
 <details>
+<summary><b>Wunsch-Chat einrichten</b></summary>
+
+Vorbereitung, alles mit eigenen Konten:
+
+1. In Telegram bei **@BotFather** mit `/newbot` einen Bot anlegen und den
+   Token kopieren.
+2. Auf [platform.claude.com](https://platform.claude.com) einen API-Schlüssel
+   anlegen und ein Ausgabenlimit setzen.
+3. Zwei Fine-grained Tokens auf GitHub: einer nur für dieses Repo mit
+   „Actions: Read and write“, einer nur für das Update-Repo mit
+   „Contents: Read and write“.
+
+Dann `node tools/wunsch-einrichten.ts` ausführen. Das Skript fragt die
+Schlüssel verdeckt ab, legt Tabellen und Edge Functions in Supabase an,
+verbindet den Telegram-Bot, setzt die Secrets in Supabase und GitHub und
+schreibt `marke/wunsch.json`. Mit dem nächsten Release erscheint der Chat im
+Programm.
+
+Kosten: Eine Chatnachricht kostet mit Claude Opus 5.5 ein bis drei Cent, eine
+Umsetzung mit Claude Code je nach Umfang einige Dollar (höchstens 15 $ je
+Lauf). Je Installation sind 60 Nachrichten und 5 Wünsche pro Tag möglich.
+
+</details>
+
+<details>
 <summary><b>Eigener Name und eigenes Logo</b></summary>
 
 Das Repository enthält einen neutralen Namen und ein Demo-Logo. Eigene liegen
@@ -233,6 +276,7 @@ marke/logo.svg     oder logo.png / logo.webp, etwa 640 × 187 Pixel
 marke/symbol.png   Programmsymbol, mindestens 256 × 256 Pixel
 marke/update.json  Zugang für Updates
 marke/cloud.json   Projekt-Adresse und öffentlicher Schlüssel
+marke/wunsch.json  Projekt des Wunsch-Chats (legt das Einrichtungsskript an)
 ```
 
 </details>
