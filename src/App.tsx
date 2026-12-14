@@ -13,7 +13,14 @@ import demoLogo from './assets/logo-demo.svg';
 import { artikelWerte, bestellWerte, tabellenVorschlaege } from './filter.ts';
 import { ganzzahl } from './format.ts';
 import { ladeAusgeblendet, mitSichtbarkeit, speichereAusgeblendet } from './kennzahlen.ts';
-import { ladeSpaltenAnsicht, mitVerschiebung, ordne, speichereSpaltenAnsicht } from './spaltenAnsicht.ts';
+import {
+  gleicheAusblendung,
+  ladeSpaltenAnsicht,
+  mitEntfernten,
+  mitVerschiebung,
+  ordne,
+  speichereSpaltenAnsicht,
+} from './spaltenAnsicht.ts';
 import type { SpaltenAnsicht } from './spaltenAnsicht.ts';
 import type { Ausgeblendet, Bereich } from './kennzahlen.ts';
 import { LEERER_AUFTRAG, eigeneSpalte, vereine } from './spalten.ts';
@@ -150,9 +157,49 @@ export function App() {
   }
 
   function aendereSpaltenAnsicht(neu: SpaltenAnsicht) {
+    const vorher = spaltenAnsicht.ausgeblendet;
     speichereSpaltenAnsicht(neu);
     setSpaltenAnsicht(neu);
+    // Entfernte Spalten gelten auf allen Geräten; alles andere bleibt hier.
+    if (!gleicheAusblendung(vorher, neu.ausgeblendet)) {
+      api.entfernteSpaltenSpeichern(neu.ausgeblendet, vorher).then(
+        ({ entfernteSpalten }) => setDaten((d) => d && { ...d, entfernteSpalten }),
+        (grund: unknown) =>
+          setMeldung({
+            text: `Entfernte Spalten nicht für alle Geräte gespeichert: ${grund instanceof Error ? grund.message : 'unbekannter Fehler'}`,
+            fehler: true,
+          }),
+      );
+    }
   }
+
+  // Entfernte Spalten aus der Datenbank übernehmen (auch nach dem Abgleich).
+  // Gibt es sie dort noch nicht, bringt dieses Gerät seine bisher nur hier
+  // entfernten Spalten ein, damit nichts verloren geht.
+  const entfernteSpalten = daten?.entfernteSpalten;
+  const datenGeladen = daten != null;
+  const uebernahmeLaeuft = useRef(false);
+  useEffect(() => {
+    if (!datenGeladen) return;
+    if (entfernteSpalten) {
+      setSpaltenAnsicht((a) => {
+        const neu = mitEntfernten(a, entfernteSpalten);
+        if (neu !== a) speichereSpaltenAnsicht(neu);
+        return neu;
+      });
+      return;
+    }
+    const hier = ladeSpaltenAnsicht().ausgeblendet;
+    if (uebernahmeLaeuft.current || (hier.auftraege.length === 0 && hier.kunde.length === 0)) return;
+    uebernahmeLaeuft.current = true;
+    api
+      .entfernteSpaltenSpeichern(hier, null)
+      .then(({ entfernteSpalten: gespeichert }) => setDaten((d) => d && { ...d, entfernteSpalten: gespeichert }))
+      .catch(() => null)
+      .finally(() => {
+        uebernahmeLaeuft.current = false;
+      });
+  }, [datenGeladen, entfernteSpalten]);
 
   /** Eigene Spalten; Fehler gehen an das Menü, das sie anzeigt. */
   const eigeneVerwaltung: EigeneSpaltenVerwaltung = {

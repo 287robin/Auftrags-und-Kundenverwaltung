@@ -126,6 +126,24 @@ test('Eigene Spalten über die Schnittstelle anlegen, umbenennen und löschen', 
   assert.equal((await anfrage('PATCH', '/api/spalten')).status, 404);
 });
 
+test('Entfernte Spalten über die Schnittstelle speichern', async () => {
+  const json = { ...mitZugang, 'Content-Type': 'application/json' };
+  const anfrage = (inhalt: unknown) =>
+    fetch(adresse('/api/entfernte-spalten'), { method: 'PUT', headers: json, body: JSON.stringify(inhalt) });
+  const daten = async () =>
+    ((await (await fetch(adresse('/api/daten'), { headers: mitZugang })).json()) as { entfernteSpalten: unknown })
+      .entfernteSpalten;
+
+  assert.equal(await daten(), null);
+  const leer = { auftraege: [], kunde: [] };
+  const antwort = await anfrage({ neu: { auftraege: ['tel2'], kunde: [] }, vorher: leer });
+  assert.equal(antwort.status, 200);
+  assert.deepEqual(await daten(), { auftraege: ['tel2'], kunde: [] });
+  assert.equal((await anfrage({ neu: 'kaputt' })).status, 400);
+  await anfrage({ neu: leer, vorher: { auftraege: ['tel2'], kunde: [] } });
+  assert.deepEqual(await daten(), leer);
+});
+
 test('Excel-Vorlage wählen: gespeichert wird danach als Kopie davon (.xlsm), entfernen geht zurück', async () => {
   const daten = server.ordner();
   const vorlage = (inhalt: Buffer, kopf: Record<string, string> = { 'x-auftragsverwaltung': '1' }) =>

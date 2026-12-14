@@ -2,6 +2,7 @@
 
 import type { Bezahlstufe } from './bezahlung.ts';
 import type { EigeneSpalte, EigeneWerte } from './eigeneSpalten.ts';
+import type { EntfernteSpalten } from './entfernteSpalten.ts';
 
 export interface Kunde {
   id: number;
@@ -138,6 +139,8 @@ export interface Daten {
   bezahlstufen: Bezahlstufe[];
   /** Zusätzlich angelegte Spalten der Auftragstabelle */
   eigeneSpalten: EigeneSpalte[];
+  /** Auf allen Geräten entfernte Spalten; null, solange noch kein Gerät sie gespeichert hat */
+  entfernteSpalten: EntfernteSpalten | null;
 }
 
 /** Wunsch-Chat (server/wunsch.ts) */

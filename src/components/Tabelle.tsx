@@ -25,6 +25,8 @@ import { BezMarke } from './BezMarke.tsx';
 import { Dialog } from './Dialog.tsx';
 import { IconLink, IconMuell, IconSchliessen, IconStift } from './Icons.tsx';
 import { Eintrag, Kontextmenue } from './Kontextmenue.tsx';
+import { ersteEntwuerfe, nachAngelegt, neuerEntwurf } from '../freieZeilen.ts';
+import type { Entwurf } from '../freieZeilen.ts';
 import { SpaltenMenue } from './SpaltenMenue.tsx';
 import type { SpaltenAktionen } from './SpaltenMenue.tsx';
 
@@ -33,8 +35,6 @@ const ZEILENHOEHE = 34;
 const AKTION_BREITE = 64;
 /** Zusätzlich gerenderte Zeilen ober- und unterhalb des sichtbaren Bereichs. */
 const PUFFER = 10;
-/** So viele freie Zeilen stehen immer unter den Aufträgen. */
-const FREIE_ZEILEN = 5;
 /** Höchstes Tempo (Pixel je Sekunde), mit dem die Liste beim Ziehen am Rand weiterläuft. */
 const ROLLEN_MAX = 2400;
 /** Abstand der Schritte dabei in Millisekunden, etwa ein Bild bei 60 Hz */
@@ -110,18 +110,6 @@ interface Ziehen {
   /** Die Maus hat sich seitdem merklich bewegt; erst dann läuft die Liste am Rand mit. */
   bewegt?: boolean;
 }
-
-/** Noch nicht angelegter Auftrag in einer freien Zeile */
-interface Entwurf {
-  /** Negativ, damit er sich nie mit der Nummer eines Auftrags überschneidet */
-  id: number;
-  werte: Partial<AuftragEingabe>;
-  kunde: string;
-  speichert: boolean;
-}
-
-let naechsteEntwurfId = -1;
-const neuerEntwurf = (): Entwurf => ({ id: naechsteEntwurfId--, werte: {}, kunde: '', speichert: false });
 
 function hatEintraege(e: Entwurf): boolean {
   const { eigene = {}, ...werte } = e.werte;
@@ -456,7 +444,7 @@ export function Tabelle({
   const [hoehe, setHoehe] = useState(600);
   const [bearbeitung, setBearbeitung] = useState<{ id: number; spalteId: string } | null>(null);
   const [speichert, setSpeichert] = useState<number | null>(null);
-  const [entwuerfe, setEntwuerfe] = useState<Entwurf[]>(() => Array.from({ length: FREIE_ZEILEN }, neuerEntwurf));
+  const [entwuerfe, setEntwuerfe] = useState<Entwurf[]>(ersteEntwuerfe);
   // Während eine freie Zeile angelegt wird, darf weitergetippt werden: der Text
   // wandert in die neue Auftragszeile, eine in der Zeit übernommene Eingabe wird
   // danach gespeichert.
@@ -934,7 +922,7 @@ export function Tabelle({
     // Aus der freien Zeile ist ein Auftrag geworden; unten kommt eine neue hinzu,
     // damit immer gleich viele freie Zeilen da sind. Die Eingabe läuft im Auftrag weiter.
     if (getippt.current?.id === e.id) getippt.current = { ...getippt.current, id: auftrag.id };
-    setEntwuerfe((alle) => [...alle.filter((x) => x.id !== e.id), neuerEntwurf()]);
+    setEntwuerfe((alle) => nachAngelegt(alle, e.id));
     setBearbeitung((b) => (b?.id === e.id ? { id: auftrag.id, spalteId: b.spalteId } : b));
     if (danach) {
       const { kundeName: _kundeName, ...nachtrag } = danach;
