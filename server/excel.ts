@@ -16,7 +16,13 @@
 import ExcelJS from 'exceljs';
 import type { DatabaseSync } from 'node:sqlite';
 import { renameSync, rmSync, writeFileSync } from 'node:fs';
-import { findeStufe, kuerzelAusExcel, kuerzelFuerExcel, pruefeBezahlstufen, WEISS } from '../shared/bezahlung.ts';
+import {
+  findeStufe,
+  frueheresExcelKuerzel,
+  kuerzelAusFruehererExcel,
+  pruefeBezahlstufen,
+  WEISS,
+} from '../shared/bezahlung.ts';
 import type { Bezahlstufe } from '../shared/bezahlung.ts';
 import { berechne, bruttoAusNetto, namensSchluessel, UST_FAKTOR } from '../shared/calc.ts';
 import { EIGENE_SPALTEN_ARTEN, neueEigeneSpaltenId, pruefeEigeneSpalten } from '../shared/eigeneSpalten.ts';
@@ -139,15 +145,20 @@ export async function leseExcel(daten: Buffer | ArrayBuffer): Promise<ExcelInhal
   const hinweise: string[] = [];
 
   /**
-   * Kürzel im Programm für den Eintrag in "bez.": Steht dort noch, was das
-   * Programm geschrieben hat, gilt sein Kürzel; sonst (in Excel geändert oder
-   * alte Tabelle) die Übersetzung aus der Excel-Tabelle.
+   * Kürzel im Programm für den Eintrag in "bez.": In Excel heißen die Stufen
+   * gleich wie im Programm. Steht dort noch, was das Programm geschrieben hat,
+   * gilt sein Kürzel genau so (auch mit Leerzeichen). Die Versionen 1.0.8 bis
+   * 1.0.14 schrieben umgerechnete Kürzel; die werden zurückübersetzt.
    */
   function kuerzel(bez: string, zeile: number): string {
-    if (mitKennblatt) return bez;
-    const vomProgramm = zusatz?.bez[zeile];
-    if (vomProgramm != null && kuerzelFuerExcel(vomProgramm).trim() === bez) return vomProgramm;
-    return kuerzelAusExcel(bez);
+    if (mitKennblatt || !zusatz) return bez;
+    const frueher = !zusatz.bezWieImProgramm;
+    const vomProgramm = zusatz.bez[zeile];
+    if (vomProgramm != null) {
+      const geschrieben = frueher ? frueheresExcelKuerzel(vomProgramm) : vomProgramm;
+      if (geschrieben.trim() === bez) return vomProgramm;
+    }
+    return frueher ? kuerzelAusFruehererExcel(bez) : bez;
   }
 
   function alsZahl(zelle: ExcelJS.Cell): number | null {

@@ -15,7 +15,6 @@
 // bekommt jede Zelle das Format, das ihre Spalte in der Vorlage meistens hat.
 
 import JSZip from 'jszip';
-import { kuerzelFuerExcel } from '../shared/bezahlung.ts';
 import { berechne, bruttoAusNetto, namensSchluessel, UST_FAKTOR } from '../shared/calc.ts';
 import type { Bezahlstufe } from '../shared/bezahlung.ts';
 import type { EigeneSpaltenArt } from '../shared/eigeneSpalten.ts';
@@ -169,6 +168,11 @@ export interface Programmdaten {
   eigeneSpalten: { titel: string; art: EigeneSpaltenArt }[];
   /** Kürzel der Spalte "bez." im Programm, je Auftragszeile in Reihenfolge */
   bez: string[];
+  /**
+   * Steht in "bez." genau das Kürzel des Programms? Fehlt bei Dateien der
+   * Versionen 1.0.8 bis 1.0.14, die dort ein umgerechnetes Kürzel schrieben.
+   */
+  bezWieImProgramm: boolean;
 }
 
 function ausXml(s: string): string {
@@ -209,6 +213,7 @@ export async function leseProgrammdaten(datei: Buffer | Uint8Array | ArrayBuffer
       bezahlstufen: Array.isArray(d.bezahlstufen) ? d.bezahlstufen : [],
       eigeneSpalten: Array.isArray(d.eigeneSpalten) ? d.eigeneSpalten : [],
       bez: Array.isArray(d.bez) ? d.bez.map(String) : [],
+      bezWieImProgramm: d.bezWieImProgramm === true,
     };
   } catch {
     return null;
@@ -222,6 +227,7 @@ async function schreibeProgrammdaten(m: Mappe, daten: Daten): Promise<void> {
     bezahlstufen: daten.bezahlstufen,
     eigeneSpalten: (daten.eigeneSpalten ?? []).map((s) => ({ titel: s.titel, art: s.art })),
     bez: daten.auftraege.map((a) => a.bez),
+    bezWieImProgramm: true,
   };
   // Steuerzeichen maskiert JSON schon; U+FFFE und U+FFFF sind in XML verboten.
   const json = JSON.stringify(inhalt).replace(/[\uFFFE\uFFFF]/g, (z) => `\\u${z.charCodeAt(0).toString(16)}`);
@@ -671,8 +677,8 @@ export async function excelAusVorlage(daten: Daten, vorlage: Buffer | Uint8Array
       stil('K'),
       a.vkGesamtManuell == null ? { formel: FORMELN.K(r), ergebnis: b.vkGesamt } : n(a.vkGesamtManuell),
     );
-    // Kürzel so, wie sie in der Excel-Tabelle hießen
-    z.setze('L', stil('L'), t(kuerzelFuerExcel(a.bez)));
+    // In Excel heißen die Stufen gleich wie im Programm.
+    z.setze('L', stil('L'), t(a.bez));
     z.setze('M', stil('M'), { formel: FORMELN.M(r), ergebnis: b.ekGesamt });
     z.setze('N', stil('N'), { formel: FORMELN.N(r), ergebnis: b.vkGesamtNetto });
     z.setze('O', stil('O'), { formel: FORMELN.O(r), ergebnis: b.db });

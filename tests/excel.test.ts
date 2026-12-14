@@ -81,7 +81,7 @@ test('Eigene Bezahlstufen reisen in der gespeicherten Datei mit', async () => {
   assert.equal(ladeDaten(ziel).bezahlstufen[0].titel, 'noch offen');
 });
 
-test('Alte Excel-Tabelle: Kürzel werden übersetzt, Formeln neu berechnet, Leerzeilen übersprungen', async () => {
+test('Alte Excel-Tabelle: Kürzel bleiben, Formeln neu berechnet, Leerzeilen übersprungen', async () => {
   const mappe = new ExcelJS.Workbook();
   const blatt = mappe.addWorksheet('FIRMA');
   blatt.addRow(['Privat', 'Datum', 'Stk.', 'Artikel', 'Netto EK', '', 'inkl.EK', 'VK stk.netto Kunde', '', 'VK Stk.Kunde inkl', 'VK gesammt Kunde inkl.', 'bez.']);
@@ -93,8 +93,8 @@ test('Alte Excel-Tabelle: Kürzel werden übersetzt, Formeln neu berechnet, Leer
   assert.equal(inhalt.ausProgramm, false);
   assert.equal(inhalt.zeilen.length, 2);
   const [a, b] = inhalt.zeilen;
-  assert.deepEqual([a.kunde, a.datum, a.vkBrutto, a.vkGesamtManuell, a.bez, a.tel], ['Muster Max', '2024-03-10', 120, null, '0b', '06601234567']);
-  assert.deepEqual([b.datum, b.stk, b.ekNetto, b.vkGesamtManuell, b.bez], ['2020-06-18', 2, 30.5, 99, '0']);
+  assert.deepEqual([a.kunde, a.datum, a.vkBrutto, a.vkGesamtManuell, a.bez, a.tel], ['Muster Max', '2024-03-10', 120, null, '0bg', '06601234567']);
+  assert.deepEqual([b.datum, b.stk, b.ekNetto, b.vkGesamtManuell, b.bez], ['2020-06-18', 2, 30.5, 99, '0b']);
   // Gleicher Kunde trotz anderer Schreibweise; Telefonnummer aus der Tabelle
   assert.equal(inhalt.kunden.size, 1);
   assert.deepEqual([...inhalt.kunden.values()][0], { name: 'Muster Max', telefon: '06601234567', notiz: '', erstelltAm: null });

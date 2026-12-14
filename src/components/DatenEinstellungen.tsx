@@ -294,9 +294,8 @@ export function DatenEinstellungen({ speicher, onSpeicher, auftraege, onDatenNeu
         </div>
         <span className="feldhinweis">
           Übernimmt die Aufträge aus der bisherigen Excel-Tabelle (.xlsm oder .xlsx) genau so, wie sie dort stehen. Die
-          Kürzel der Spalte „bez.“ werden dabei den Bezahlstufen zugeordnet: 0b → offen, 0bg → bekommen, 0bgg → bek. +
-          gel., 0bgb → bek. + bez., x bleibt abgeschlossen. Auch eine vom Programm gespeicherte „{s.excelDatei}“ lässt
-          sich wieder einlesen.
+          Kürzel der Spalte „bez.“ heißen in Excel gleich wie im Programm: 0b bekommen, 0bg bek. + gel., x
+          abgeschlossen. Auch eine vom Programm gespeicherte „{s.excelDatei}“ lässt sich wieder einlesen.
         </span>
       </div>
 

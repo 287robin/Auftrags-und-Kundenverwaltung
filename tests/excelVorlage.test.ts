@@ -129,7 +129,19 @@ test('Excel-Kopie nach Vorlage lässt sich ohne Verlust wieder importieren', asy
   assert.deepEqual(ohneIds(ladeDaten(ziel)), ohneIds(vorher));
 });
 
-test('Kürzel in "bez." stehen wie in der Excel-Tabelle; in Excel geänderte werden übersetzt', async () => {
+/** Trägt in "bez." der Zeilen 2, 3, … die Texte ein, wie von Hand in Excel */
+function setzeBez(blatt: string, werte: string[]): string {
+  return werte.reduce((xml, wert, i) => {
+    const neu = xml.replace(
+      new RegExp(`<c r="L${i + 2}"([^>]*?) t="s"><v>\\d+</v></c>`),
+      `<c r="L${i + 2}"$1 t="inlineStr"><is><t>${wert}</t></is></c>`,
+    );
+    assert.notEqual(neu, xml, `L${i + 2}`);
+    return neu;
+  }, blatt);
+}
+
+test('Kürzel in "bez." stehen in Excel gleich wie im Programm, auch in Excel geänderte', async () => {
   const datei = await excelAusVorlage(ladeDaten(beispielDb()), await baueVorlage());
   const inhalt = await leseExcel(datei);
   const { zip, blatt } = await teile(datei);
@@ -138,15 +150,33 @@ test('Kürzel in "bez." stehen wie in der Excel-Tabelle; in Excel geänderte wer
     const nr = new RegExp(`<c r="L${r}"[^>]*t="s"><v>(\\d+)</v>`).exec(blatt)![1];
     return /<t[^>]*>([^<]*)<\/t>/.exec(texte[Number(nr)])![1];
   });
-  assert.deepEqual(bez, ['0b', 'x', '0bg', '0bgg', '0bgb']);
+  assert.deepEqual(bez, ['0', 'x', '0b', '0bg', '0bb']);
   assert.deepEqual(inhalt.zeilen.map((z) => z.bez), ['0', 'x', '0b', '0bg', '0bb']);
 
-  // In Excel in Zeile 3 "x" durch "0bg" ersetzt: gilt als "bekommen" im Programm
-  const geaendert = blatt.replace(/<c r="L3"([^>]*?) t="s"><v>\d+<\/v><\/c>/, '<c r="L3"$1 t="inlineStr"><is><t>0bg</t></is></c>');
-  assert.notEqual(geaendert, blatt);
-  zip.file('xl/worksheets/sheet1.xml', geaendert);
+  // In Excel in Zeile 3 "x" durch "0bg" ersetzt: gilt als "bek. + gel." im Programm
+  zip.file('xl/worksheets/sheet1.xml', setzeBez(blatt, ['0', '0bg']));
   const nachher = await leseExcel(await zip.generateAsync({ type: 'nodebuffer' }));
-  assert.deepEqual(nachher.zeilen.map((z) => z.bez), ['0', '0b', '0b', '0bg', '0bb']);
+  assert.deepEqual(nachher.zeilen.map((z) => z.bez), ['0', '0bg', '0b', '0bg', '0bb']);
+});
+
+test('Datei der Versionen 1.0.8 bis 1.0.14 mit umgerechneten Kürzeln wird richtig eingelesen', async () => {
+  const datei = await excelAusVorlage(ladeDaten(beispielDb()), await baueVorlage());
+  const { zip, blatt } = await teile(datei);
+  // So schrieben diese Versionen: Kürzel verschoben, Programmdaten ohne Kennzeichen
+  const teil = Object.keys(zip.files).find((p) => /^customXml\/item\d+\.xml$/.test(p))!;
+  const daten = await zip.file(teil)!.async('string');
+  const alt = daten.replace(/,(&quot;|")bezWieImProgramm\1:true/, '');
+  assert.notEqual(alt, daten);
+  zip.file(teil, alt);
+  zip.file('xl/worksheets/sheet1.xml', setzeBez(blatt, ['0b', 'x', '0bg', '0bgg', '0bgb']));
+  const alteDatei = await zip.generateAsync({ type: 'nodebuffer' });
+  assert.equal((await leseProgrammdaten(alteDatei))?.bezWieImProgramm, false);
+  assert.deepEqual((await leseExcel(alteDatei)).zeilen.map((z) => z.bez), ['0', 'x', '0b', '0bg', '0bb']);
+
+  // Von Hand geändert: "0b" und "0bg" gelten, wie sie heißen; "0bgg" bleibt bek. + gel.
+  zip.file('xl/worksheets/sheet1.xml', setzeBez(blatt, ['0bg', '0b', '0bg', '0bgg', '0bgb']));
+  const geaendert = await leseExcel(await zip.generateAsync({ type: 'nodebuffer' }));
+  assert.deepEqual(geaendert.zeilen.map((z) => z.bez), ['0bg', '0b', '0b', '0bg', '0bb']);
 });
 
 test('Zeilen mit demselben Kunden wie in der Vorlage behalten ihr Format von dort', async () => {

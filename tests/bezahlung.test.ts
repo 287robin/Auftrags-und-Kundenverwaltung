@@ -5,8 +5,8 @@ import {
   STANDARD_BEZAHLSTUFEN,
   findeStufe,
   istBezahlt,
-  kuerzelAusExcel,
-  kuerzelFuerExcel,
+  frueheresExcelKuerzel,
+  kuerzelAusFruehererExcel,
   pruefeBezahlstufen,
   schriftAuf,
 } from '../shared/bezahlung.ts';
@@ -35,27 +35,28 @@ test('bez.: Stufen werden am Kürzel erkannt, unbekannte Einträge bleiben offen
   assert.equal(istBezahlt(STANDARD, 'später'), false);
 });
 
-test('Excel-Vorlage: jede Stufe steht unter ihrem Kürzel der Excel-Tabelle und kommt so zurück', () => {
+test('Excel-Dateien der Versionen 1.0.8 bis 1.0.14: deren Kürzel sind bekannt', () => {
   assert.deepEqual(
-    STANDARD.map((s) => kuerzelFuerExcel(s.kuerzel)),
+    STANDARD.map((s) => frueheresExcelKuerzel(s.kuerzel)),
     ['0b', '0bg', '0bgg', 'x', '0bgb'],
   );
-  for (const s of STANDARD) assert.equal(kuerzelAusExcel(kuerzelFuerExcel(s.kuerzel)), s.kuerzel);
-  // Eigene Kürzel und Großschreibung bleiben, wie sie sind.
-  assert.equal(kuerzelFuerExcel('X'), 'X');
-  assert.equal(kuerzelFuerExcel('später'), 'später');
+  assert.equal(frueheresExcelKuerzel(' 0B '), '0bg');
+  // Eigene Kürzel und Großschreibung blieben, wie sie waren.
+  assert.equal(frueheresExcelKuerzel('X'), 'X');
+  assert.equal(frueheresExcelKuerzel('später'), 'später');
 });
 
-test('Excel-Import: Kürzel der Tabelle werden in die Stufen des Programms übersetzt', () => {
-  assert.equal(kuerzelAusExcel('0b'), '0');
-  assert.equal(kuerzelAusExcel(' 0BG '), '0b');
-  assert.equal(kuerzelAusExcel('0bgb'), '0bb');
-  assert.equal(kuerzelAusExcel('x'), 'x');
-  assert.equal(findeStufe(STANDARD, kuerzelAusExcel('X'))?.titel, 'abgeschlossen');
-  for (const excel of ['0b', '0bg', '0bgb', 'x']) assert.ok(findeStufe(STANDARD, kuerzelAusExcel(excel)), excel);
-  // Alles andere bleibt, wie es in der Tabelle stand.
-  assert.equal(kuerzelAusExcel('später'), 'später');
-  assert.equal(kuerzelAusExcel(''), '');
+test('Excel-Dateien der Versionen 1.0.8 bis 1.0.14: nur deren eigene Kürzel werden zurückübersetzt', () => {
+  assert.equal(kuerzelAusFruehererExcel('0bgg'), '0bg');
+  assert.equal(kuerzelAusFruehererExcel(' 0BGB '), '0bb');
+  // "0b" und "0bg" heißen in Excel wie im Programm: bekommen, bek. + gel.
+  assert.equal(kuerzelAusFruehererExcel('0b'), '0b');
+  assert.equal(kuerzelAusFruehererExcel('0bg'), '0bg');
+  assert.equal(findeStufe(STANDARD, kuerzelAusFruehererExcel('0b'))?.kurz, 'bekommen');
+  assert.equal(findeStufe(STANDARD, kuerzelAusFruehererExcel('0bg'))?.kurz, 'bek. + gel.');
+  assert.equal(kuerzelAusFruehererExcel('x'), 'x');
+  assert.equal(kuerzelAusFruehererExcel('später'), 'später');
+  assert.equal(kuerzelAusFruehererExcel(''), '');
 });
 
 test('Prüfung der Stufen: bereinigt Eingaben und lehnt Fehler verständlich ab', () => {

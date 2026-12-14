@@ -38,23 +38,34 @@ export const STANDARD_BEZAHLSTUFEN: Bezahlstufe[] = [
   { kuerzel: '0bb', titel: 'offen - bekommen und bezahlt', kurz: 'bek. + bez.', farbe: WEISS, bezahlt: false },
 ];
 
-/**
- * Kürzel der Excel-Tabelle und ihre Stufe im Programm: In Excel hieß "0b" offen,
- * "0bg" bekommen und "0bgb" bekommen und bezahlt; "x" bedeutet dasselbe wie
- * hier. "Bekommen und geliefert" gab es in Excel nicht; nach demselben Muster
- * heißt es dort "0bgg".
- */
-const AUS_EXCEL: Record<string, string> = { '0b': '0', '0bg': '0b', '0bgb': '0bb', '0bgg': '0bg' };
-const IN_EXCEL: Record<string, string> = Object.fromEntries(Object.entries(AUS_EXCEL).map(([e, p]) => [p, e]));
+// In der Excel-Spalte "bez." stehen dieselben Kürzel wie im Programm: "0b"
+// bekommen (grün markiert), "0bg" bekommen und geliefert, "x" abgeschlossen.
+//
+// Die Versionen 1.0.8 bis 1.0.14 nahmen fälschlich an, "0b" heiße in Excel
+// offen, und schrieben beim Speichern nach Vorlage verschobene Kürzel. Solche
+// Dateien lassen sich weiter richtig einlesen (siehe server/excel.ts).
 
-/** Übersetzt einen Eintrag der Excel-Spalte "bez."; andere Einträge bleiben, wie sie sind. */
-export function kuerzelAusExcel(bez: string): string {
-  return AUS_EXCEL[kuerzelSchluessel(bez)] ?? bez;
+/** Kürzel, die die Versionen 1.0.8 bis 1.0.14 für eine Stufe in die Excel-Datei geschrieben haben */
+const FRUEHER_IN_EXCEL: Record<string, string> = { '0': '0b', '0b': '0bg', '0bg': '0bgg', '0bb': '0bgb' };
+/**
+ * Rückweg nur für die Kürzel, die es allein in solchen Dateien gab ("0bgg",
+ * "0bgb"). "0b" und "0bg" sind auch Kürzel des Programms: Wer sie in Excel
+ * eingetippt hat, meint die Stufe dieses Namens.
+ */
+const FRUEHER_AUS_EXCEL: Record<string, string> = Object.fromEntries(
+  Object.entries(FRUEHER_IN_EXCEL)
+    .filter(([, excel]) => !(excel in FRUEHER_IN_EXCEL))
+    .map(([programm, excel]) => [excel, programm]),
+);
+
+/** Was die Versionen 1.0.8 bis 1.0.14 für dieses Kürzel in "bez." geschrieben haben */
+export function frueheresExcelKuerzel(bez: string): string {
+  return FRUEHER_IN_EXCEL[kuerzelSchluessel(bez)] ?? bez;
 }
 
-/** Umkehrung von kuerzelAusExcel: das Kürzel, unter dem die Stufe in der Excel-Tabelle steht */
-export function kuerzelFuerExcel(bez: string): string {
-  return IN_EXCEL[kuerzelSchluessel(bez)] ?? bez;
+/** Eintrag aus einer Datei dieser Versionen, der nicht mehr vom Programm stammt; andere bleiben, wie sie sind. */
+export function kuerzelAusFruehererExcel(bez: string): string {
+  return FRUEHER_AUS_EXCEL[kuerzelSchluessel(bez)] ?? bez;
 }
 
 export const MAX_STUFEN = 12;
