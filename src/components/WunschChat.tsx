@@ -8,6 +8,7 @@ import type { KeyboardEvent } from 'react';
 import { api } from '../api.ts';
 import type { WunschEintrag, WunschStatus } from '../../shared/types.ts';
 import { IconMikrofon, IconSchliessen, IconSenden } from './Icons.tsx';
+import { TASTEN_HINWEIS, tasteSendet } from '../wunschTasten.ts';
 
 // Grenzen wie in der Edge Function (supabase/functions/_shared/wunsch.ts)
 const MAX_ZEICHEN = 2000;
@@ -97,7 +98,7 @@ export function WunschChat({ offen, status, onSchliessen }: Props) {
   }
 
   function taste(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (tasteSendet({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing })) {
       e.preventDefault();
       void senden();
     }
@@ -189,6 +190,7 @@ export function WunschChat({ offen, status, onSchliessen }: Props) {
           <IconSenden />
         </button>
       </div>
+      <p className="wunschchat-tasten">{TASTEN_HINWEIS}</p>
       <p className="wunschchat-fuss">Nachrichten wertet eine KI (Claude) aus. Bitte keine Kundendaten eingeben.</p>
     </section>
   );

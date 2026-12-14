@@ -3524,6 +3524,13 @@ select option {
   box-shadow: none;
 }
 
+.wunschchat-tasten {
+  margin: 4px 14px 0;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--text-3);
+}
+
 .wunschchat-fuss {
   margin: 6px 14px 10px;
   font-size: 11.5px;
