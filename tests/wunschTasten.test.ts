@@ -34,7 +34,7 @@ test('Wunsch-Chat: Hinweis ist dezent und in allen Farbschemata gefärbt', () =>
   assert.match(regel[1], /color: var\(--text-3\)/);
   // Feste Pixelgröße: wächst mit dem Zoom des Fensters (Strg+Mausrad) mit
   assert.match(regel[1], /font-size: 11px/);
-  for (const schema of ['hell', 'dunkel', 'glas', 'buero']) {
+  for (const schema of ['hell', 'dunkel', 'glas', 'buero', 'buero-dunkel']) {
     const block = new RegExp(`\\[data-theme='${schema}'\\] \\{([^}]*)\\}`).exec(stile);
     assert.ok(block, `Farbschema ${schema} fehlt`);
     assert.match(block[1], /--text-3: #[0-9a-f]{6}/, `--text-3 fehlt in ${schema}`);

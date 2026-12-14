@@ -15,7 +15,7 @@
 //       {"warte": 500}
 //     ],
 //     "bereich": ".wunschchat",     optional: nur dieses Element zeigen
-//     "thema": "hell"               optional: hell, dunkel, glas oder buero
+//     "thema": "hell"               optional: hell, dunkel, glas, buero oder buero-dunkel
 //   }
 // Das Bild (Vorgabe: .wunsch-bild.jpg) ist ein JPEG. Der GitHub-Workflow für
 // Wünsche schickt es mit der Nachricht über die Umsetzung an Telegram.
@@ -31,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 const PROJEKT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BREITE = 1400;
 const HOEHE = 900;
-const THEMEN = ['hell', 'dunkel', 'glas', 'buero'];
+const THEMEN = ['hell', 'dunkel', 'glas', 'buero', 'buero-dunkel'];
 
 // ---------- Auftrag ----------
 

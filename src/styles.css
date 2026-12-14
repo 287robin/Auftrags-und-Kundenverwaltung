@@ -1,9 +1,10 @@
 /*
- * Glas-Optik mit orangem Akzent in drei Farbschemata, dazu ein helles ohne Glas:
+ * Glas-Optik mit orangem Akzent in drei Farbschemata, dazu zwei ohne Glas:
  *   [data-theme='hell']    Orange · Weiß
  *   [data-theme='dunkel']  Orange · Schwarz
  *   [data-theme='glas']    Mattglas (eigener Abschnitt am Dateiende)
  *   [data-theme='buero']   Büro · Orange (eigener Abschnitt am Dateiende)
+ *   [data-theme='buero-dunkel']  Büro · Dunkel (ebenda)
  * Alle Farben stehen als Variablen in diesen Blöcken. Die Blöcke
  * gelten auch für einzelne Elemente (z. B. die Vorschau in den Einstellungen).
  */
@@ -3641,15 +3642,15 @@ select option {
 }
 
 /* Deckende Flächen brauchen keinen Weichzeichner dahinter. */
-[data-theme='buero'] .seitenleiste,
-[data-theme='buero'] .inhalt {
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .seitenleiste,
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .inhalt {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
 /* Seitenleiste: dunkle Schrift auf Orange, auch aufgeklappt orange. Die
    Farben gelten nur innerhalb der Leiste. */
-[data-theme='buero'] .seitenleiste {
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .seitenleiste {
   --text: #2b1607;
   --text-2: #3d1f0a;
   --text-3: #6b3714;
@@ -3664,36 +3665,23 @@ select option {
   border-right-color: #d48c55;
 }
 
-[data-theme='buero'] .seitenleiste:has(ul:hover, :focus-visible) {
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .seitenleiste:has(ul:hover, :focus-visible) {
   box-shadow: 0 18px 50px rgb(60 30 5 / 0.25);
 }
 
-/* Logo auf dunkler Fläche: Logos sind oft orange oder für dunklen Grund
-   gemacht und gingen auf dem Orange der Seitenleiste unter. */
-[data-theme='buero'] .marke {
-  padding-bottom: 8px;
-}
-
-[data-theme='buero'] .markenbild {
-  padding: 5px 10px;
-  border-radius: 10px;
-  background: #1d1712;
-  filter: none;
-}
-
 /* Hauptknopf: einfarbig orange, beim Überfahren etwas dunkler */
-[data-theme='buero'] .knopf.primaer {
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .knopf.primaer {
   box-shadow: 0 1px 2px rgb(120 50 10 / 0.3);
 }
 
-[data-theme='buero'] .knopf.primaer:hover:not(:disabled) {
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .knopf.primaer:hover:not(:disabled) {
   background: #a04d16;
   color: var(--auf-akzent);
   filter: none;
 }
 
 /* Kennzahlen als eine Karte mit feinen Trennlinien */
-[data-theme='buero'] .kennzahlen {
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .kennzahlen {
   gap: 1px;
   border: 1px solid var(--karte-rand);
   border-radius: 10px;
@@ -3702,8 +3690,8 @@ select option {
   overflow: hidden;
 }
 
-[data-theme='buero'] .kennzahl,
-[data-theme='buero'] .kennzahl.akzent {
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .kennzahl,
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .kennzahl.akzent {
   padding: 14px 16px 13px;
   border: 0;
   border-radius: 0;
@@ -3712,42 +3700,156 @@ select option {
   box-shadow: 0 0 0 1px var(--karte-rand);
 }
 
-[data-theme='buero'] .kennzahl.akzent .kennzahl-icon {
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .kennzahl.akzent .kennzahl-icon {
   background: var(--akzent-weich);
   color: var(--akzent-text);
 }
 
-[data-theme='buero'] .kennzahl.akzent .kennzahl-titel {
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .kennzahl.akzent .kennzahl-titel {
   color: var(--text-2);
 }
 
-[data-theme='buero'] .kennzahl.akzent .kennzahl-unter {
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .kennzahl.akzent .kennzahl-unter {
   color: var(--text-3);
 }
 
-/* Umschalter: graue Schiene, gewählter Knopf weiß */
-[data-theme='buero'] .umschalter {
+/* Umschalter: graue Schiene, gewählter Knopf hebt sich ab */
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .umschalter {
   border-color: transparent;
   background: #eef0f3;
 }
 
-[data-theme='buero'] .umschalter button.aktiv {
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .umschalter button.aktiv {
   box-shadow: 0 1px 3px rgb(20 27 45 / 0.16);
 }
 
 /* Tabelle: Überschriften klein in Großbuchstaben */
-[data-theme='buero'] .tabelle {
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .tabelle {
   border-radius: 10px;
 }
 
-[data-theme='buero'] .kopfzeile .zelle {
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .kopfzeile .zelle {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
-/* Skizze in den Einstellungen: Karten weiß, die mittlere orange */
-.themevorschau[data-theme='buero'] .tv-seite {
+/* Skizze in den Einstellungen: Seitenleiste mit Rand */
+.themevorschau:is([data-theme='buero'], [data-theme='buero-dunkel']) .tv-seite {
   border-color: #d48c55;
+}
+
+/* ---------- Farbschema „Büro · Dunkel“ ---------- */
+/* Wie „Büro · Orange“, nur mit dunklen Flächen und dunkel-oranger
+   Seitenleiste. Die gemeinsamen Regeln stehen im Abschnitt davor. */
+
+[data-theme='buero-dunkel'] {
+  color-scheme: dark;
+
+  --grund: #111317;
+  --bg-a: transparent;
+  --bg-b: transparent;
+  --bg-c: transparent;
+  --ring: transparent;
+  --hintergrund: var(--grund);
+
+  --glas: #111317;
+  --glas-stark: #1b1e24;
+  --glas-rand: #2b2f37;
+  --glas-glanz: transparent;
+  --glas-schatten: none;
+  --seitenleiste: #8f4517;
+
+  --karte: #1b1e24;
+  --karte-rand: #2b2f37;
+  --karte-schatten: none;
+
+  --linie: #23262d;
+  --linie-stark: #30343c;
+
+  --text: #eef0f4;
+  --text-2: #aab2bf;
+  --text-3: #8b94a3;
+
+  --akzent: #d06a24;
+  --akzent-text: #f0a463;
+  --akzent-weich: rgb(208 106 36 / 0.2);
+  --akzent-hauch: rgb(208 106 36 / 0.08);
+  --akzent-verlauf: #b85a1c;
+  --auf-akzent: #ffffff;
+
+  --invers: #2f333c;
+  --auf-invers: #eef0f4;
+  --nav-aktiv: #b8622a;
+  --nav-aktiv-text: #ffffff;
+  --nav-aktiv-icon: #ffffff;
+  --nav-aktiv-schatten: none;
+
+  --eingabe: #15171c;
+  --eingabe-rand: #30343c;
+
+  --zeile: #1b1e24;
+  --zeile-2: #202329;
+  --zeile-hover: #2c241d;
+  --kopf: #22252c;
+  --filterkopf: #1e2127;
+
+  --gut: #5fcf8f;
+  --gut-weich: rgb(95 207 143 / 0.13);
+  --rot: #ff7a6b;
+  --rot-weich: rgb(255 122 107 / 0.12);
+  --abdunkeln: rgb(0 0 0 / 0.6);
+
+  --radius: 8px;
+  --schatten: 0 18px 48px rgb(0 0 0 / 0.55);
+}
+
+/* Seitenleiste: helle Schrift auf dunklem Orange */
+[data-theme='buero-dunkel'] .seitenleiste {
+  --text: #fff1e6;
+  --text-2: #fbe0cb;
+  --text-3: #e9bb96;
+  --akzent: #ffd2a8;
+  --akzent-text: #ffd2a8;
+  --akzent-hauch: rgb(255 255 255 / 0.1);
+  --glas-rand: #a85a26;
+  --glas-stark: #8f4517;
+  --karte: rgb(255 255 255 / 0.1);
+  --linie: rgb(255 255 255 / 0.1);
+  --linie-stark: rgb(255 255 255 / 0.18);
+  border-right-color: #a85a26;
+}
+
+/* Logo auf dunkler Fläche: Logos sind oft orange oder für dunklen Grund
+   gemacht und gingen auf dem Orange der Seitenleiste unter. */
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .marke {
+  padding-bottom: 8px;
+}
+
+:is([data-theme='buero'], [data-theme='buero-dunkel']) .markenbild {
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: #1d1712;
+  filter: none;
+}
+
+[data-theme='buero-dunkel'] .seitenleiste:has(ul:hover, :focus-visible) {
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.5);
+}
+
+[data-theme='buero-dunkel'] .knopf.primaer {
+  box-shadow: none;
+}
+
+[data-theme='buero-dunkel'] .umschalter {
+  background: #23262d;
+}
+
+[data-theme='buero-dunkel'] .umschalter button.aktiv {
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+}
+
+.themevorschau[data-theme='buero-dunkel'] .tv-seite {
+  border-color: #a85a26;
 }

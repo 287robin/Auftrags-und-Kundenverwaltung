@@ -88,7 +88,7 @@ Releases.
 
 **Oberfläche**
 
-- Vier Farbschemata: Orange · Weiß, Orange · Schwarz, Mattglas und Büro · Orange
+- Fünf Farbschemata: Orange · Weiß, Orange · Schwarz, Mattglas, Büro · Orange und Büro · Dunkel
 - Eingeklappte Seitenleiste für mehr Platz, Kennzahl-Karten ein- und
   ausblendbar, Zoom mit Strg + Mausrad
 - Befehlsfenster mit Strg+K für Aktionen und die Suche nach Kunden und

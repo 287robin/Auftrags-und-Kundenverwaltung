@@ -214,7 +214,7 @@ Das Programm:
 - Kundenansicht mit Suche nach Name oder Telefon, Kennzahlen je Kunde und seinen Aufträgen. Kunden entstehen beim Eintragen eines Auftrags.
 - Jede Änderung steht sofort in der Datenbank. Strg+S legt zusätzlich eine Sicherung und eine Excel-Datei ab, Auto-Save alle 5 bis 60 Minuten. Export auch in eine eigene Excel-Vorlage mit Makros, Import aus Excel, Datenordner frei wählbar, tägliche Sicherungen.
 - Optionaler Online-Abgleich mehrerer Geräte über eine Cloud-Datenbank, mit Dialog bei Konflikten.
-- Automatische Updates, vier Farbschemata, Zoom mit Strg+Mausrad, Befehlsfenster mit Strg+K.`;
+- Automatische Updates, fünf Farbschemata, Zoom mit Strg+Mausrad, Befehlsfenster mit Strg+K.`;
 
 export const EINREICHEN = {
   name: 'wunsch_einreichen',
