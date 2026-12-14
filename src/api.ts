@@ -4,6 +4,7 @@ import type { AbgleichModus, AbgleichStatus, KonfliktAnzeige, KonfliktWahl, Prue
 import { STANDARD_BEZAHLSTUFEN } from '../shared/bezahlung.ts';
 import type { Bezahlstufe, StufeMitVorher } from '../shared/bezahlung.ts';
 import type { EigeneSpalte, EigeneSpaltenArt } from '../shared/eigeneSpalten.ts';
+import type { EntfernteSpalten } from '../shared/entfernteSpalten.ts';
 import type {
   Auftrag,
   AuftragEingabe,
@@ -87,8 +88,12 @@ export const api = {
       auftraege: daten.auftraege.map((a) => (a.eigene ? a : { ...a, eigene: {} })),
       bezahlstufen: daten.bezahlstufen ?? STANDARD_BEZAHLSTUFEN,
       eigeneSpalten: daten.eigeneSpalten ?? [],
+      entfernteSpalten: daten.entfernteSpalten ?? null,
     };
   },
+  /** Entfernte Spalten für alle Geräte; gespeichert wird nur, was sich von vorher zu neu geändert hat. */
+  entfernteSpaltenSpeichern: (neu: EntfernteSpalten, vorher: EntfernteSpalten | null) =>
+    anfrage<{ entfernteSpalten: EntfernteSpalten }>('entfernte-spalten', 'PUT', { neu, vorher }, aendernd),
   kundeAnlegen: (k: KundeEingabe) => anfrage<Kunde>('kunden', 'POST', k, aendernd),
   /** vorher: der Stand, den das Eingabefenster zeigte – gespeichert wird nur, was sich daran geändert hat */
   kundeAendern: (id: number, k: KundeEingabe, vorher?: KundeEingabe) =>

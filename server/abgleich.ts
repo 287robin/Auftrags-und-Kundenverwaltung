@@ -35,6 +35,7 @@ import type {
 import { pruefeBezahlstufen } from '../shared/bezahlung.ts';
 import { namensSchluessel } from '../shared/calc.ts';
 import { leseEigeneWerte, pruefeEigeneSpalten } from '../shared/eigeneSpalten.ts';
+import { pruefeEntfernteSpalten } from '../shared/entfernteSpalten.ts';
 import { GETEILTE_EINSTELLUNGEN, erfasseBestand, leseInfo, setzeInfo, still } from './abgleichDb.ts';
 
 // ---------- Schnittstelle zur Cloud ----------
@@ -235,6 +236,7 @@ export function pruefeDokument(art: DatensatzArt, uid: string, d: Dokument): voi
     if (!(GETEILTE_EINSTELLUNGEN as readonly string[]).includes(d.schluessel as string)) fehlerhaft(uid, 'Einstellung');
     try {
       if (d.schluessel === 'bezahlstufen') pruefeBezahlstufen(d.wert);
+      else if (d.schluessel === 'entfernte_spalten') pruefeEntfernteSpalten(d.wert);
       else pruefeEigeneSpalten(d.wert);
     } catch (fehler) {
       fehlerhaft(uid, fehler instanceof Error ? fehler.message : 'Einstellung');
@@ -1072,10 +1074,16 @@ function feldWert(d: Dokument | null, feld: string): unknown {
   return d[feld];
 }
 
+const EINSTELLUNG_TITEL: Record<string, string> = {
+  bezahlstufen: 'Bezahlstufen',
+  eigene_spalten: 'Eigene Spalten',
+  entfernte_spalten: 'Entfernte Spalten',
+};
+
 function beschreibe(db: DatabaseSync, art: DatensatzArt, d: Dokument | null): string {
   if (!d) return art === 'kunde' ? 'Kunde' : art === 'auftrag' ? 'Auftrag' : 'Einstellung';
   if (art === 'kunde') return `Kunde ${String(d.name)}`;
-  if (art === 'einstellung') return d.schluessel === 'bezahlstufen' ? 'Bezahlstufen' : 'Eigene Spalten';
+  if (art === 'einstellung') return EINSTELLUNG_TITEL[String(d.schluessel)] ?? 'Einstellung';
   const teile = [anzeige(db, 'datum', d.datum), kundenName(db, d.kunde), String(d.artikel ?? '')].filter(
     (t) => t && t !== '(leer)',
   );

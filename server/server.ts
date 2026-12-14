@@ -68,6 +68,7 @@ import {
   stelleAuftraegeWiederHer,
   loescheKunde,
   speichereBezahlstufen,
+  speichereEntfernteSpalten,
   zaehleAuftraegeVonKunde,
 } from './repo.ts';
 
@@ -836,6 +837,10 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
 
     if (bereich === 'bezahlstufen' && methode === 'PUT' && id === undefined) {
       return antworte(200, speichereBezahlstufen(db, (await leseJson(req)).stufen));
+    }
+
+    if (bereich === 'entfernte-spalten' && methode === 'PUT' && id === undefined) {
+      return antworte(200, speichereEntfernteSpalten(db, await leseJson(req)));
     }
 
     if (bereich === 'kunden') {

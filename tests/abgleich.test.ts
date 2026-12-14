@@ -35,7 +35,10 @@ import {
   loescheAuftraege,
   loescheKunde,
   speichereBezahlstufen,
+  speichereEntfernteSpalten,
 } from '../server/repo.ts';
+import { STANDARD_SPALTENANSICHT, mitAusrichtung, mitEntfernten, mitSichtbarkeit, wendeAn } from '../src/spaltenAnsicht.ts';
+import { SPALTEN } from '../src/spalten.ts';
 import type { CloudAttrappe } from './hilfen/cloudAttrappe.ts';
 import { speicherTresor, starteCloudAttrappe } from './hilfen/cloudAttrappe.ts';
 
@@ -759,4 +762,107 @@ test('Projekt-Adresse und Schlüssel werden geprüft', () => {
   assert.throws(() => pruefeZugang('https://abcdefgh.supabase.co/rest/v1', 'x'), /ohne Pfad/);
   assert.throws(() => pruefeZugang('https://abcdefgh.supabase.co', 'sb_secret_abc'), /geheimer Schlüssel/);
   assert.throws(() => pruefeZugang('kein link', 'x'), /keine gültige Adresse/);
+});
+
+test('Entfernte Spalten gelten auf allen Geräten, Ausrichtung bleibt je Gerät', async () => {
+  const konto = await neuesKonto();
+  const a = await geraet('A', konto, 'voll');
+  grunddaten(a.db);
+  await a.lauf();
+  const b = await geraet('B', konto, 'voll');
+  await b.lauf();
+  assert.equal(ladeDaten(b.db).entfernteSpalten, null);
+
+  // Gerät A entfernt eine Spalte und richtet eine andere mittig aus (nur hier)
+  let ansichtA = mitAusrichtung(mitSichtbarkeit(STANDARD_SPALTENANSICHT, 'auftraege', 'tel2', false), 'stk', 'mitte');
+  speichereEntfernteSpalten(a.db, { neu: ansichtA.ausgeblendet, vorher: STANDARD_SPALTENANSICHT.ausgeblendet });
+  await a.lauf();
+  await b.lauf();
+  const beiB = ladeDaten(b.db).entfernteSpalten;
+  assert.deepEqual(beiB, { auftraege: ['tel2'], kunde: [] });
+
+  // Gerät B übernimmt das; seine eigene Ausrichtung bleibt, die von A kommt nicht an
+  let ansichtB = mitAusrichtung(STANDARD_SPALTENANSICHT, 'stk', 'links');
+  ansichtB = mitEntfernten(ansichtB, beiB!);
+  assert.deepEqual(ansichtB.ausgeblendet.auftraege, ['tel2']);
+  assert.deepEqual(ansichtB.ausrichtung, { stk: 'links' });
+  assert.equal(
+    wendeAn(SPALTEN, ansichtB, 'auftraege').sichtbar.some((s) => s.id === 'tel2'),
+    false,
+  );
+  // A ändert die Ausrichtung noch einmal: Bei B ändert sich nach dem Abgleich nichts
+  const vorB = JSON.stringify(ansichtB);
+  ansichtA = mitAusrichtung(ansichtA, 'stk', 'rechts');
+  assert.equal(ansichtA.ausrichtung.stk, 'rechts');
+  await a.lauf();
+  await b.lauf();
+  assert.equal(JSON.stringify(mitEntfernten(ansichtB, ladeDaten(b.db).entfernteSpalten!)), vorB);
+
+  // B blendet sie wieder ein: auch auf A wieder da
+  speichereEntfernteSpalten(b.db, { neu: STANDARD_SPALTENANSICHT.ausgeblendet, vorher: ansichtB.ausgeblendet });
+  await b.lauf();
+  await a.lauf();
+  assert.deepEqual(ladeDaten(a.db).entfernteSpalten, { auftraege: [], kunde: [] });
+  assert.equal(konfliktListe(a.db).length, 0);
+
+  // Gleichzeitig auf beiden Geräten je eine andere Spalte entfernt: beide bleiben entfernt, ohne Rückfrage
+  const leer = { auftraege: [], kunde: [] };
+  speichereEntfernteSpalten(a.db, { neu: { auftraege: ['lager'], kunde: [] }, vorher: leer });
+  speichereEntfernteSpalten(b.db, { neu: { auftraege: [], kunde: ['notiz'] }, vorher: leer });
+  await a.lauf();
+  await b.lauf();
+  await a.lauf();
+  for (const g of [a, b]) {
+    assert.deepEqual(ladeDaten(g.db).entfernteSpalten, { auftraege: ['lager'], kunde: ['notiz'] });
+    assert.equal(konfliktListe(g.db).length, 0);
+  }
+  assert.deepEqual(inhalt(a.db), inhalt(b.db));
+});
+
+test('Erstes Speichern eines Geräts ergänzt die schon entfernten Spalten, statt sie zu ersetzen', () => {
+  const db = oeffneDb(join(mkdtempSync(join(tmpdir(), 'entfernt-')), 'auftraege.db'));
+  speichereEntfernteSpalten(db, { neu: { auftraege: ['tel2'], kunde: [] }, vorher: null });
+  const { entfernteSpalten } = speichereEntfernteSpalten(db, { neu: { auftraege: ['lager'], kunde: ['bez'] }, vorher: null });
+  assert.deepEqual(entfernteSpalten, { auftraege: ['tel2', 'lager'], kunde: ['bez'] });
+  assert.throws(() => speichereEntfernteSpalten(db, { neu: { auftraege: [1] } }), EingabeFehler);
+  assert.throws(() => speichereEntfernteSpalten(db, { neu: 'tel2' }), EingabeFehler);
+});
+
+test('Datenbank einer älteren Version: entfernte Spalten werden nach dem Update abgeglichen', () => {
+  const datei = join(mkdtempSync(join(tmpdir(), 'entfernt-alt-')), 'auftraege.db');
+  let db = oeffneDb(datei);
+  // Trigger, wie die ältere Version sie anlegte (ohne die entfernten Spalten)
+  for (const [name, wann] of [
+    ['abgleich_einstellung_neu', 'INSERT'],
+    ['abgleich_einstellung_geaendert', 'UPDATE'],
+  ]) {
+    db.exec(`DROP TRIGGER ${name}`);
+    db.exec(`CREATE TRIGGER ${name} AFTER ${wann} ON einstellungen
+      WHEN NEW.schluessel IN ('bezahlstufen', 'eigene_spalten') AND NOT EXISTS (SELECT 1 FROM abgleich_still)
+      BEGIN
+        INSERT INTO abgleich (art, schluessel, uid) VALUES ('einstellung', NEW.schluessel, 'einstellung-' || NEW.schluessel)
+        ON CONFLICT (art, schluessel) DO UPDATE SET offen = 1, stand = stand + 1;
+      END`);
+  }
+  db.close();
+  db = oeffneDb(datei);
+  speichereEntfernteSpalten(db, { neu: { auftraege: ['tel2'], kunde: [] }, vorher: null });
+  const z = db.prepare("SELECT offen FROM abgleich WHERE art = 'einstellung' AND schluessel = 'entfernte_spalten'").get() as
+    | { offen: number }
+    | undefined;
+  assert.equal(z?.offen, 1);
+});
+
+test('Zusammenführen entfernter Spalten: Spalte für Spalte, ohne Konflikt', () => {
+  const dok = (auftraege: string[], kunde: string[] = []) => ({ schluessel: 'entfernte_spalten', wert: { auftraege, kunde } });
+  // Hier wieder eingeblendet, dort eine andere entfernt
+  assert.deepEqual(fuehreZusammen('einstellung', dok(['tel2']), dok([]), dok(['tel2', 'lager'])), {
+    dokument: dok(['lager']),
+    konflikte: [],
+  });
+  // Ohne gemeinsamen Stand (zwei Geräte bringen ihre bisherigen ein): alles bleibt entfernt
+  assert.deepEqual(
+    fuehreZusammen('einstellung', null, dok(['tel2'], ['bez']), dok(['lager'])).dokument,
+    dok(['lager', 'tel2'], ['bez']),
+  );
 });

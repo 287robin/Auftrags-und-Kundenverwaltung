@@ -12,7 +12,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 /** Einstellungen, die alle Geräte teilen; alles andere bleibt je Gerät */
-export const GETEILTE_EINSTELLUNGEN = ['bezahlstufen', 'eigene_spalten'] as const;
+export const GETEILTE_EINSTELLUNGEN = ['bezahlstufen', 'eigene_spalten', 'entfernte_spalten'] as const;
 
 const NEUE_UID = 'lower(hex(randomblob(16)))';
 
@@ -98,6 +98,9 @@ END;
 
 export function richteAbgleichEin(db: DatabaseSync): void {
   db.exec(SCHEMA);
+  // Die Trigger der Einstellungen nennen die geteilten Schlüssel; kommt einer
+  // hinzu, müssen sie neu angelegt werden.
+  db.exec('DROP TRIGGER IF EXISTS abgleich_einstellung_neu; DROP TRIGGER IF EXISTS abgleich_einstellung_geaendert;');
   db.exec(TRIGGER);
   // Bricht das Programm mitten im Übernehmen ab, macht SQLite die Transaktion
   // rückgängig; sicherheitshalber trotzdem leeren.

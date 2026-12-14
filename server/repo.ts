@@ -15,6 +15,8 @@ import {
   pruefeEigenenTitel,
 } from '../shared/eigeneSpalten.ts';
 import type { EigeneSpalte, EigeneWerte } from '../shared/eigeneSpalten.ts';
+import { KEINE_ENTFERNTEN_SPALTEN, pruefeEntfernteSpalten, wendeEntfernteAn } from '../shared/entfernteSpalten.ts';
+import type { EntfernteSpalten } from '../shared/entfernteSpalten.ts';
 import type { Auftrag, AuftragEingabe, Daten, Kunde, KundeEingabe } from '../shared/types.ts';
 
 /** Fehler, den der Benutzer durch eine andere Eingabe beheben kann. */
@@ -216,7 +218,48 @@ export function ladeDaten(db: DatabaseSync): Daten {
     auftraege: (db.prepare('SELECT * FROM auftraege ORDER BY position').all() as Zeile[]).map(alsAuftrag),
     bezahlstufen: ladeBezahlstufen(db),
     eigeneSpalten: ladeEigeneSpalten(db),
+    entfernteSpalten: ladeEntfernteSpalten(db),
   };
+}
+
+// ---------- Entfernte Spalten ----------
+
+const SCHLUESSEL_ENTFERNTE_SPALTEN = 'entfernte_spalten';
+
+/** null: Noch kein Gerät hat seine entfernten Spalten gespeichert. */
+export function ladeEntfernteSpalten(db: DatabaseSync): EntfernteSpalten | null {
+  const z = db.prepare('SELECT wert FROM einstellungen WHERE schluessel = ?').get(SCHLUESSEL_ENTFERNTE_SPALTEN) as
+    | { wert: string }
+    | undefined;
+  if (!z) return null;
+  try {
+    return pruefeEntfernteSpalten(JSON.parse(z.wert));
+  } catch {
+    return KEINE_ENTFERNTEN_SPALTEN;
+  }
+}
+
+/**
+ * Speichert, welche Spalten entfernt sind. Übernommen wird nur, was sich von
+ * vorher zu neu geändert hat; Änderungen anderer Geräte bleiben so erhalten.
+ * Ohne vorher (erstes Speichern eines Geräts) kommen die Spalten zu den
+ * bisher entfernten hinzu.
+ */
+export function speichereEntfernteSpalten(
+  db: DatabaseSync,
+  eingabe: { neu?: unknown; vorher?: unknown },
+): { entfernteSpalten: EntfernteSpalten } {
+  const neu = geprueft(() => pruefeEntfernteSpalten(eingabe.neu));
+  const vorher =
+    eingabe.vorher == null ? KEINE_ENTFERNTEN_SPALTEN : geprueft(() => pruefeEntfernteSpalten(eingabe.vorher));
+  const bisher = ladeEntfernteSpalten(db);
+  const entfernteSpalten = wendeEntfernteAn(bisher ?? KEINE_ENTFERNTEN_SPALTEN, vorher, neu);
+  if (bisher == null || !gleich(bisher, entfernteSpalten)) {
+    db.prepare(
+      'INSERT INTO einstellungen (schluessel, wert) VALUES (?, ?) ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert',
+    ).run(SCHLUESSEL_ENTFERNTE_SPALTEN, JSON.stringify(entfernteSpalten));
+  }
+  return { entfernteSpalten };
 }
 
 // ---------- Eigene Spalten ----------

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   MAX_SPALTENNAME,
   STANDARD_SPALTENANSICHT,
+  gleicheAusblendung,
   leseSpaltenAnsicht,
+  mitEntfernten,
   mitAusrichtung,
   mitBreite,
   mitName,
@@ -169,4 +171,24 @@ test('Eigene Spalten: Breite, Ausrichtung, Sichtbarkeit und Reihenfolge werden g
   assert.deepEqual(a.reihenfolge.auftraege, ['artikel', 'eigen-abc', 'datum']);
   // Erfundene ids ohne den Vorsatz bleiben weiter draußen.
   assert.deepEqual(mitBreite(a, 'auftraege', 'eigenabc', 90).breiten.auftraege, { 'eigen-abc': 200 });
+});
+
+test('Entfernte Spalten aller Geräte übernehmen: nur die Ausblendung ändert sich', () => {
+  let a = mitAusrichtung(STANDARD_SPALTENANSICHT, 'stk', 'mitte');
+  a = mitBreite(a, 'auftraege', 'artikel', 300);
+  a = mitName(a, 'bez', 'Bezahlt');
+  a = mitReihenfolge(a, 'auftraege', ['artikel', 'datum']);
+  a = mitSichtbarkeit(a, 'auftraege', 'notiz', false);
+  const neu = mitEntfernten(a, { auftraege: ['tel2', 'kunde', 'gibtsnicht'], kunde: ['lager'] });
+  // Kundenspalte und Unbekanntes fallen weg
+  assert.deepEqual(neu.ausgeblendet, { auftraege: ['tel2'], kunde: ['lager'] });
+  assert.deepEqual(neu.ausrichtung, a.ausrichtung);
+  assert.deepEqual(neu.breiten, a.breiten);
+  assert.deepEqual(neu.namen, a.namen);
+  assert.deepEqual(neu.reihenfolge, a.reihenfolge);
+  // Schon gleich: dieselbe Ansicht, auch bei anderer Reihenfolge
+  const zwei = mitEntfernten(neu, { auftraege: ['tel2'], kunde: ['lager'] });
+  assert.equal(zwei, neu);
+  assert.ok(gleicheAusblendung({ auftraege: ['a', 'b'], kunde: [] }, { auftraege: ['b', 'a'], kunde: [] }));
+  assert.ok(!gleicheAusblendung({ auftraege: ['a'], kunde: [] }, { auftraege: [], kunde: ['a'] }));
 });

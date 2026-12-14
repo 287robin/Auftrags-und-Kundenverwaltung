@@ -1,9 +1,12 @@
 // Eigene Spaltennamen, entfernte (ausgeblendete) Spalten, Reihenfolge und Breite
 // der Spalten, einstellbar per Rechtsklick auf die Überschrift und durch Ziehen. Es
 // geht nur um die Ansicht; gespeichert wird daher wie bei den Kennzahl-Karten
-// im Browser.
+// im Browser, also je Gerät. Nur die entfernten Spalten gelten zusätzlich auf
+// allen Geräten: Sie stehen auch in der Datenbank und gehen über den
+// Online-Abgleich (shared/entfernteSpalten.ts, siehe mitEntfernten).
 
 import { istEigeneSpaltenId } from '../shared/eigeneSpalten.ts';
+import type { EntfernteSpalten } from '../shared/entfernteSpalten.ts';
 import { SPALTEN } from './spalten.ts';
 import type { Spalte } from './spalten.ts';
 import { ladeEintrag, speichereEintrag } from './speicher.ts';
@@ -126,6 +129,24 @@ export function mitSichtbarkeit(a: SpaltenAnsicht, bereich: Tabellenbereich, id:
   if (!bekannt(id) || (!sichtbar && IMMER_SICHTBAR.has(id))) return a;
   const ohne = a.ausgeblendet[bereich].filter((x) => x !== id);
   return { ...a, ausgeblendet: { ...a.ausgeblendet, [bereich]: sichtbar ? ohne : [...ohne, id] } };
+}
+
+/**
+ * Übernimmt die auf allen Geräten entfernten Spalten (aus der Datenbank).
+ * Unbekannte ids und die Kundenspalte fallen weg; sind die entfernten Spalten
+ * schon so, bleibt a unverändert.
+ */
+export function mitEntfernten(a: SpaltenAnsicht, entfernt: EntfernteSpalten): SpaltenAnsicht {
+  let neu: SpaltenAnsicht = { ...a, ausgeblendet: { auftraege: [], kunde: [] } };
+  for (const bereich of BEREICHE) {
+    for (const id of entfernt[bereich]) neu = mitSichtbarkeit(neu, bereich, id, false);
+  }
+  return gleicheAusblendung(a.ausgeblendet, neu.ausgeblendet) ? a : neu;
+}
+
+/** Ob in beiden Tabellen dieselben Spalten entfernt sind (Reihenfolge egal) */
+export function gleicheAusblendung(x: EntfernteSpalten, y: EntfernteSpalten): boolean {
+  return BEREICHE.every((b) => x[b].length === y[b].length && x[b].every((id) => y[b].includes(id)));
 }
 
 /** Neue Breite einer Spalte in einer Tabelle; null stellt die ursprüngliche wieder her. */

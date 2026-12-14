@@ -2,6 +2,7 @@
 // das Zusammenführen zweier Änderungen und exakte Summen zum Gegenprüfen.
 
 import { namensSchluessel } from './calc.ts';
+import { fuehreEntfernteZusammen } from './entfernteSpalten.ts';
 
 export const ABGLEICH_MODI = ['aus', 'probelauf', 'voll'] as const;
 /**
@@ -203,6 +204,9 @@ export function fuehreZusammen(
       dokument[k] = fuehreObjektZusammen(b(k), lokal[k], cloud[k], 'eigene.', wahl, konflikte);
     } else if (k === 'wert' && art === 'einstellung' && (cloud.schluessel ?? lokal.schluessel) === 'eigene_spalten') {
       dokument[k] = fuehreListeZusammen(b(k), lokal[k], cloud[k], 'spalte.', wahl, konflikte);
+    } else if (k === 'wert' && art === 'einstellung' && (cloud.schluessel ?? lokal.schluessel) === 'entfernte_spalten') {
+      // Entfernte Spalten: Spalte für Spalte, ohne Konflikt
+      dokument[k] = fuehreEntfernteZusammen(basis ? basis[k] : null, lokal[k], cloud[k]);
     } else {
       const r = dreiWege(b(k), lokal[k], cloud[k], wahl[k]);
       if (r.konflikt) konflikte.push(k);
