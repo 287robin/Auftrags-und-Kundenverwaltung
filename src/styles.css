@@ -2204,6 +2204,7 @@ select option {
 .themekarte {
   position: relative;
   display: grid;
+  align-content: start;
   gap: 9px;
   padding: 8px 8px 10px;
   border: 2px solid var(--linie-stark);
