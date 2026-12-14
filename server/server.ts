@@ -11,7 +11,7 @@
 // "Aufträge.xlsx" im Datenordner ab.
 
 import { spawn } from 'node:child_process';
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -40,6 +40,7 @@ import { dbDatei, kopiereDb, oeffneDb, sichereDb, zaehleAuftraege } from './db.t
 import { leseExcel, schreibeExcel, uebernimmExcel } from './excel.ts';
 import { excelAusVorlage, pruefeVorlage, VorlagenFehler } from './excelVorlage.ts';
 import { MARKE } from './marke.ts';
+import { erstelleWunschChat, starteDiktat } from './wunsch.ts';
 import {
   AUTOSAVE_STUFEN,
   FESTER_ORDNER,
@@ -169,6 +170,8 @@ export interface ServerOptionen {
   tresor?: Tresor;
   /** Vorgegebene Projekt-Adresse und Schlüssel; ohne: aus marke/cloud.json */
   cloudVorgabe?: CloudZugang | null;
+  /** Projekt für den Wunsch-Chat; ohne: aus marke/wunsch.json bzw. marke/cloud.json */
+  wunschZiel?: CloudZugang | null;
   /** Abstand, in dem Auto-Save prüft, ob es etwas zu tun gibt, in ms (für Tests); ohne: 20 Sekunden */
   autosaveTakt?: number;
 }
@@ -356,6 +359,22 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
       // bleibt liegen, schadet nicht
     }
   }
+
+  // ---------- Wunsch-Chat (server/wunsch.ts) ----------
+
+  const wunsch = erstelleWunschChat({
+    ziel: o.wunschZiel === undefined ? MARKE.wunsch : o.wunschZiel,
+    demo: process.argv.includes('--demo'),
+    installation: () => {
+      if (!konfig.installation) {
+        konfig.installation = randomUUID();
+        speichereKonfig(konfig);
+      }
+      return konfig.installation;
+    },
+    betrieb: MARKE.name,
+    version: o.programm?.version ?? VERSION,
+  });
 
   // ---------- Online-Abgleich ----------
 
@@ -682,6 +701,18 @@ export async function starteServer(o: ServerOptionen): Promise<LaufenderServer> 
         res.once('finish', () => updates.installiere());
       } else throw new EingabeFehler('Nicht gefunden.', 404);
       return sendeJson(res, 200, programminfo());
+    }
+
+    // Wunsch-Chat: sendet Text ins Internet und kostet, daher nur aus der Oberfläche
+    if (pfad === '/api/wunsch' && methode === 'GET') return sendeJson(res, 200, wunsch.status());
+    if (pfad === '/api/wunsch' && methode === 'POST') {
+      nurVomProgramm(req);
+      return sendeJson(res, 200, await wunsch.sende((await leseJson(req)).verlauf));
+    }
+    if (pfad === '/api/wunsch/diktat' && methode === 'POST') {
+      nurVomProgramm(req);
+      starteDiktat();
+      return sendeJson(res, 200, { ok: true });
     }
 
     // Online-Abgleich

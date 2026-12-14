@@ -38,6 +38,8 @@ export interface Konfig {
   autosaveMinuten: number;
   /** Projekt für den Online-Abgleich (Adresse und öffentlicher Schlüssel) */
   cloud?: { url: string; schluessel: string };
+  /** Zufällige Kennung dieser Installation, für den Wunsch-Chat (server/wunsch.ts) */
+  installation?: string;
 }
 
 /**
@@ -73,6 +75,7 @@ export function leseKonfig(text: string | null): Konfig {
     ...(cloud && typeof cloud.url === 'string' && typeof cloud.schluessel === 'string'
       ? { cloud: { url: cloud.url, schluessel: cloud.schluessel } }
       : {}),
+    ...(typeof o.installation === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(o.installation) ? { installation: o.installation } : {}),
   };
 }
 

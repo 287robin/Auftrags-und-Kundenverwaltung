@@ -139,3 +139,23 @@ export interface Daten {
   /** Zusätzlich angelegte Spalten der Auftragstabelle */
   eigeneSpalten: EigeneSpalte[];
 }
+
+/** Wunsch-Chat (server/wunsch.ts) */
+export interface WunschStatus {
+  /** Chat ist eingerichtet (oder Demo) */
+  verfuegbar: boolean;
+  /** Spracheingabe über das Diktat von Windows möglich */
+  diktat: boolean;
+  demo: boolean;
+}
+
+export interface WunschEintrag {
+  rolle: 'kunde' | 'ki';
+  text: string;
+}
+
+export interface WunschAntwort {
+  antwort: string;
+  /** Der Wunsch ist eingereicht, der Chat damit abgeschlossen */
+  eingereicht: boolean;
+}
