@@ -159,41 +159,59 @@ console.log(`Update-Repo:      ${updateRepo}`);
 
 schritt('Schlüssel (Eingabe bleibt unsichtbar)');
 
-const anthropicChat = await geheim('Anthropic-API-Schlüssel für den Chat');
-const anthropicGithub = (await geheim('Anthropic-API-Schlüssel für die Umsetzung in GitHub (leer: derselbe)')) || anthropicChat;
-for (const [schluessel, wofuer] of [
-  [anthropicChat, 'Chat'],
-  [anthropicGithub, 'GitHub'],
-] as const) {
+/** Fragt verdeckt, bis die Prüfung den Wert annimmt; nach drei Fehlversuchen Abbruch. */
+async function gueltig(text: string, pruefe: (wert: string) => Promise<string | null>): Promise<string> {
+  for (let versuch = 1; versuch <= 3; versuch++) {
+    const wert = await geheim(text);
+    const fehler = wert ? await pruefe(wert) : 'Eingabe leer.';
+    if (!fehler) return wert;
+    console.log(`  ✖ ${fehler}${versuch < 3 ? ' Bitte noch einmal.' : ''}`);
+  }
+  abbrechen(`${text}: drei Fehlversuche.`);
+}
+
+const pruefeAnthropic = async (schluessel: string) => {
   const r = await json('https://api.anthropic.com/v1/models?limit=1', {
     headers: { 'x-api-key': schluessel, 'anthropic-version': '2023-06-01' },
   });
-  if (r.status !== 200) abbrechen(`Anthropic lehnt den Schlüssel für ${wofuer} ab (HTTP ${r.status}).`);
-}
+  return r.status === 200 ? null : `Anthropic lehnt den Schlüssel ab (HTTP ${r.status}).`;
+};
+const anthropicChat = await gueltig('Anthropic-API-Schlüssel', pruefeAnthropic);
+// Ein eigener Schlüssel für GitHub ist möglich, etwa mit eigenem Ausgabenlimit.
+const anthropicGithub = /^j/i.test(await frage('Für die Umsetzung in GitHub einen anderen Anthropic-Schlüssel nehmen? (j/n)', 'n'))
+  ? await gueltig('Anthropic-API-Schlüssel für GitHub', pruefeAnthropic)
+  : anthropicChat;
 console.log('✔ Anthropic-Schlüssel gültig');
 
-const telegramToken = await geheim('Telegram-Bot-Token von @BotFather');
+let botName = '';
+const telegramToken = await gueltig('Telegram-Bot-Token von @BotFather', async (token) => {
+  if (!/^\d+:[\w-]+$/.test(token)) return 'Das ist kein Bot-Token (Form 123456:ABC…).';
+  const r = await json(`https://api.telegram.org/bot${token}/getMe`);
+  botName = String((r.daten.result as { username?: string } | undefined)?.username ?? '');
+  return r.status === 200 && botName ? null : 'Telegram kennt diesen Bot-Token nicht.';
+});
 const telegram = (methode: string, daten: Record<string, unknown> = {}) =>
   json(`https://api.telegram.org/bot${telegramToken}/${methode}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(daten),
   });
-const bot = await telegram('getMe');
-const botName = String((bot.daten.result as { username?: string } | undefined)?.username ?? '');
-if (bot.status !== 200 || !botName) abbrechen('Telegram kennt diesen Bot-Token nicht.');
 console.log(`✔ Bot @${botName}`);
 
-const githubStart = await geheim(`GitHub-Token 1 (Actions: Read and write auf ${codeRepo})`);
-const pruefeGithub = async (token: string, pfad: string, wofuer: string) => {
+const pruefeGithub = (pfad: string) => async (token: string) => {
   const r = await json(`https://api.github.com${pfad}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
   });
-  if (r.status !== 200) abbrechen(`GitHub lehnt ${wofuer} ab (HTTP ${r.status}).`);
+  return r.status === 200 ? null : `GitHub lehnt den Token ab (HTTP ${r.status}); Repo und Berechtigung prüfen.`;
 };
-await pruefeGithub(githubStart, `/repos/${codeRepo}/actions/workflows`, 'Token 1');
-const githubRelease = await geheim(`GitHub-Token 2 (Contents: Read and write auf ${updateRepo})`);
-await pruefeGithub(githubRelease, `/repos/${updateRepo}/releases?per_page=1`, 'Token 2');
+const githubStart = await gueltig(
+  `GitHub-Token 1 (Actions: Read and write auf ${codeRepo})`,
+  pruefeGithub(`/repos/${codeRepo}/actions/workflows`),
+);
+const githubRelease = await gueltig(
+  `GitHub-Token 2 (Contents: Read and write auf ${updateRepo})`,
+  pruefeGithub(`/repos/${updateRepo}/releases?per_page=1`),
+);
 console.log('✔ GitHub-Tokens gültig');
 
 const vorschlag = [...new Set([markenName, markenName.replace(/\s+/g, '')].filter((w) => w.length >= 3))].join(', ');
