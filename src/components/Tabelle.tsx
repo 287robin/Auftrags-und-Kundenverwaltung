@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, DragEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { findeStufe, passendeStufen } from '../../shared/bezahlung.ts';
-import { KEINE_AUSWAHL, alsTabText, auswahlSummen, mitBereich, ohneBereich, summeText } from '../auswahl.ts';
+import { KEINE_AUSWAHL, alsTabText, zellText, auswahlSummen, mitBereich, ohneBereich, summeText } from '../auswahl.ts';
 import type { Auswahl } from '../auswahl.ts';
 import type { Bezahlstufe } from '../../shared/bezahlung.ts';
 import { berechne, heute, verknuepfePreise } from '../../shared/calc.ts';
@@ -451,7 +451,7 @@ export function Tabelle({
   const [menue, setMenue] = useState<{ spalte: Spalte; x: number; y: number } | null>(null);
   const menueKnopf = useRef<HTMLElement | null>(null);
   /** Rechtsklick auf einen Auftrag */
-  const [zeilenMenue, setZeilenMenue] = useState<{ zeile: Zeile; x: number; y: number } | null>(null);
+  const [zeilenMenue, setZeilenMenue] = useState<{ zeile: Zeile; x: number; y: number; zelltext?: string } | null>(null);
   /** Zeilen, nach deren Löschen gerade gefragt wird */
   const [loeschFrage, setLoeschFrage] = useState<Zeile[] | null>(null);
   const koerper = useRef<HTMLDivElement>(null);
@@ -759,7 +759,10 @@ export function Tabelle({
     const zeile = zeileBei(e.clientY, false);
     if (!zeile) return;
     e.preventDefault();
-    setZeilenMenue({ zeile, x: e.clientX, y: e.clientY });
+    // Die Spalte Artikel wird an ihrer Kennung erkannt, nicht an der Überschrift.
+    const spaltenId = ziel.closest<HTMLElement>('[data-spalte]')?.dataset.spalte;
+    const zelltext = spaltenId === 'artikel' ? zellText(zeile, spalten, 'artikel') : undefined;
+    setZeilenMenue({ zeile, x: e.clientX, y: e.clientY, zelltext });
   }
 
   const schliesseZeilenMenue = useCallback(() => {
@@ -1050,6 +1053,7 @@ export function Tabelle({
             <div
               key={s.id}
               role="cell"
+              data-spalte={s.id}
               className={klassen(s, istEditierbar(s) ? ' editierbar' : '')}
               style={{ width: s.breite }}
               title={istEditierbar(s) ? `${s.text(zeile)}${s.text(zeile) ? ' – ' : ''}Klicken zum Ändern` : s.text(zeile)}
@@ -1285,6 +1289,20 @@ export function Tabelle({
           titel={`Auftrag von ${zeilenMenue.zeile.kunde}`}
           onSchliessen={schliesseZeilenMenue}
         >
+          {zeilenMenue.zelltext !== undefined && (
+            <>
+              <Eintrag
+                onClick={() => {
+                  const text = zeilenMenue.zelltext ?? '';
+                  schliesseZeilenMenue();
+                  if (rahmen.current) kopiereText(text, rahmen.current);
+                }}
+              >
+                Kopieren
+              </Eintrag>
+              <div role="separator" />
+            </>
+          )}
           <Eintrag
             icon={<IconStift />}
             onClick={() => {

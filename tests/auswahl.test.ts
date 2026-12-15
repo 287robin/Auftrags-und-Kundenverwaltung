@@ -11,6 +11,7 @@ import {
   mitBereich,
   ohneBereich,
   summeText,
+  zellText,
 } from '../src/auswahl.ts';
 import { SPALTEN } from '../src/spalten.ts';
 import type { Zeile } from '../src/spalten.ts';
@@ -87,4 +88,20 @@ test('Kopieren liefert Text mit Tabulatoren wie Excel, bez. als Kürzel', () => 
   const spalten = ['kunde', 'stk', 'bez', 'notiz'].map(spalte);
   const text = alsTabText([zeile(5, 'Muster Max', { notiz: 'Zeile 1\nZeile 2' }), zeile(6, 'Test Tom', { bez: '0b' })], spalten);
   assert.equal(text, 'Muster Max\t4\tx\tZeile 1 Zeile 2\r\nTest Tom\t4\t0b\t');
+});
+
+test('Zelltext: genau der Artikeltext, auch leer, mit Sonderzeichen und Zeilenumbruch', () => {
+  assert.equal(zellText(zeile(1, 'Muster'), SPALTEN, 'artikel'), 'Winterreifen 205/55 R16');
+  assert.equal(zellText(zeile(1, 'Muster', { artikel: '' }), SPALTEN, 'artikel'), '');
+  const wirr = 'Rohr "DN50" & Co.\tzwei\nZeilen <b>';
+  assert.equal(zellText(zeile(1, 'Muster', { artikel: wirr }), SPALTEN, 'artikel'), wirr);
+});
+
+test('Zelltext: Umbenennen und Verschieben ändern nichts, fehlende Spalte ergibt leer', () => {
+  const z = zeile(1, 'Muster');
+  const umbenannt = SPALTEN.map((s) => (s.id === 'artikel' ? { ...s, name: 'Ware' } : s)).reverse();
+  assert.equal(zellText(z, umbenannt, 'artikel'), 'Winterreifen 205/55 R16');
+  assert.equal(zellText(z, SPALTEN.filter((s) => s.id !== 'artikel'), 'artikel'), '');
+  // Kopieren ganzer Zeilen bleibt unverändert
+  assert.ok(alsTabText([z], SPALTEN).includes('Winterreifen 205/55 R16'));
 });
