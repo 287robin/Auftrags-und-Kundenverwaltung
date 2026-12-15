@@ -207,7 +207,7 @@ Für die Einreichung:
 - Risiko „hoch“, wenn der Wunsch Geldbeträge, Berechnungen, das Speichern, Import oder Export oder das Löschen von Daten berührt; „mittel“, wenn er bestehendes Verhalten ändert; sonst „gering“. Nenne den Grund.
 
 Das Programm:
-- Aufträge stehen in einer Tabelle und lassen sich direkt in der Zelle bearbeiten, mit freien Zeilen für neue Aufträge und Vorschlägen aus bisherigen Einträgen. Filter nach Text, Zeitraum, Bezahlstufe, Bestellquelle und je Spalte. Zeilen lassen sich auswählen (mit Summen), in eine Tabellenkalkulation kopieren und mit Rückgängig löschen.
+- Aufträge stehen in einer Tabelle und lassen sich direkt in der Zelle bearbeiten, mit freien Zeilen für neue Aufträge und Vorschlägen aus bisherigen Einträgen. Filter nach Text, Zeitraum, Bezahlstufe, Bestellquelle und je Spalte. Zeilen lassen sich auswählen (mit Summen), in eine Tabellenkalkulation kopieren und mit Rückgängig löschen. Ganze Aufträge lassen sich kopieren (Strg+C, Knopf, Rechtsklick) und mit Strg+V oder Rechtsklick als neue Aufträge einfügen.
 - Spalten lassen sich umbenennen, verschieben, ausrichten, ausblenden und in der Breite ziehen; dazu eigene Spalten für Text, Zahl oder Datum.
 - Kennzahlen über der Tabelle: Umsatz, Einkauf, Deckungsbeitrag mit Marge, offene Beträge.
 - Bezahlstufen (von 0 offen bis x abgeschlossen) mit Kürzel, Bezeichnung und Farbe, frei einstellbar.
