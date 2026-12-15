@@ -29,6 +29,8 @@ Releases.
   (`>100`, `100-200`, `leer`); Filter und Sortierung bleiben gemerkt
 - Zeilen auswählen per Haken, Ziehen oder Strg+A, mit Summen je Spalte;
   Strg+C kopiert die Auswahl in eine Tabellenkalkulation
+- Ganze Aufträge kopieren (Strg+C, Knopf oder Rechtsklick) und mit Strg+V
+  oder Rechtsklick in eine freie Zeile als neue Aufträge einfügen
 - Löschen mit Rückfrage, danach „Rückgängig“ (Strg+Z)
 - Spalten umbenennen, verschieben, ausrichten, ausblenden und in der Breite
   ziehen; eigene Spalten für Text, Zahl oder Datum
