@@ -1188,6 +1188,15 @@ select option {
   color: inherit;
 }
 
+/* Drei Knöpfe (Auswahl aufheben, Kopieren, Löschen) in der schmalen Spalte links */
+.summenzeile .fest-aktion {
+  gap: 2px;
+}
+
+.summenzeile .zeilenknopf {
+  width: 20px;
+}
+
 .summenbeschriftung {
   color: var(--akzent-text);
 }

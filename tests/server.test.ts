@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { baueVorlage } from './hilfen/excelVorlage.ts';
+import type { Auftrag } from '../shared/types.ts';
 
 const ordner = mkdtempSync(join(tmpdir(), 'auftragsverwaltung-test-'));
 process.env.AUFTRAGSVERWALTUNG_DATEN = join(ordner, 'daten');
@@ -98,6 +99,53 @@ test('Aufträge aus der Tabelle löschen und mit Rückgängig zurückholen', asy
 
   // Nur einmal: Danach gibt es nichts mehr zurückzunehmen.
   assert.equal((await post('/api/auftraege/wiederherstellen')).status, 409);
+});
+
+test('Kopierter Auftrag wird als neuer Auftrag mit denselben Werten angelegt', async () => {
+  const { alsNeuerAuftrag } = await import('../src/ablage.ts');
+  const json = { ...mitZugang, 'Content-Type': 'application/json' };
+  const anfrage = (methode: string, pfad: string, inhalt?: unknown) =>
+    fetch(adresse(pfad), { method: methode, headers: json, body: inhalt === undefined ? undefined : JSON.stringify(inhalt) });
+
+  const { spalte } = (await (await anfrage('POST', '/api/spalten', { titel: 'Kennzeichen', art: 'text' })).json()) as {
+    spalte: { id: string };
+  };
+  const kunde = (await (await anfrage('POST', '/api/kunden', { name: 'Kopietest GmbH' })).json()) as { id: number };
+  const anderer = (await (await anfrage('POST', '/api/kunden', { name: 'Zweiter Kunde' })).json()) as { id: number };
+  const original = (await (
+    await anfrage('POST', '/api/auftraege', {
+      kundeId: kunde.id,
+      datum: '2026-11-12',
+      stk: 2,
+      artikel: 'Viaroll Snow 3 225/45 R17 94 W',
+      artikelLink: 'https://example.com/reifen',
+      ekNetto: 66.22,
+      vkNetto: 112.5,
+      vkBrutto: 135,
+      vkGesamtManuell: 260,
+      bez: 'x',
+      tel: '0660 000 1061',
+      bestellung: 'Großhandel A',
+      tel2: '01 234',
+      lager: 'Regal 3',
+      notiz: 'Montage am Freitag',
+      eigene: { [spalte.id]: 'W-12345' },
+    })
+  ).json()) as Auftrag;
+
+  const kopie = (await (await anfrage('POST', '/api/auftraege', alsNeuerAuftrag(original))).json()) as Auftrag;
+  assert.notEqual(kopie.id, original.id);
+  assert.ok(kopie.position > original.position, 'kommt ans Ende');
+  const ohneNummer = ({ id: _id, position: _position, ...rest }: Auftrag) => rest;
+  assert.deepEqual(ohneNummer(kopie), ohneNummer(original));
+
+  // In der Kundenansicht eingefügt: gleicher Auftrag, anderer Kunde
+  const fuerAnderen = (await (
+    await anfrage('POST', '/api/auftraege', alsNeuerAuftrag(original, anderer.id))
+  ).json()) as Auftrag;
+  assert.deepEqual(ohneNummer(fuerAnderen), { ...ohneNummer(original), kundeId: anderer.id });
+
+  await anfrage('DELETE', `/api/spalten/${spalte.id}`);
 });
 
 test('Eigene Spalten über die Schnittstelle anlegen, umbenennen und löschen', async () => {

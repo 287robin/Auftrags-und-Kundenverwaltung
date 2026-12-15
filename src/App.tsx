@@ -12,6 +12,7 @@ import { ApiFehler, GEAENDERT, api } from './api.ts';
 import demoLogo from './assets/logo-demo.svg';
 import { artikelWerte, bestellWerte, tabellenVorschlaege } from './filter.ts';
 import { ganzzahl } from './format.ts';
+import { alsNeuerAuftrag } from './ablage.ts';
 import { ladeAusgeblendet, mitSichtbarkeit, speichereAusgeblendet } from './kennzahlen.ts';
 import {
   gleicheAusblendung,
@@ -134,8 +135,13 @@ export function App() {
   /** Befehlsfenster (Strg+K) */
   const [befehleOffen, setBefehleOffen] = useState(false);
   const [meldung, setMeldung] = useState<Meldung | null>(null);
-  /** Das zuletzt aus der Tabelle Gelöschte lässt sich noch zurücknehmen (Strg+Z). */
-  const kannZuruecknehmen = useRef(false);
+  /**
+   * Was Strg+Z zurücknimmt: das zuletzt aus der Tabelle Gelöschte oder die
+   * zuletzt eingefügten Aufträge. Gilt nur einmal.
+   */
+  const zuruecknehmen = useRef<(() => Promise<void>) | null>(null);
+  /** Das zuletzt Eingefügte: welche Aufträge, und der Schritt, der sie wieder löscht */
+  const letztesEinfuegen = useRef<{ ids: ReadonlySet<number>; zurueck: () => Promise<void> } | null>(null);
   const [theme, setTheme] = useState<Theme>(aktuellesTheme);
 
   const [ausgeblendet, setAusgeblendet] = useState<Ausgeblendet>(ladeAusgeblendet);
@@ -343,9 +349,9 @@ export function App() {
         setBefehleOffen((offen) => !offen);
       }
       const imFeld = (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable="true"]');
-      if (strg && !e.shiftKey && e.key.toLowerCase() === 'z' && !imFeld && kannZuruecknehmen.current) {
+      if (strg && !e.shiftKey && e.key.toLowerCase() === 'z' && !imFeld && zuruecknehmen.current) {
         e.preventDefault();
-        void nimmLoeschenZurueck();
+        void nimmZurueck();
       }
     };
     window.addEventListener('keydown', taste);
@@ -398,6 +404,12 @@ export function App() {
   }, [daten]);
 
   function uebernimmAuftrag(a: Auftrag, neu: boolean) {
+    // Ein eingefügter Auftrag, der schon bearbeitet wurde, geht mit Strg+Z nicht mehr verloren.
+    const eingefuegt = letztesEinfuegen.current;
+    if (!neu && eingefuegt?.ids.has(a.id)) {
+      if (zuruecknehmen.current === eingefuegt.zurueck) zuruecknehmen.current = null;
+      letztesEinfuegen.current = null;
+    }
     setDaten((d) => d && { ...d, auftraege: neu ? [...d.auftraege, a] : d.auftraege.map((x) => (x.id === a.id ? a : x)) });
   }
 
@@ -499,21 +511,80 @@ export function App() {
       const { anzahl } = await api.auftraegeLoeschen(ids);
       const weg = new Set(ids);
       setDaten((d) => d && { ...d, auftraege: d.auftraege.filter((x) => !weg.has(x.id)) });
-      kannZuruecknehmen.current = true;
+      zuruecknehmen.current = nimmLoeschenZurueck;
       setMeldung({
         text: anzahl === 1 ? 'Auftrag gelöscht.' : `${ganzzahl(anzahl)} Aufträge gelöscht.`,
         fehler: false,
-        aktion: { titel: 'Rückgängig', taste: 'Strg+Z', tue: () => void nimmLoeschenZurueck() },
+        aktion: { titel: 'Rückgängig', taste: 'Strg+Z', tue: () => void nimmZurueck() },
       });
     } catch (grund) {
       setMeldung({ text: grund instanceof Error ? grund.message : 'Löschen fehlgeschlagen.', fehler: true });
     }
   }
 
+  /**
+   * Kopierte Aufträge als neue Aufträge anlegen, der Reihe nach unten an die
+   * Tabelle. Mit kundeId (Kundenansicht) gehören sie diesem Kunden, sonst
+   * bleiben sie beim Kunden des Originals.
+   */
+  async function fuegeAuftraegeEin(kopien: readonly Auftrag[], kundeId?: number) {
+    if (!daten || kopien.length === 0) return;
+    const eingefuegt: Auftrag[] = [];
+    try {
+      for (const kopie of kopien) {
+        const werte = alsNeuerAuftrag(kopie, kundeId);
+        if (!daten.kunden.some((k) => k.id === werte.kundeId)) {
+          throw new Error('Den Kunden eines kopierten Auftrags gibt es nicht mehr.');
+        }
+        const auftrag = await api.auftragAnlegen(werte);
+        uebernimmAuftrag(auftrag, true);
+        eingefuegt.push(auftrag);
+      }
+    } catch (grund) {
+      const text = grund instanceof Error ? grund.message : 'Einfügen fehlgeschlagen.';
+      setMeldung({
+        text: eingefuegt.length > 0 ? `${eingefuegt.length} von ${kopien.length} eingefügt. ${text}` : text,
+        fehler: true,
+      });
+      if (eingefuegt.length > 0) merkeEinfuegen(eingefuegt);
+      return;
+    }
+    merkeEinfuegen(eingefuegt);
+    setMeldung({
+      text: eingefuegt.length === 1 ? 'Auftrag eingefügt.' : `${ganzzahl(eingefuegt.length)} Aufträge eingefügt.`,
+      fehler: false,
+      aktion: { titel: 'Rückgängig', taste: 'Strg+Z', tue: () => void nimmZurueck() },
+    });
+  }
+
+  function merkeEinfuegen(eingefuegt: readonly Auftrag[]) {
+    const zurueck = () => nimmEinfuegenZurueck(eingefuegt);
+    letztesEinfuegen.current = { ids: new Set(eingefuegt.map((a) => a.id)), zurueck };
+    zuruecknehmen.current = zurueck;
+  }
+
+  /** Nimmt das Einfügen zurück, indem genau die eingefügten Aufträge gelöscht werden. */
+  async function nimmEinfuegenZurueck(eingefuegt: readonly Auftrag[]) {
+    const ids = eingefuegt.map((a) => a.id);
+    try {
+      await api.auftraegeLoeschen(ids);
+      const weg = new Set(ids);
+      setDaten((d) => d && { ...d, auftraege: d.auftraege.filter((x) => !weg.has(x.id)) });
+      setMeldung({ text: 'Einfügen zurückgenommen.', fehler: false });
+    } catch (grund) {
+      setMeldung({ text: grund instanceof Error ? grund.message : 'Zurücknehmen fehlgeschlagen.', fehler: true });
+    }
+  }
+
+  /** Strg+Z oder „Rückgängig“ in der Meldung; jeder Schritt lässt sich nur einmal zurücknehmen. */
+  async function nimmZurueck() {
+    const schritt = zuruecknehmen.current;
+    zuruecknehmen.current = null;
+    await schritt?.();
+  }
+
   // Nutzt nur Setter, Refs und die API, daher auch aus dem Tastatur-Effekt heraus aktuell.
   async function nimmLoeschenZurueck() {
-    if (!kannZuruecknehmen.current) return;
-    kannZuruecknehmen.current = false;
     try {
       const { auftraege } = await api.auftraegeWiederherstellen();
       setDaten(await api.daten());
@@ -747,6 +818,7 @@ export function App() {
             freieZeilen={{
               bezahlstufen: daten.bezahlstufen,
               onAnlegen: (werte, kundeName) => legeZeileAn(werte, kundeName),
+              onEinfuegen: (kopien) => void fuegeAuftraegeEin(kopien),
             }}
             vorschlaege={auftragsVorschlaege}
           />
@@ -768,6 +840,7 @@ export function App() {
             eigeneSpalten={daten.eigeneSpalten}
             eigeneVerwaltung={eigeneVerwaltung}
             onZeileAnlegen={(werte, kundeId) => legeZeileAn(werte, kundeId)}
+            onEinfuegen={(kopien, kundeId) => void fuegeAuftraegeEin(kopien, kundeId)}
             vorschlaege={vorschlaege}
           />
         )}

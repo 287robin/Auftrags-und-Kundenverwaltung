@@ -7,7 +7,7 @@
 // und Entf löscht die ausgewählten Aufträge.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { CSSProperties, DragEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
+import type { CSSProperties, ClipboardEvent, DragEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { findeStufe, passendeStufen } from '../../shared/bezahlung.ts';
 import { KEINE_AUSWAHL, alsTabText, zellText, auswahlSummen, mitBereich, ohneBereich, summeText } from '../auswahl.ts';
 import type { Auswahl } from '../auswahl.ts';
@@ -23,7 +23,8 @@ import type { Spalte, Vorschlaege, Zeile } from '../spalten.ts';
 import { Radzaehler, beobachteZoom, naechsterZoom, setzeZoom, zoomJetzt } from '../tabellenZoom.ts';
 import { BezMarke } from './BezMarke.tsx';
 import { Dialog } from './Dialog.tsx';
-import { IconLink, IconMuell, IconSchliessen, IconStift } from './Icons.tsx';
+import { IconEinfuegen, IconKopieren, IconLink, IconMuell, IconSchliessen, IconStift } from './Icons.tsx';
+import { ablageJetzt, beobachteAblage, merkeKopie, passtZurAblage } from '../ablage.ts';
 import { Eintrag, Kontextmenue } from './Kontextmenue.tsx';
 import { ersteEntwuerfe, nachAngelegt, neuerEntwurf } from '../freieZeilen.ts';
 import type { Entwurf } from '../freieZeilen.ts';
@@ -50,6 +51,8 @@ export interface FreieZeilen {
   bezahlstufen: Bezahlstufe[];
   /** Legt den Auftrag an; null, wenn das nicht geklappt hat (die Meldung zeigt die App). */
   onAnlegen: (werte: Partial<AuftragEingabe>, kundeName: string) => Promise<Auftrag | null>;
+  /** Legt kopierte Aufträge als neue an (Strg+V, „Einfügen“ im Rechtsklick-Menü); die Meldung zeigt die App. */
+  onEinfuegen?: (kopien: readonly Auftrag[]) => void;
 }
 
 interface Props {
@@ -450,8 +453,8 @@ export function Tabelle({
   // danach gespeichert.
   const [menue, setMenue] = useState<{ spalte: Spalte; x: number; y: number } | null>(null);
   const menueKnopf = useRef<HTMLElement | null>(null);
-  /** Rechtsklick auf einen Auftrag */
-  const [zeilenMenue, setZeilenMenue] = useState<{ zeile: Zeile; x: number; y: number; zelltext?: string } | null>(null);
+  /** Rechtsklick auf einen Auftrag oder eine freie Zeile */
+  const [zeilenMenue, setZeilenMenue] = useState<ZeilenMenue | null>(null);
   /** Zeilen, nach deren Löschen gerade gefragt wird */
   const [loeschFrage, setLoeschFrage] = useState<Zeile[] | null>(null);
   const koerper = useRef<HTMLDivElement>(null);
@@ -476,6 +479,10 @@ export function Tabelle({
   /** Die Handler dieses Renderns, für die Ereignisse am Fenster und den Takt beim Weiterlaufen */
   const zug = useRef<{ bewege: (e: globalThis.PointerEvent) => void; los: () => void; rolle: () => void } | null>(null);
   const [kopiert, setKopiert] = useState<number | null>(null);
+  /** Kopierte Aufträge, die sich als neue einfügen lassen */
+  const kopien = useSyncExternalStore(beobachteAblage, ablageJetzt);
+  const onEinfuegen = freieZeilen?.onEinfuegen;
+  const kannEinfuegen = kopien.length > 0 && onEinfuegen != null;
   const legtAn = useRef(new Set<number>());
   const getippt = useRef<{ id: number; spalteId: string; text: string } | null>(null);
   const nachAnlegen = useRef(new Map<number, Aenderung>());
@@ -752,10 +759,55 @@ export function Tabelle({
   /** Zeilen, für die ein Befehl an dieser Zeile gilt: die ganze Auswahl, wenn die Zeile dazugehört. */
   const betroffen = (zeile: Zeile) => (auswahl.has(zeile.a.id) ? summen.zeilen : [zeile]);
 
+  /**
+   * Merkt die ganzen Aufträge zum Einfügen und legt dieselben Zeilen wie bisher
+   * als Text in die Zwischenablage (zum Einfügen in Excel).
+   */
+  function kopiere(betroffene: readonly Zeile[]) {
+    if (betroffene.length === 0) return;
+    const text = alsTabText(betroffene, spalten);
+    merkeKopie(
+      betroffene.map((z) => z.a),
+      text,
+    );
+    if (rahmen.current) kopiereText(text, rahmen.current);
+    setKopiert(betroffene.length);
+  }
+
+  function fuegeEin() {
+    if (kopien.length > 0 && onEinfuegen) onEinfuegen(kopien);
+  }
+
+  /**
+   * Strg+V: Liegen in der Zwischenablage noch die kopierten Aufträge, kommen sie
+   * als neue Aufträge unten in die Tabelle. Das gilt auf der Tabelle und in einer
+   * leeren freien Zeile; in den Feldern eines Auftrags wird Text wie gewohnt eingefügt.
+   */
+  function einfuegenMitStrgV(e: ClipboardEvent<HTMLDivElement>) {
+    if (!kannEinfuegen || !passtZurAblage(e.clipboardData.getData('text/plain'))) return;
+    const ziel = e.target as HTMLElement;
+    const feld = ziel.closest('input, textarea, select');
+    if (feld) {
+      if (!ziel.closest('.zeile.frei') || !(feld instanceof HTMLInputElement) || feld.value !== '') return;
+      const entwurf = entwuerfe.find((x) => x.id === bearbeitung?.id);
+      if (!entwurf || hatEintraege(entwurf)) return;
+      setBearbeitung(null);
+      rahmen.current?.focus({ preventScroll: true });
+    }
+    e.preventDefault();
+    fuegeEin();
+  }
+
   function oeffneZeilenMenue(e: MouseEvent<HTMLDivElement>) {
     const ziel = e.target as HTMLElement;
-    // In Eingabefeldern bleibt das Menü zum Kopieren und Einfügen.
-    if (ziel.closest('input, .zeile.frei')) return;
+    // In Eingabefeldern bleibt das Menü zum Kopieren und Einfügen von Text.
+    if (ziel.closest('input')) return;
+    if (ziel.closest('.zeile.frei')) {
+      if (!kannEinfuegen) return;
+      e.preventDefault();
+      setZeilenMenue({ zeile: null, x: e.clientX, y: e.clientY });
+      return;
+    }
     const zeile = zeileBei(e.clientY, false);
     if (!zeile) return;
     e.preventDefault();
@@ -785,7 +837,7 @@ export function Tabelle({
       setAuswahl(new Set(zeilen.map((z) => z.a.id)));
     } else if (strg && taste === 'c' && anzahlGewaehlt > 0) {
       e.preventDefault();
-      if (kopiereText(alsTabText(summen.zeilen, spalten), e.currentTarget)) setKopiert(anzahlGewaehlt);
+      kopiere(summen.zeilen);
     } else if (e.key === 'Delete' && anzahlGewaehlt > 0 && onLoeschen) {
       e.preventDefault();
       loesche(summen.zeilen);
@@ -956,7 +1008,7 @@ export function Tabelle({
         aria-selected={entwurf ? undefined : gewaehlt}
         className={`zeile${index % 2 ? ' ungerade' : ''}${entwurf ? ' frei' : ''}${gewaehlt ? ' ausgewaehlt' : ''}${
           speichert === id || entwurf?.speichert ? ' speichert' : ''
-        }${zeilenMenue?.zeile.a.id === id ? ' kontextziel' : ''}`}
+        }${zeilenMenue?.zeile?.a.id === id ? ' kontextziel' : ''}`}
         style={{ top: index * ZEILENHOEHE, height: ZEILENHOEHE }}
       >
         <div className="zelle fest-aktion" style={{ width: AKTION_BREITE }} role="cell">
@@ -1076,6 +1128,7 @@ export function Tabelle({
       // Fokus nach einem Klick in die Liste, damit Esc, Strg+A und Strg+C hier ankommen
       tabIndex={-1}
       onKeyDown={tasteTabelle}
+      onPaste={einfuegenMitStrgV}
       role="table"
       aria-multiselectable
     >
@@ -1192,7 +1245,7 @@ export function Tabelle({
           style={{ height: (zeilen.length + freie.length) * ZEILENHOEHE, width: breite }}
           role="rowgroup"
           onPointerDown={zeileDruecken}
-          onContextMenu={onLoeschen ? oeffneZeilenMenue : undefined}
+          onContextMenu={oeffneZeilenMenue}
         >
           {zeilen.slice(erste, letzte).map((zeile, i) => zeileAnzeigen(zeile, erste + i, null))}
           {freieZeilen &&
@@ -1212,6 +1265,15 @@ export function Tabelle({
               onClick={() => setAuswahl(KEINE_AUSWAHL)}
             >
               <IconSchliessen />
+            </button>
+            <button
+              type="button"
+              className="zeilenknopf"
+              title="Ausgewählte Aufträge kopieren (Strg+C), danach mit Strg+V oder Rechtsklick in eine freie Zeile einfügen"
+              aria-label="Ausgewählte Aufträge kopieren"
+              onClick={() => kopiere(summen.zeilen)}
+            >
+              <IconKopieren />
             </button>
             {onLoeschen && (
               <button
@@ -1245,7 +1307,7 @@ export function Tabelle({
                 {s.id === beschriftung ? (
                   <span className="zelltext" aria-live="polite">
                     {kopiert != null
-                      ? `${kopiert} ${kopiert === 1 ? 'Zeile' : 'Zeilen'} kopiert`
+                      ? `${kopiert} ${kopiert === 1 ? 'Auftrag' : 'Aufträge'} kopiert`
                       : `Σ ${anzahlGewaehlt} ${anzahlGewaehlt === 1 ? 'Zeile' : 'Zeilen'}`}
                   </span>
                 ) : (
@@ -1283,10 +1345,10 @@ export function Tabelle({
 
       {zeilenMenue && (
         <Kontextmenue
-          key={`${zeilenMenue.zeile.a.id}-${zeilenMenue.x}-${zeilenMenue.y}`}
+          key={`${zeilenMenue.zeile?.a.id ?? 'frei'}-${zeilenMenue.x}-${zeilenMenue.y}`}
           x={zeilenMenue.x}
           y={zeilenMenue.y}
-          titel={`Auftrag von ${zeilenMenue.zeile.kunde}`}
+          titel={zeilenMenue.zeile ? `Auftrag von ${zeilenMenue.zeile.kunde}` : 'Freie Zeile'}
           onSchliessen={schliesseZeilenMenue}
         >
           {zeilenMenue.zelltext !== undefined && (
@@ -1303,29 +1365,68 @@ export function Tabelle({
               <div role="separator" />
             </>
           )}
-          <Eintrag
-            icon={<IconStift />}
-            onClick={() => {
-              schliesseZeilenMenue();
-              onOeffnen(zeilenMenue.zeile.a);
-            }}
-          >
-            Auftrag bearbeiten …
-          </Eintrag>
-          <div role="separator" />
-          <Eintrag
-            className="gefahr"
-            icon={<IconMuell />}
-            taste="Entf"
-            onClick={() => {
-              schliesseZeilenMenue();
-              loesche(betroffen(zeilenMenue.zeile));
-            }}
-          >
-            {betroffen(zeilenMenue.zeile).length > 1
-              ? `${betroffen(zeilenMenue.zeile).length} ausgewählte Aufträge löschen`
-              : 'Auftrag löschen'}
-          </Eintrag>
+          {zeilenMenue.zeile && (
+            <>
+              <Eintrag
+                icon={<IconStift />}
+                onClick={() => {
+                  schliesseZeilenMenue();
+                  if (zeilenMenue.zeile) onOeffnen(zeilenMenue.zeile.a);
+                }}
+              >
+                Auftrag bearbeiten …
+              </Eintrag>
+              <Eintrag
+                icon={<IconKopieren />}
+                taste="Strg+C"
+                onClick={() => {
+                  const zeile = zeilenMenue.zeile;
+                  schliesseZeilenMenue();
+                  if (!zeile) return;
+                  // Eine einzelne Zeile wird dabei ausgewählt, damit unten steht, dass sie kopiert ist.
+                  if (!auswahl.has(zeile.a.id)) {
+                    anker.current = zeile.a.id;
+                    setAuswahl(new Set([zeile.a.id]));
+                  }
+                  kopiere(betroffen(zeile));
+                }}
+              >
+                {betroffen(zeilenMenue.zeile).length > 1
+                  ? `${betroffen(zeilenMenue.zeile).length} ausgewählte Aufträge kopieren`
+                  : 'Auftrag kopieren'}
+              </Eintrag>
+            </>
+          )}
+          {kannEinfuegen && (
+            <Eintrag
+              icon={<IconEinfuegen />}
+              taste="Strg+V"
+              onClick={() => {
+                schliesseZeilenMenue();
+                fuegeEin();
+              }}
+            >
+              {kopien.length === 1 ? 'Kopierten Auftrag einfügen' : `${kopien.length} kopierte Aufträge einfügen`}
+            </Eintrag>
+          )}
+          {zeilenMenue.zeile && onLoeschen && (
+            <>
+              <div role="separator" />
+              <Eintrag
+                className="gefahr"
+                icon={<IconMuell />}
+                taste="Entf"
+                onClick={() => {
+                  schliesseZeilenMenue();
+                  if (zeilenMenue.zeile) loesche(betroffen(zeilenMenue.zeile));
+                }}
+              >
+                {betroffen(zeilenMenue.zeile).length > 1
+                  ? `${betroffen(zeilenMenue.zeile).length} ausgewählte Aufträge löschen`
+                  : 'Auftrag löschen'}
+              </Eintrag>
+            </>
+          )}
         </Kontextmenue>
       )}
 
@@ -1352,6 +1453,15 @@ export function Tabelle({
       )}
     </div>
   );
+}
+
+interface ZeilenMenue {
+  /** null: Rechtsklick auf eine freie Zeile (dort gibt es nur Einfügen) */
+  zeile: Zeile | null;
+  x: number;
+  y: number;
+  /** Text der angeklickten Zelle in der Spalte Artikel */
+  zelltext?: string;
 }
 
 /** So viele Aufträge nennt die Rückfrage einzeln, der Rest steht als Anzahl darunter. */

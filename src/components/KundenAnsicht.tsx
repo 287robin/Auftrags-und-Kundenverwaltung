@@ -48,6 +48,8 @@ interface Props {
   eigeneVerwaltung: EigeneSpaltenVerwaltung;
   /** Neuer Auftrag aus einer freien Zeile, immer für den gewählten Kunden */
   onZeileAnlegen: (werte: Partial<AuftragEingabe>, kundeId: number) => Promise<Auftrag | null>;
+  /** Kopierte Aufträge als neue Aufträge dieses Kunden anlegen */
+  onEinfuegen: (kopien: readonly Auftrag[], kundeId: number) => void;
   /** Vorschläge beim Eintippen in der Tabelle, wie im Auftragsdialog */
   vorschlaege: Vorschlaege;
   /** Eigene Spaltennamen und ausgeblendete Spalten */
@@ -81,6 +83,7 @@ export function KundenAnsicht({
   eigeneSpalten,
   eigeneVerwaltung,
   onZeileAnlegen,
+  onEinfuegen,
   vorschlaege,
   spaltenAnsicht,
   onSpaltenAnsicht,
@@ -312,6 +315,7 @@ export function KundenAnsicht({
             freieZeilen={{
               bezahlstufen,
               onAnlegen: (werte) => onZeileAnlegen(werte, aktuell.kunde.id),
+              onEinfuegen: (kopien) => onEinfuegen(kopien, aktuell.kunde.id),
             }}
             vorschlaege={vorschlaege}
             bezahlstufen={bezahlstufen}

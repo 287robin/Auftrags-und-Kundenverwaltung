@@ -175,6 +175,20 @@ export const IconMuell = () => (
   </Icon>
 );
 
+export const IconKopieren = () => (
+  <Icon groesse={14}>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+  </Icon>
+);
+
+export const IconEinfuegen = () => (
+  <Icon groesse={14}>
+    <path d="M9 3h6v4H9z" />
+    <path d="M9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3" />
+  </Icon>
+);
+
 export const IconSpeichern = () => (
   <Icon>
     <path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
