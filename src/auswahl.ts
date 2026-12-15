@@ -79,6 +79,11 @@ export function summeText(spalte: Spalte, wert: number): string {
   return spalte.id === 'stk' ? anzahl(wert) : geld(wert);
 }
 
+/** Text genau einer Zelle, gefunden über die Kennung der Spalte; leer, wenn es die Spalte nicht gibt. */
+export function zellText(zeile: Zeile, spalten: readonly Spalte[], spaltenId: string): string {
+  return spalten.find((s) => s.id === spaltenId)?.text(zeile) ?? '';
+}
+
 /**
  * Die Zeilen als Text mit Tabulatoren, wie Excel ihn beim Kopieren liefert –
  * so lassen sie sich in Excel oder eine E-Mail einfügen.
