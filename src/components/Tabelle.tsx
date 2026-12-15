@@ -479,6 +479,8 @@ export function Tabelle({
   /** Die Handler dieses Renderns, für die Ereignisse am Fenster und den Takt beim Weiterlaufen */
   const zug = useRef<{ bewege: (e: globalThis.PointerEvent) => void; los: () => void; rolle: () => void } | null>(null);
   const [kopiert, setKopiert] = useState<number | null>(null);
+  /** Zelle, deren Wert gerade allein kopiert wurde (Auftrag:Spalte); kurz umrandet */
+  const [kopierteZelle, setKopierteZelle] = useState<string | null>(null);
   /** Kopierte Aufträge, die sich als neue einfügen lassen */
   const kopien = useSyncExternalStore(beobachteAblage, ablageJetzt);
   const onEinfuegen = freieZeilen?.onEinfuegen;
@@ -569,6 +571,12 @@ export function Tabelle({
     const uhr = setTimeout(() => setKopiert(null), 2000);
     return () => clearTimeout(uhr);
   }, [kopiert]);
+
+  useEffect(() => {
+    if (kopierteZelle == null) return;
+    const uhr = setTimeout(() => setKopierteZelle(null), 1500);
+    return () => clearTimeout(uhr);
+  }, [kopierteZelle]);
 
   /** Auftragszeile unter dem Mauszeiger; beim Ziehen zählt auch, was über oder unter der Liste liegt. */
   function zeileBei(clientY: number, begrenzen: boolean): Zeile | undefined {
@@ -811,10 +819,12 @@ export function Tabelle({
     const zeile = zeileBei(e.clientY, false);
     if (!zeile) return;
     e.preventDefault();
-    // Die Spalte Artikel wird an ihrer Kennung erkannt, nicht an der Überschrift.
+    // Rechtsklick auf eine Zelle: Ihr Wert lässt sich allein kopieren. Die Spalte
+    // wird an ihrer Kennung erkannt, nicht an der Überschrift.
     const spaltenId = ziel.closest<HTMLElement>('[data-spalte]')?.dataset.spalte;
-    const zelltext = spaltenId === 'artikel' ? zellText(zeile, spalten, 'artikel') : undefined;
-    setZeilenMenue({ zeile, x: e.clientX, y: e.clientY, zelltext });
+    const spalte = spalten.find((s) => s.id === spaltenId);
+    const zelle = spalte && { spalteId: spalte.id, titel: spalte.titel, text: zellText(zeile, spalten, spalte.id) };
+    setZeilenMenue({ zeile, x: e.clientX, y: e.clientY, zelle });
   }
 
   const schliesseZeilenMenue = useCallback(() => {
@@ -985,6 +995,14 @@ export function Tabelle({
     }
   }
 
+  /** Zusatzklasse der Zelle, auf die rechts geklickt oder deren Wert eben kopiert wurde */
+  const zellMarke = (id: number, spalteId: string) =>
+    zeilenMenue?.zeile?.a.id === id && zeilenMenue.zelle?.spalteId === spalteId
+      ? ' kontextzelle'
+      : kopierteZelle === `${id}:${spalteId}`
+        ? ' zelle-kopiert'
+        : '';
+
   const klassen = (s: Spalte, extra = '') =>
     `zelle ${s.art}${s.berechnet ? ' berechnet' : ''}${s.hervorgehoben ? ' hervor' : ''}${
       s.id === 'kunde' ? ' fest-kunde' : ''
@@ -1008,7 +1026,7 @@ export function Tabelle({
         aria-selected={entwurf ? undefined : gewaehlt}
         className={`zeile${index % 2 ? ' ungerade' : ''}${entwurf ? ' frei' : ''}${gewaehlt ? ' ausgewaehlt' : ''}${
           speichert === id || entwurf?.speichert ? ' speichert' : ''
-        }${zeilenMenue?.zeile?.a.id === id ? ' kontextziel' : ''}`}
+        }${zeilenMenue?.zeile?.a.id === id && !zeilenMenue.zelle ? ' kontextziel' : ''}`}
         style={{ top: index * ZEILENHOEHE, height: ZEILENHOEHE }}
       >
         <div className="zelle fest-aktion" style={{ width: AKTION_BREITE }} role="cell">
@@ -1089,7 +1107,13 @@ export function Tabelle({
           }
           if (s.id === 'kunde') {
             return (
-              <div key={s.id} className={klassen(s)} style={{ width: s.breite }} role="cell">
+              <div
+                key={s.id}
+                className={klassen(s, zellMarke(id, s.id))}
+                style={{ width: s.breite }}
+                role="cell"
+                data-spalte={s.id}
+              >
                 <button
                   type="button"
                   className="kundenlink"
@@ -1106,7 +1130,7 @@ export function Tabelle({
               key={s.id}
               role="cell"
               data-spalte={s.id}
-              className={klassen(s, istEditierbar(s) ? ' editierbar' : '')}
+              className={klassen(s, (istEditierbar(s) ? ' editierbar' : '') + zellMarke(id, s.id))}
               style={{ width: s.breite }}
               title={istEditierbar(s) ? `${s.text(zeile)}${s.text(zeile) ? ' – ' : ''}Klicken zum Ändern` : s.text(zeile)}
               onClick={istEditierbar(s) ? () => !klickNachZiehen.current && setBearbeitung({ id, spalteId: s.id }) : undefined}
@@ -1351,16 +1375,20 @@ export function Tabelle({
           titel={zeilenMenue.zeile ? `Auftrag von ${zeilenMenue.zeile.kunde}` : 'Freie Zeile'}
           onSchliessen={schliesseZeilenMenue}
         >
-          {zeilenMenue.zelltext !== undefined && (
+          {zeilenMenue.zeile && zeilenMenue.zelle && (
             <>
               <Eintrag
+                icon={<IconKopieren />}
+                disabled={zeilenMenue.zelle.text === ''}
+                title={zeilenMenue.zelle.text === '' ? 'Das Feld ist leer.' : zeilenMenue.zelle.text}
                 onClick={() => {
-                  const text = zeilenMenue.zelltext ?? '';
+                  const { zeile, zelle } = zeilenMenue;
                   schliesseZeilenMenue();
-                  if (rahmen.current) kopiereText(text, rahmen.current);
+                  if (!zeile || !zelle || !rahmen.current) return;
+                  if (kopiereText(zelle.text, rahmen.current)) setKopierteZelle(`${zeile.a.id}:${zelle.spalteId}`);
                 }}
               >
-                Kopieren
+                „{zeilenMenue.zelle.titel}“ kopieren
               </Eintrag>
               <div role="separator" />
             </>
@@ -1460,8 +1488,8 @@ interface ZeilenMenue {
   zeile: Zeile | null;
   x: number;
   y: number;
-  /** Text der angeklickten Zelle in der Spalte Artikel */
-  zelltext?: string;
+  /** Angeklickte Zelle, deren Wert sich allein kopieren lässt */
+  zelle?: { spalteId: string; titel: string; text: string };
 }
 
 /** So viele Aufträge nennt die Rückfrage einzeln, der Rest steht als Anzahl darunter. */

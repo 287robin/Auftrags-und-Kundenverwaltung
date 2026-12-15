@@ -79,9 +79,13 @@ export function summeText(spalte: Spalte, wert: number): string {
   return spalte.id === 'stk' ? anzahl(wert) : geld(wert);
 }
 
+/** Wert einer Zelle zum Kopieren; bei der Bezahlung nur das Kürzel, wie es eingetragen wird. */
+const kopierText = (s: Spalte, z: Zeile) => (s.id === 'bez' ? z.a.bez : s.text(z));
+
 /** Text genau einer Zelle, gefunden über die Kennung der Spalte; leer, wenn es die Spalte nicht gibt. */
 export function zellText(zeile: Zeile, spalten: readonly Spalte[], spaltenId: string): string {
-  return spalten.find((s) => s.id === spaltenId)?.text(zeile) ?? '';
+  const spalte = spalten.find((s) => s.id === spaltenId);
+  return spalte ? kopierText(spalte, zeile) : '';
 }
 
 /**
@@ -89,6 +93,6 @@ export function zellText(zeile: Zeile, spalten: readonly Spalte[], spaltenId: st
  * so lassen sie sich in Excel oder eine E-Mail einfügen.
  */
 export function alsTabText(zeilen: readonly Zeile[], spalten: readonly Spalte[]): string {
-  const zelle = (s: Spalte, z: Zeile) => (s.id === 'bez' ? z.a.bez : s.text(z)).replace(/[\t\r\n]+/g, ' ');
+  const zelle = (s: Spalte, z: Zeile) => kopierText(s, z).replace(/[\t\r\n]+/g, ' ');
   return zeilen.map((z) => spalten.map((s) => zelle(s, z)).join('\t')).join('\r\n');
 }

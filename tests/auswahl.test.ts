@@ -97,6 +97,19 @@ test('Zelltext: genau der Artikeltext, auch leer, mit Sonderzeichen und Zeilenum
   assert.equal(zellText(zeile(1, 'Muster', { artikel: wirr }), SPALTEN, 'artikel'), wirr);
 });
 
+test('Zelltext: in jeder Spalte genau der angezeigte Wert dieser einen Zelle', () => {
+  const z = zeile(1, 'Muster', { stk: 4, datum: '2026-03-07', bez: 'x', vkBrutto: 120 });
+  assert.equal(zellText(z, SPALTEN, 'kunde'), 'Muster');
+  assert.equal(zellText(z, SPALTEN, 'stk'), '4');
+  assert.equal(zellText(z, SPALTEN, 'datum'), '07.03.2026');
+  assert.equal(zellText(z, SPALTEN, 'bez'), 'x');
+  assert.equal(
+    zellText(z, SPALTEN, 'vkBrutto'),
+    SPALTEN.find((s) => s.id === 'vkBrutto')!.text(z),
+  );
+  assert.ok(!zellText(z, SPALTEN, 'stk').includes('\t'), 'kein Text anderer Spalten');
+});
+
 test('Zelltext: Umbenennen und Verschieben ändern nichts, fehlende Spalte ergibt leer', () => {
   const z = zeile(1, 'Muster');
   const umbenannt = SPALTEN.map((s) => (s.id === 'artikel' ? { ...s, name: 'Ware' } : s)).reverse();

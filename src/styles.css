@@ -1362,6 +1362,17 @@ select option {
   box-shadow: inset 0 1px 0 var(--akzent), inset 0 -1px 0 var(--akzent);
 }
 
+/* Zelle, auf die rechts geklickt wurde: Ihr Wert lässt sich allein kopieren. */
+.zeile .zelle.kontextzelle {
+  box-shadow: inset 0 0 0 2px var(--akzent);
+}
+
+/* Gerade kopierter Wert, gestrichelt wie in Excel */
+.zeile .zelle.zelle-kopiert {
+  outline: 2px dashed var(--akzent);
+  outline-offset: -3px;
+}
+
 .kontextmenue [role^='menuitem'].gefahr:hover:not(:disabled),
 .kontextmenue [role^='menuitem'].gefahr:focus-visible {
   color: var(--rot);
