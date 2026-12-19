@@ -177,6 +177,19 @@ function erstelleFenster(lage: Fensterlage): BrowserWindow {
     if (!url.startsWith(STARTSEITE)) e.preventDefault();
   });
 
+  // Rechtsklick in ein Eingabefeld: Ausschneiden, Kopieren und Einfügen wie
+  // gewohnt. Ohne das zeigt das Programmfenster dort gar kein Menü.
+  f.webContents.on('context-menu', (_e, p) => {
+    if (!p.isEditable) return;
+    Menu.buildFromTemplate([
+      { label: 'Ausschneiden', role: 'cut', enabled: p.editFlags.canCut },
+      { label: 'Kopieren', role: 'copy', enabled: p.editFlags.canCopy },
+      { label: 'Einfügen', role: 'paste', enabled: p.editFlags.canPaste },
+      { type: 'separator' },
+      { label: 'Alles auswählen', role: 'selectAll', enabled: p.editFlags.canSelectAll },
+    ]).popup({ window: f });
+  });
+
   // Strg + Plus/Minus/0 vergrößert wie im Browser; F12 nur beim Ausprobieren.
   f.webContents.on('before-input-event', (e, taste) => {
     if (taste.type !== 'keyDown') return;
