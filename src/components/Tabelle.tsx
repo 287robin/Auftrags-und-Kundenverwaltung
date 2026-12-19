@@ -9,7 +9,16 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, ClipboardEvent, DragEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { findeStufe, passendeStufen } from '../../shared/bezahlung.ts';
-import { KEINE_AUSWAHL, alsTabText, zellText, auswahlSummen, mitBereich, ohneBereich, summeText } from '../auswahl.ts';
+import {
+  KEINE_AUSWAHL,
+  alsTabText,
+  alsZellEingabe,
+  zellText,
+  auswahlSummen,
+  mitBereich,
+  ohneBereich,
+  summeText,
+} from '../auswahl.ts';
 import type { Auswahl } from '../auswahl.ts';
 import type { Bezahlstufe } from '../../shared/bezahlung.ts';
 import { berechne, heute, verknuepfePreise } from '../../shared/calc.ts';
@@ -24,7 +33,14 @@ import { Radzaehler, beobachteZoom, naechsterZoom, setzeZoom, zoomJetzt } from '
 import { BezMarke } from './BezMarke.tsx';
 import { Dialog } from './Dialog.tsx';
 import { IconEinfuegen, IconKopieren, IconLink, IconMuell, IconSchliessen, IconStift } from './Icons.tsx';
-import { ablageJetzt, beobachteAblage, merkeKopie, passtZurAblage } from '../ablage.ts';
+import {
+  ablageJetzt,
+  beobachteAblage,
+  leseZwischenablage,
+  merkeKopie,
+  merkeZellKopie,
+  passtZurAblage,
+} from '../ablage.ts';
 import { Eintrag, Kontextmenue } from './Kontextmenue.tsx';
 import { ersteEntwuerfe, nachAngelegt, neuerEntwurf } from '../freieZeilen.ts';
 import type { Entwurf } from '../freieZeilen.ts';
@@ -481,6 +497,9 @@ export function Tabelle({
   const [kopiert, setKopiert] = useState<number | null>(null);
   /** Zelle, deren Wert gerade allein kopiert wurde (Auftrag:Spalte); kurz umrandet */
   const [kopierteZelle, setKopierteZelle] = useState<string | null>(null);
+  /** Text der Zwischenablage, gelesen beim Öffnen des Rechtsklick-Menüs; null, solange er gelesen wird */
+  const [ablageText, setAblageText] = useState<string | null>(null);
+  const leseNummer = useRef(0);
   /** Kopierte Aufträge, die sich als neue einfügen lassen */
   const kopien = useSyncExternalStore(beobachteAblage, ablageJetzt);
   const onEinfuegen = freieZeilen?.onEinfuegen;
@@ -806,25 +825,57 @@ export function Tabelle({
     fuegeEin();
   }
 
+  /** Liest die Zwischenablage für „Einfügen“ im gerade geöffneten Menü. */
+  function ladeAblageText() {
+    const nummer = ++leseNummer.current;
+    setAblageText(null);
+    void leseZwischenablage().then((text) => {
+      if (leseNummer.current === nummer) setAblageText(text);
+    });
+  }
+
   function oeffneZeilenMenue(e: MouseEvent<HTMLDivElement>) {
     const ziel = e.target as HTMLElement;
     // In Eingabefeldern bleibt das Menü zum Kopieren und Einfügen von Text.
     if (ziel.closest('input')) return;
+    // Rechtsklick auf eine Zelle: Ihr Wert lässt sich allein kopieren, und ein
+    // kopierter Wert lässt sich hineinsetzen. Die Spalte wird an ihrer Kennung
+    // erkannt, nicht an der Überschrift.
+    const spaltenId = ziel.closest<HTMLElement>('[data-spalte]')?.dataset.spalte;
+    const spalte = spalten.find((s) => s.id === spaltenId);
     if (ziel.closest('.zeile.frei')) {
-      if (!kannEinfuegen) return;
+      const entwurfId = Number(ziel.closest<HTMLElement>('.zeile')?.dataset.id);
+      const entwurf = entwuerfe.find((x) => x.id === entwurfId);
+      const zelle =
+        entwurf && spalte && bearbeitbar(spalte, true) ? { spalteId: spalte.id, titel: spalte.titel, text: '' } : undefined;
+      if (!entwurf || (!zelle && !kannEinfuegen)) return;
       e.preventDefault();
-      setZeilenMenue({ zeile: null, x: e.clientX, y: e.clientY });
+      if (zelle) ladeAblageText();
+      setZeilenMenue({ zeile: null, entwurfId, x: e.clientX, y: e.clientY, zelle });
       return;
     }
     const zeile = zeileBei(e.clientY, false);
     if (!zeile) return;
     e.preventDefault();
-    // Rechtsklick auf eine Zelle: Ihr Wert lässt sich allein kopieren. Die Spalte
-    // wird an ihrer Kennung erkannt, nicht an der Überschrift.
-    const spaltenId = ziel.closest<HTMLElement>('[data-spalte]')?.dataset.spalte;
-    const spalte = spalten.find((s) => s.id === spaltenId);
     const zelle = spalte && { spalteId: spalte.id, titel: spalte.titel, text: zellText(zeile, spalten, spalte.id) };
+    if (zelle && bearbeitbar(spalte, false)) ladeAblageText();
     setZeilenMenue({ zeile, x: e.clientX, y: e.clientY, zelle });
+  }
+
+  /**
+   * „Einfügen“ im Rechtsklick-Menü einer Zelle: Der kopierte Wert wird
+   * übernommen, als wäre er dort eingetippt worden.
+   */
+  function fuegeInZelleEin(ziel: ZeilenMenue, spalte: Spalte, eingabe: string) {
+    const aenderung = alsAenderung(spalte, eingabe);
+    if (!aenderung) return;
+    if (ziel.zeile) {
+      if (eingabe === startwert(spalte, ziel.zeile)) return;
+      void fertig(ziel.zeile, spalte, aenderung, 0);
+      return;
+    }
+    const entwurf = entwuerfe.find((x) => x.id === ziel.entwurfId);
+    if (entwurf) void fertigEntwurf(entwurf, spalte, aenderung, 0);
   }
 
   const schliesseZeilenMenue = useCallback(() => {
@@ -938,6 +989,23 @@ export function Tabelle({
     return reihe[reihe.findIndex((s) => s.id === spalteId) + richtung]?.id ?? null;
   }
 
+  /** „Einfügen“ für die Zelle, deren Rechtsklick-Menü offen ist; null, wenn sie sich nicht bearbeiten lässt */
+  const zellEinfuegen = (() => {
+    const zelle = zeilenMenue?.zelle;
+    const spalte = zelle && spalten.find((s) => s.id === zelle.spalteId);
+    if (!zeilenMenue || !spalte || !bearbeitbar(spalte, zeilenMenue.zeile == null)) return null;
+    if (ablageText == null) return { spalte, eingabe: undefined, hinweis: 'Die Zwischenablage wird gelesen …' };
+    const eingabe = alsZellEingabe(spalte, ablageText, bezahlstufen);
+    const kurz = ablageText.length > 60 ? `${ablageText.slice(0, 60)} …` : ablageText;
+    const hinweis =
+      eingabe !== undefined
+        ? `${kurz} einfügen`
+        : ablageText.trim() === ''
+          ? 'Die Zwischenablage ist leer.'
+          : `„${kurz.replace(/\s+/g, ' ')}“ passt nicht in diese Spalte.`;
+    return { spalte, eingabe, hinweis };
+  })();
+
   async function fertig(zeile: Zeile, spalte: Spalte, aenderung: Aenderung | null, richtung: Richtung) {
     const weiter = naechsteSpalte(spalte.id, richtung, false);
     setBearbeitung(weiter ? { id: zeile.a.id, spalteId: weiter } : null);
@@ -997,7 +1065,7 @@ export function Tabelle({
 
   /** Zusatzklasse der Zelle, auf die rechts geklickt oder deren Wert eben kopiert wurde */
   const zellMarke = (id: number, spalteId: string) =>
-    zeilenMenue?.zeile?.a.id === id && zeilenMenue.zelle?.spalteId === spalteId
+    (zeilenMenue?.zeile?.a.id ?? zeilenMenue?.entwurfId) === id && zeilenMenue?.zelle?.spalteId === spalteId
       ? ' kontextzelle'
       : kopierteZelle === `${id}:${spalteId}`
         ? ' zelle-kopiert'
@@ -1023,6 +1091,7 @@ export function Tabelle({
       <div
         key={id}
         role="row"
+        data-id={id}
         aria-selected={entwurf ? undefined : gewaehlt}
         className={`zeile${index % 2 ? ' ungerade' : ''}${entwurf ? ' frei' : ''}${gewaehlt ? ' ausgewaehlt' : ''}${
           speichert === id || entwurf?.speichert ? ' speichert' : ''
@@ -1090,7 +1159,8 @@ export function Tabelle({
               <div
                 key={s.id}
                 role="cell"
-                className={klassen(s, kann ? ' editierbar' : '')}
+                data-spalte={s.id}
+                className={klassen(s, (kann ? ' editierbar' : '') + zellMarke(id, s.id))}
                 style={{ width: s.breite }}
                 title={kann ? 'Klicken zum Eintragen' : undefined}
                 onClick={kann ? () => setBearbeitung({ id, spalteId: s.id }) : undefined}
@@ -1376,23 +1446,37 @@ export function Tabelle({
           onSchliessen={schliesseZeilenMenue}
         >
           {zeilenMenue.zeile && zeilenMenue.zelle && (
-            <>
-              <Eintrag
-                icon={<IconKopieren />}
-                disabled={zeilenMenue.zelle.text === ''}
-                title={zeilenMenue.zelle.text === '' ? 'Das Feld ist leer.' : zeilenMenue.zelle.text}
-                onClick={() => {
-                  const { zeile, zelle } = zeilenMenue;
-                  schliesseZeilenMenue();
-                  if (!zeile || !zelle || !rahmen.current) return;
-                  if (kopiereText(zelle.text, rahmen.current)) setKopierteZelle(`${zeile.a.id}:${zelle.spalteId}`);
-                }}
-              >
-                „{zeilenMenue.zelle.titel}“ kopieren
-              </Eintrag>
-              <div role="separator" />
-            </>
+            <Eintrag
+              icon={<IconKopieren />}
+              disabled={zeilenMenue.zelle.text === ''}
+              title={zeilenMenue.zelle.text === '' ? 'Das Feld ist leer.' : zeilenMenue.zelle.text}
+              onClick={() => {
+                const { zeile, zelle } = zeilenMenue;
+                schliesseZeilenMenue();
+                if (!zeile || !zelle || !rahmen.current) return;
+                merkeZellKopie(zelle.text);
+                if (kopiereText(zelle.text, rahmen.current)) setKopierteZelle(`${zeile.a.id}:${zelle.spalteId}`);
+              }}
+            >
+              „{zeilenMenue.zelle.titel}“ kopieren
+            </Eintrag>
           )}
+          {zellEinfuegen && (
+            <Eintrag
+              icon={<IconEinfuegen />}
+              disabled={zellEinfuegen.eingabe === undefined}
+              title={zellEinfuegen.hinweis}
+              onClick={() => {
+                const ziel = zeilenMenue;
+                const { spalte, eingabe } = zellEinfuegen;
+                schliesseZeilenMenue();
+                if (eingabe !== undefined) fuegeInZelleEin(ziel, spalte, eingabe);
+              }}
+            >
+              „{zellEinfuegen.spalte.titel}“ einfügen
+            </Eintrag>
+          )}
+          {zeilenMenue.zelle && (zeilenMenue.zeile || kannEinfuegen) && <div role="separator" />}
           {zeilenMenue.zeile && (
             <>
               <Eintrag
@@ -1488,7 +1572,9 @@ interface ZeilenMenue {
   zeile: Zeile | null;
   x: number;
   y: number;
-  /** Angeklickte Zelle, deren Wert sich allein kopieren lässt */
+  /** Freie Zeile, auf die rechts geklickt wurde */
+  entwurfId?: number;
+  /** Angeklickte Zelle: Ihr Wert lässt sich allein kopieren, ein kopierter hineinsetzen. */
   zelle?: { spalteId: string; titel: string; text: string };
 }
 

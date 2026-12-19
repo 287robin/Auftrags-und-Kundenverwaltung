@@ -31,7 +31,8 @@ Releases.
   Strg+C kopiert die Auswahl in eine Tabellenkalkulation
 - Ganze Aufträge kopieren (Strg+C, Knopf oder Rechtsklick) und mit Strg+V
   oder Rechtsklick in eine freie Zeile als neue Aufträge einfügen
-- Rechtsklick auf eine Zelle kopiert nur ihren Wert, in jeder Spalte
+- Rechtsklick auf eine Zelle kopiert nur ihren Wert, in jeder Spalte, und setzt
+  einen kopierten Wert in eine andere Zelle oder eine freie Zeile ein
 - Löschen mit Rückfrage, danach „Rückgängig“ (Strg+Z)
 - Spalten umbenennen, verschieben, ausrichten, ausblenden und in der Breite
   ziehen; eigene Spalten für Text, Zahl oder Datum

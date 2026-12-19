@@ -53,3 +53,23 @@ export function alsNeuerAuftrag(kopie: Auftrag, kundeId?: number): AuftragEingab
   const { id: _id, position: _position, ...werte } = structuredClone(kopie);
   return kundeId === undefined ? werte : { ...werte, kundeId };
 }
+
+let zellKopie = '';
+
+/** Merkt sich den zuletzt aus einer einzelnen Zelle kopierten Wert. */
+export function merkeZellKopie(text: string): void {
+  zellKopie = text;
+}
+
+/**
+ * Text der Zwischenablage zum Einfügen in eine Zelle. Darf die Seite die
+ * Zwischenablage nicht lesen (etwa im Browser ohne Erlaubnis), gilt der
+ * zuletzt aus einer Zelle kopierte Wert.
+ */
+export async function leseZwischenablage(): Promise<string> {
+  try {
+    return await navigator.clipboard.readText();
+  } catch {
+    return zellKopie;
+  }
+}

@@ -37,6 +37,26 @@ export function datumDe(iso: string | null): string {
   return `${tag}.${monat}.${jahr}`;
 }
 
+/**
+ * Datum aus Text, wie es in der Tabelle steht ("10.12.2026") oder wie es ein
+ * Datumsfeld liefert ("2026-12-10"): ergibt "2026-12-10"; leer ergibt null,
+ * kein gültiger Kalendertag undefined.
+ */
+export function leseDatum(text: string): string | null | undefined {
+  const t = text.trim();
+  if (t === '') return null;
+  const de = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(t);
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  const [jahr, monat, tag] = de ? [de[3], de[2], de[1]] : iso ? [iso[1], iso[2], iso[3]] : [];
+  if (!jahr || !monat || !tag) return undefined;
+  const j = Number(jahr);
+  const m = Number(monat);
+  const d = Number(tag);
+  const probe = new Date(Date.UTC(j, m - 1, d));
+  if (probe.getUTCFullYear() !== j || probe.getUTCMonth() !== m - 1 || probe.getUTCDate() !== d) return undefined;
+  return `${jahr}-${monat.padStart(2, '0')}-${tag.padStart(2, '0')}`;
+}
+
 /** Zahl für ein Eingabefeld: 12.5 → "12,5" (ohne Tausenderpunkte). */
 export function fuerEingabe(wert: number | null): string {
   return wert == null ? '' : String(wert).replace('.', ',');

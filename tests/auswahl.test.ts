@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { STANDARD_BEZAHLSTUFEN, findeStufe } from '../shared/bezahlung.ts';
 import { berechne } from '../shared/calc.ts';
 import type { Auftrag } from '../shared/types.ts';
+import { leseDatum } from '../src/format.ts';
 import {
+  alsZellEingabe,
   KEINE_AUSWAHL,
   alsTabText,
   auswahlSummen,
@@ -117,4 +119,32 @@ test('Zelltext: Umbenennen und Verschieben ändern nichts, fehlende Spalte ergib
   assert.equal(zellText(z, SPALTEN.filter((s) => s.id !== 'artikel'), 'artikel'), '');
   // Kopieren ganzer Zeilen bleibt unverändert
   assert.ok(alsTabText([z], SPALTEN).includes('Winterreifen 205/55 R16'));
+});
+
+test('Einfügen in eine Zelle: kopierte Werte kommen so an, wie man sie eintippen würde', () => {
+  assert.equal(alsZellEingabe(spalte('artikel'), 'Viaroll Snow 3 225/45 R17 94 W'), 'Viaroll Snow 3 225/45 R17 94 W');
+  assert.equal(alsZellEingabe(spalte('artikel'), '  Felgen \r\n'), 'Felgen', 'Zeilenumbruch am Ende zählt nicht');
+  assert.equal(alsZellEingabe(spalte('stk'), '4'), '4');
+  assert.equal(alsZellEingabe(spalte('vkBrutto'), '€ 1.234,50'), '€ 1.234,50');
+  assert.equal(alsZellEingabe(spalte('datum'), '05.12.2026'), '2026-12-05');
+  assert.equal(alsZellEingabe(spalte('datum'), '2026-12-05'), '2026-12-05');
+  assert.equal(alsZellEingabe(spalte('bez'), 'x', STANDARD_BEZAHLSTUFEN), 'x');
+});
+
+test('Einfügen in eine Zelle: was nicht passt, wird nicht eingefügt', () => {
+  assert.equal(alsZellEingabe(spalte('artikel'), ''), undefined, 'nichts kopiert');
+  assert.equal(alsZellEingabe(spalte('artikel'), 'Muster\t4\r\nAnders\t2'), undefined, 'ganze Zeilen');
+  assert.equal(alsZellEingabe(spalte('stk'), 'vier'), undefined);
+  assert.equal(alsZellEingabe(spalte('vkBrutto'), 'Nordwind Ice Trac'), undefined, 'Text in ein Geldfeld');
+  assert.equal(alsZellEingabe(spalte('datum'), '31.02.2026'), undefined, 'kein Kalendertag');
+  assert.equal(alsZellEingabe(spalte('datum'), 'morgen'), undefined);
+  assert.equal(alsZellEingabe(spalte('bez'), 'gibt es nicht', STANDARD_BEZAHLSTUFEN), undefined, 'unbekannte Stufe');
+});
+
+test('Datum lesen: Tabelle und Datumsfeld, nur echte Kalendertage', () => {
+  assert.equal(leseDatum('5.1.2026'), '2026-01-05');
+  assert.equal(leseDatum('29.02.2028'), '2028-02-29');
+  assert.equal(leseDatum('29.02.2026'), undefined);
+  assert.equal(leseDatum(''), null);
+  assert.equal(leseDatum('2026-13-01'), undefined);
 });

@@ -3,7 +3,9 @@
 // die Auswahl werden je Spalte Summen gebildet, wie Excel sie unten in der
 // Statusleiste zeigt.
 
-import { anzahl, dezimal, geld } from './format.ts';
+import { findeStufe } from '../shared/bezahlung.ts';
+import type { Bezahlstufe } from '../shared/bezahlung.ts';
+import { anzahl, dezimal, geld, leseDatum, leseZahl } from './format.ts';
 import type { Spalte, Zeile } from './spalten.ts';
 
 export type Auswahl = ReadonlySet<number>;
@@ -86,6 +88,25 @@ const kopierText = (s: Spalte, z: Zeile) => (s.id === 'bez' ? z.a.bez : s.text(z
 export function zellText(zeile: Zeile, spalten: readonly Spalte[], spaltenId: string): string {
   const spalte = spalten.find((s) => s.id === spaltenId);
   return spalte ? kopierText(spalte, zeile) : '';
+}
+
+/**
+ * Kopierter Text als Eingabe für eine Zelle, so wie man ihn dort eintippen
+ * würde; undefined, wenn er nicht hineinpasst. Ein Datum wie "05.12.2026"
+ * wird zu "2026-12-05", bei der Bezahlung zählt nur ein bekanntes Kürzel.
+ * Leerer und mehrzeiliger Text (etwa ganze kopierte Zeilen) passt in keine Zelle.
+ */
+export function alsZellEingabe(
+  spalte: Spalte,
+  text: string,
+  stufen: readonly Bezahlstufe[] = [],
+): string | undefined {
+  const t = text.replace(/(\r?\n)+$/, '').trim();
+  if (t === '' || /[\t\r\n]/.test(t)) return undefined;
+  if (spalte.art === 'datum') return leseDatum(t) ?? undefined;
+  if (spalte.id === 'bez') return findeStufe([...stufen], t)?.kuerzel;
+  if (spalte.art === 'zahl') return leseZahl(t) == null ? undefined : t;
+  return t;
 }
 
 /**
